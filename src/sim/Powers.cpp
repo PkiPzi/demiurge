@@ -11,7 +11,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "raise",     "lower", "acid",   "gift",    "strip",
                                           "crown",     "uprising", "drought", "frost",  "storm",
                                           "locusts",
-                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant"};
+                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant", "shipwreck", "whirlpool"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
@@ -338,6 +338,12 @@ void World::power(Power p, int cx, int cy, int r) {
             addFx(FX_SPARK, float(cx), float(cy), 3.f);
             break;
         }
+        case P_SHIPWRECK: // every boat under the brush goes down; the debris floats for a while
+            sinkBoats(float(cx) + 0.5f, float(cy) + 0.5f, float(r) + 1.f, "was wrecked by the gods");
+            if (tile[idx(cx, cy)] <= T_WATER) wrecks.push_back({float(cx) + 0.5f, float(cy) + 0.5f, tick});
+            addFx(FX_DUST, float(cx), float(cy), float(r));
+            break;
+        case P_WHIRLPOOL: whirlpool(float(cx) + 0.5f, float(cy) + 0.5f, std::max(3, r)); break;
         case P_BUSH: // fruit bushes on grass and in forest: villages and wanderers eat from them
             disc(r, [&](int i, int) {
                 if ((tile[i] == T_GRASS || tile[i] == T_FOREST) && !bld[i] && !ore[i] && rng.chance(0.3f)) ore[i] = 5;
@@ -462,6 +468,7 @@ void World::stepHazards() {
             }
             continue;
         }
+        if (h.type == H_WHIRL) continue; // a whirlpool acts in boatsStep
         if (h.type >= H_GEYSER) { // vents stay put
             if (h.life % 4 == 0) {
                 const bool acid = h.type == H_ACIDGEYSER;

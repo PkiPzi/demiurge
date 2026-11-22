@@ -250,7 +250,7 @@ struct Kingdom {
 enum Power : uint8_t {
     P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
-    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_COUNT
+    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_SHIPWRECK, P_WHIRLPOOL, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
 extern const char* const kAgeNames[4];
@@ -266,7 +266,7 @@ constexpr int CREEDS = 5;
 extern const char* const kCreedNames[CREEDS];
 extern const char* const kCreedHelp[CREEDS];
 
-enum HazardType : uint8_t { H_TORNADO, H_VENT, H_RAIN, H_LOCUST, H_WARD, H_SNOWC, H_ACIDC, H_HELLC, H_LIFEC, H_RAGEC, H_MAGICC, H_ASHC, H_LAVAC, H_GEYSER, H_ACIDGEYSER }; // the last four are weather clouds with their own rain
+enum HazardType : uint8_t { H_TORNADO, H_VENT, H_RAIN, H_LOCUST, H_WARD, H_SNOWC, H_ACIDC, H_HELLC, H_LIFEC, H_RAGEC, H_MAGICC, H_ASHC, H_LAVAC, H_GEYSER, H_ACIDGEYSER, H_WHIRL }; // the last four are weather clouds with their own rain
 struct Hazard { // a disaster that keeps going for a while
     uint8_t type;
     float x, y, vx, vy;
@@ -316,6 +316,27 @@ struct LawDef { // one switch in the world-laws window
 extern const LawDef kLaws[];
 extern const int kLawCount;
 
+
+// Ships (Navy.cpp): docks launch boats that sail over water tiles. Fishing boats bring food, traders carry goods between friendly realms, ferries carry
+// overseas settlers, warships fight enemy ships, shoot the coast and land marines. A boat that sinks leaves a wreck (a drawn-only Grave in World::wrecks).
+enum BoatType : uint8_t { BT_FISH, BT_TRADE, BT_TRANSPORT, BT_WAR, BT_COUNT };
+enum BoatTask : uint8_t { BK_MOORED, BK_SAIL, BK_WORK, BK_HOME, BK_FERRY, BK_COUNT };
+extern const char* const kBoatNames[BT_COUNT];
+extern const char* const kBoatTasks[BK_COUNT];
+constexpr float kBoatHpMax[BT_COUNT] = {30, 45, 55, 100};
+struct Boat {
+    uint32_t id = 0;
+    uint8_t type = 0, task = 0;
+    uint16_t village = 0; // home port
+    uint16_t dest = 0;    // village it trades with, raids or ferries settlers to; 0 = none (a warship with dest 0 hunts enemy boats)
+    int dock = -1;        // tile index of the home dock
+    float x = 0, y = 0, tx = 0, ty = 0, hp = 0;
+    uint16_t timer = 0;   // ticks left moored or at work
+    uint8_t cargo = 0;    // catch, goods or marines aboard
+    int8_t face = 1;      // 1 faces right
+    std::vector<int> path; // tile indices still to sail, the next one last
+};
+
 struct World {
     int W = 0, H = 0;
     uint64_t seed = 0;
@@ -333,6 +354,9 @@ struct World {
     std::vector<Creature> cr;
     std::vector<LogEntry> log;
     std::vector<Hazard> hazards;
+    std::vector<Boat> boats;
+    std::vector<Grave> wrecks; // where ships went down; drawn for a few years, never saved
+    long boatsBuilt = 0, boatsLost = 0; // not saved
     Rules rules;
     GenOptions gen;
     std::array<KindDef, K_COUNT> kinds;   // this world's species table; starts as kKinds, edited in the Genes tab
@@ -386,6 +410,9 @@ struct World {
     bool allied(uint16_t a, uint16_t b) const;
     void setAlly(uint16_t a, uint16_t b, bool on);
     void trade();
+    void boatsStep(), ferry(const Village& from, const Village& to); // Navy.cpp
+    int sinkBoats(float x, float y, float r, const char* why); // sinks every boat within r; returns how many
+    void whirlpool(float x, float y, int r);
     std::vector<Subspecies> subspecies;
     std::vector<War> wars;
     std::vector<Family> families;

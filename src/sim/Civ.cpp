@@ -594,6 +594,7 @@ void World::stepVillage(Village& v) {
             for (auto& c : cr)
                 if (c.village == from && sent < 6 && c.age >= kinds[c.kind].adultAge && c.job != J_SOLDIER)
                     c.village = c.follow = nv->id, c.job = J_HOME, c.carry = C_NONE, c.sail = sea, ++sent;
+            if (sea && sent) ferry(v, *nv); // a boat goes with them
         }
     }
 

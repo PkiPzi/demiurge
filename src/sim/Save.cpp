@@ -8,7 +8,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 33; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 34; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -59,6 +59,7 @@ static bool archive(World& w, Archive& a) {
     for (float g : w.aggression) a.ok = a.ok && g >= 0.f && g <= 1.f;
     a.vec(w.tile), a.vec(w.elev), a.vec(w.veg), a.vec(w.fire), a.vec(w.bld), a.vec(w.own), a.vec(w.road), a.vec(w.ore), a.vec(w.biome), a.vec(w.burning);
     a.vec(w.cr), a.vec(w.hazards);
+    a.each(w.boats, [&](Boat& b) { a.pod(b.id), a.pod(b.type), a.pod(b.task), a.pod(b.village), a.pod(b.dest), a.pod(b.dock), a.pod(b.x), a.pod(b.y), a.pod(b.tx), a.pod(b.ty), a.pod(b.hp), a.pod(b.timer), a.pod(b.cargo), a.pod(b.face), a.vec(b.path); });
     a.each(w.villages, [&](Village& v) {
         a.pod(v.id), a.pod(v.kingdom), a.pod(v.kind), a.pod(v.alive), a.pod(v.planned), a.pod(v.overseas), a.pod(v.tier), a.pod(v.x), a.pod(v.y);
         a.pod(v.pop), a.pod(v.adults), a.pod(v.houses), a.pod(v.farms), a.pod(v.food), a.pod(v.wood), a.pod(v.stone);
@@ -123,6 +124,11 @@ bool World::load(const std::string& path) {
         ok &= w.kingdoms[i].age <= 3 && w.kingdoms[i].overlord <= w.kingdoms.size();
         for (uint16_t o : w.kingdoms[i].wars) ok &= o >= 1 && o <= w.kingdoms.size();
         for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
+    }
+    for (const Boat& b : w.boats) {
+        ok &= b.type < BT_COUNT && b.task < BK_COUNT && b.village >= 1 && b.village <= w.villages.size() && b.dest <= w.villages.size() && b.dock >= -1 && b.dock < int(n) &&
+              b.x >= 0 && b.y >= 0 && b.x < float(w.W) && b.y < float(w.H) && b.tx >= 0 && b.ty >= 0 && b.tx < float(w.W) && b.ty < float(w.H) && b.hp == b.hp && (b.face == 1 || b.face == -1);
+        for (int i : b.path) ok &= i >= 0 && size_t(i) < n;
     }
     for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;
     if (!ok) { std::fprintf(stderr, "save check: village or realm table is out of range\n"); return false; }

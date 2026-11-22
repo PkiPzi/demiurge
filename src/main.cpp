@@ -28,6 +28,15 @@ void runScript(World& w, const std::string& script) {
             w.generateBox(w.W, w.H, w.seed, find(west), find(east), wall);
             continue;
         }
+        if (verb == "villages") { // print every live village: id, realm, position, docks (for picking script targets)
+            for (auto& v : w.villages)
+                if (v.alive && !v.planned) std::printf("  village %u %s realm %u (%s) at %d,%d tier %d docks %d pop %d\n", unsigned(v.id), v.name.c_str(), unsigned(v.kingdom), w.kingdoms[v.kingdom - 1].name.c_str(), v.x, v.y, v.tier, v.docks, v.pop);
+            continue;
+        }
+        if (verb == "boats") { // print every boat: type, home, task, position
+            for (auto& b : w.boats) std::printf("  boat %u %s of village %u: %s at %.1f,%.1f hp %.0f\n", unsigned(b.id), kBoatNames[b.type], unsigned(b.village), kBoatTasks[b.task], double(b.x), double(b.y), double(b.hp));
+            continue;
+        }
         if (verb == "breach") { // tear down every wall
             w.removeWalls();
             continue;
@@ -101,6 +110,14 @@ static void report(const World& w) {
         for (uint8_t b : w.bld) ++counts[std::min<size_t>(b, sizeof bn / sizeof bn[0] - 1)];
         std::printf("\n  BLDS ");
         for (size_t i = 1; i < sizeof bn / sizeof bn[0]; ++i) std::printf("%s=%d ", bn[i], counts[i]);
+    }
+    {
+        int n[BT_COUNT] = {};
+        for (auto& b : w.boats) ++n[b.type];
+        std::printf("\n  FLEET fishing=%d trade=%d ferry=%d war=%d  built=%ld lost=%ld wrecks=%zu", n[BT_FISH], n[BT_TRADE], n[BT_TRANSPORT], n[BT_WAR], w.boatsBuilt, w.boatsLost, w.wrecks.size());
+        if (std::getenv("DM_LOG"))
+            for (auto& b : w.boats)
+                if (b.type == BT_WAR) std::printf("\n    warship %u of village %u: %s dest %u hp %.0f cargo %d at %.1f,%.1f -> %.1f,%.1f path %zu timer %d", unsigned(b.id), unsigned(b.village), kBoatTasks[b.task], unsigned(b.dest), double(b.hp), int(b.cargo), double(b.x), double(b.y), double(b.tx), double(b.ty), b.path.size(), int(b.timer));
     }
     int gearN[3] = {};
     for (auto& v : w.villages) gearN[v.alive && !v.planned ? v.gear() : 0] += v.alive && !v.planned;
@@ -244,6 +261,48 @@ static int selfTest() {
         for (auto& v : s.villages) landed |= v.alive && !v.planned && v.x > 70;
     }
     CHECK(landed);
+    { // ships: boats sail the sea between two islands, a fishing boat works the shoal, warships fight, a wreck sinks one, and boats survive a save
+        World n;
+        n.generate(120, 64, 5, false);
+        n.rules.storms = false;
+        n.paint(60, 32, 70, T_DEEP);
+        n.paint(30, 32, 10, T_GRASS), n.paint(90, 32, 10, T_GRASS);
+        Village* a = n.foundVillage(K_TIDECALLER, 30, 32, 0, false);
+        Village* b = n.foundVillage(K_HUMAN, 90, 32, 0, false);
+        CHECK(a && b);
+        const uint16_t ia = a->id, ib = b->id;
+        auto dock = [&](Village& v, int x) { v.docks = 1; n.bld[n.idx(x, 32)] = B_DOCK, n.own[n.idx(x, 32)] = v.id, v.blds.push_back(n.idx(x, 32)); };
+        dock(*a, 40), dock(*b, 80);
+        for (int i = 0; i < 6; ++i) { // villages need people, or they fall
+            if (Creature* p = n.spawn(K_TIDECALLER, 28.f + i % 3, 31.f + i / 3)) p->village = ia;
+            if (Creature* p = n.spawn(K_HUMAN, 88.f + i % 3, 31.f + i / 3)) p->village = ib;
+        }
+        auto launch = [&](BoatType t, uint16_t vid, float x) { Boat bt; bt.id = n.nextId++, bt.type = t, bt.village = vid, bt.dock = n.idx(int(x) + (x > 60 ? 0 : 0), 32), bt.x = x > 60 ? 79.5f : 41.5f, bt.y = 32.5f, bt.hp = 200.f; n.boats.push_back(bt); return n.boats.size() - 1; };
+        for (int i = 0; i < 12; ++i) n.spawn(K_FISH, 46.f + i % 4, 30.f + i / 4);
+        const size_t fish = launch(BT_FISH, ia, 40), ship = launch(BT_WAR, ia, 40), foe = launch(BT_TRADE, ib, 80);
+        n.boats[fish].hp = 30.f, n.boats[ship].hp = 100.f, n.boats[foe].hp = 45.f;
+        n.setWar(n.villages[ia - 1].kingdom, n.villages[ib - 1].kingdom, true);
+        float far = 0;
+        for (int i = 0; i < 4000; ++i) {
+            n.step();
+            for (auto& bt : n.boats) {
+                CHECK(bt.hp > 0 && n.tile[n.idx(int(bt.x), int(bt.y))] <= T_WATER); // boats stay on the water
+                if (bt.type == BT_FISH) far = std::max(far, std::hypot(bt.x - 41.5f, bt.y - 32.5f));
+            }
+        }
+        CHECK(far > 3.f); // the fishing boat went out to the shoal
+        CHECK(n.boatsLost >= 1 && !n.wrecks.empty()); // the warship hunted the enemy trader down
+        const size_t before = n.boats.size();
+        CHECK(n.boats.size() >= 1 && n.sinkBoats(n.boats[0].x, n.boats[0].y, 1.f, "was wrecked") >= 1 && n.boats.size() < before);
+        n.power(P_WHIRLPOOL, 60, 32, 4);
+        CHECK(!n.hazards.empty() && n.hazards.back().type == H_WHIRL);
+        World m;
+        const std::string nf = "/tmp/demiurge-selftest-navy.dmg";
+        CHECK(n.save(nf) && m.load(nf) && m.boats.size() == n.boats.size() && m.hash() == n.hash());
+        std::remove(nf.c_str());
+        for (int i = 0; i < 500; ++i) n.step(), m.step();
+        CHECK(m.hash() == n.hash()); // boats resume exactly where they were
+    }
     // Save and load: the loaded world is the same world and keeps evolving identically.
     const std::string file = "/tmp/demiurge-selftest.dmg";
     CHECK(c.save(file));
@@ -362,6 +421,8 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--bestiary") o.bestiary = true;
         else if (a == "--roster") o.roster = true;
         else if (a == "--plots") o.plots = true;
+        else if (a == "--fleet") o.fleet = true;
+        else if (a == "--shape") o.shape = atoi(val());
         else if (a == "--ticks") o.ticks = atoll(val());
         else if (a == "--seed") o.seed = strtoull(val(), nullptr, 10), o.seedSet = true;
         else if (a == "--menu") o.menu = 1;
@@ -405,6 +466,7 @@ int main(int argc, char** argv) {
     if (opt.selftest) return selfTest();
     if (!opt.headless) return runApp(opt);
     World w;
+    if (opt.shape >= 0) w.gen.shape = opt.shape;
     if (opt.load.empty()) w.generate(opt.worldW, opt.worldH, opt.seed, opt.wildlife);
     else if (!w.load(opt.load)) return std::fprintf(stderr, "cannot load %s\n", opt.load.c_str()), 1;
     runScript(w, opt.script);

@@ -399,6 +399,7 @@ uint64_t World::hash() const {
     auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ULL; };
     for (uint8_t t : tile) mix(t);
     for (auto& c : cr) mix(uint64_t(c.x * 16) << 20 | uint64_t(c.y * 16) << 4 | c.kind);
+    for (auto& b : boats) mix(uint64_t(b.x * 16) << 20 | uint64_t(b.y * 16) << 4 | b.type);
     return h;
 }
 
@@ -668,6 +669,7 @@ void World::step() {
     ++tick;
     buildHash();
     lawsStep();
+    boatsStep(); // before the creature pass: it uses the spatial hash built above and may wound creatures
     for (auto& v : villages) v.pop = v.adults = 0, v.joySum = 0;
     for (size_t n = 0; n < cr.size(); ++n) {
         Creature& c = cr[n];
