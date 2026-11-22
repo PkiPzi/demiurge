@@ -18,7 +18,7 @@ Needs SDL3 and libepoxy (same as Primordia).
 | Tab | What it does |
 |---|---|
 | Terrain | Paint ocean, shallows, sand, grass, forest, hills, mountain, snow, lava, tundra, swamp, desert; raise and lower land |
-| Creatures | Rabbit, deer, wolf, bear, fish, boar, dragon, undead, sea serpent, troll, golem (a guardian that hunts monsters, never people); the Hand picks creatures up and drops them |
+| Creatures | Rabbit, deer, wolf, bear, fish, boar, dragon, undead, sea serpent, troll, golem (a guardian that hunts monsters, never people), plus the menagerie: mimic (a chest that springs), dune wyrm (burrows, erupts), cloud spirit (waters dry land), lodestone (a golem that eats ore), frost wyrm, rootwalker (plants forests), blast beetle, mind leech (rides a host); powers Tame, Spawn horde, Evolution, Egg storm; the Hand picks creatures up and drops them |
 | Peoples | Humans, Mossborn, Cinderfolk, Deepwrights, Dawnkin (healers), Tidecallers (shore dwellers, triple fish), Frostborn (stores swell in winter), Sandstriders (caravans carry double); Discord (force a war), Harmony (force peace), Crown (pick a ruler), Uprising (split a village off); Gift and Strip traits |
 | Powers | Lightning, fire, rain, blessing, plague, madness, drought, frost, acid rain, smite |
 | Sorcery | Verdant surge, Oasis, Enchant, Cleanse, Resurrect (raise the fallen from headstones), Shapeshift, Banish, Gene bomb, Stasis, Ward (a standing monster-proof dome), Charm, Time warp |

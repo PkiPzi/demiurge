@@ -46,6 +46,7 @@ Goal: the WorldBox genre's depth, done better, with original names, art and crea
 - [x] Scenery atlas: trees, peaks, cacti baked with the same painterly filter
 - [x] Procedural sound, terrain undo, Flood disaster, royal marriages, achievements
 - [x] Buildings painted the same way; inspector portrait; Frostborn and Sandstriders (8 peoples, save v9)
+- [x] Menagerie (`src/sim/Menagerie.cpp`, `tools/pixel_menagerie.py`): 8 new kinds `K_MIMIC..K_LEECH` (K_COUNT 63, the 64-bit masks leave room for one more) with their own behaviours (sleeping chest, burrowing worm, watering cloud, ore-eating golem, frost-breathing flyer, forest-planting tree, chain-exploding beetle, host-riding parasite), wildlife seeding, pixel art and four creature powers (Tame, Spawn horde, Evolution, Egg storm) with icons; save v39
 - [ ] Next: sound polish after a listen; tribute; quests; paint mills, towers, docks, mines
 
 ## Wiki-inspired pass (2026-11-22)

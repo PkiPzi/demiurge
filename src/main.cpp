@@ -659,6 +659,96 @@ static int selfTest() {
         for (uint8_t x : t.tile) f1 += x == T_FUNGUS;
         CHECK(f1 > f0 + 3 && t.pop[K_MUTANT] >= 1); // the brood mass spreads mycelium and breeds mutants
     }
+    { // the menagerie: a mimic sleeps as a chest then springs, beetles chain-detonate, a leech rides a host until cleansed, a wyrm burrows, a lodestone eats ore, evolution reshapes
+        World m;
+        m.generate(80, 60, 11, false);
+        m.rules.storms = false;
+        m.paint(40, 30, 20, T_GRASS);
+        Creature* mim = m.spawn(K_MIMIC, 40.5f, 30.5f);
+        CHECK(mim);
+        const uint32_t mid = mim->id;
+        for (int i = 0; i < 40; ++i) m.step();
+        CHECK(m.disguised(m.cr[0]) && m.hostile.empty()); // asleep, and nobody hunts a chest
+        Creature* h = m.spawn(K_HUMAN, 41.5f, 30.5f);
+        CHECK(h);
+        const float hp0 = h->hp;
+        for (int i = 0; i < 40; ++i) m.step();
+        bool sprung = false;
+        for (auto& c : m.cr) sprung |= c.id == mid && c.cool > 0;
+        CHECK(sprung);
+        for (auto& c : m.cr) if (c.kind == K_HUMAN) CHECK(c.hp < hp0 || c.dead);
+        World b; // three beetles in a row: one goes off, all go off, and a person beside them is hurt
+        b.generate(80, 60, 12, false);
+        b.rules.storms = false;
+        b.paint(40, 30, 12, T_GRASS);
+        for (int i = 0; i < 3; ++i) { Creature* bt = b.spawn(K_BLASTBEETLE, 40.5f + 1.2f * i, 30.5f); bt->cool = 100000, bt->traits = 0; }
+        Creature* v = b.spawn(K_DEER, 41.5f, 31.5f);
+        const float vhp = v->hp;
+        b.cr[0].hp = -1; // (regeneration would lift a bare zero)
+        for (int i = 0; i < 3; ++i) b.step();
+        CHECK(b.pop[K_BLASTBEETLE] == 0);
+        for (auto& c : b.cr) if (c.kind == K_DEER) CHECK(c.hp < vhp);
+        World l; // a leech takes a host (mad), the host is freed by Cleanse
+        l.generate(80, 60, 13, false);
+        l.rules.storms = false;
+        l.paint(40, 30, 12, T_GRASS);
+        l.spawn(K_LEECH, 40.5f, 30.5f);
+        Creature* host = l.spawn(K_DEER, 41.f, 30.5f);
+        const uint32_t hid = host->id;
+        for (int i = 0; i < 120; ++i) l.step();
+        bool riding = false, mad = false;
+        for (auto& c : l.cr) riding |= c.kind == K_LEECH && c.wseed + c.aseed > 0, mad |= c.id == hid && c.mad > 0;
+        CHECK(riding && mad);
+        l.power(P_CLEANSE, 41, 30, 6);
+        for (int i = 0; i < 100; ++i) l.step();
+        riding = false;
+        for (auto& c : l.cr) riding |= c.kind == K_LEECH && (c.wseed || c.aseed) && !c.dead;
+        CHECK(!riding);
+        World d; // a dune wyrm goes under, and surfaces beneath a deer
+        d.generate(80, 60, 14, false);
+        d.rules.storms = false;
+        d.paint(40, 30, 14, T_DESERT);
+        Creature* wy = d.spawn(K_DUNEWYRM, 36.5f, 30.5f);
+        const uint32_t wid = wy->id;
+        for (int i = 0; i < 40; ++i) d.step();
+        bool under = false;
+        for (auto& c : d.cr) under |= c.id == wid && c.amount == 1;
+        CHECK(under);
+        d.spawn(K_DEER, 42.5f, 30.5f);
+        bool erupted = false;
+        for (int i = 0; i < 600 && !erupted; ++i) {
+            d.step();
+            for (auto& c : d.cr) erupted |= c.id == wid && c.amount == 0 && c.cool > 0;
+        }
+        CHECK(erupted);
+        World o; // a lodestone eats an ore deposit, takes its trait, and gives the metal back when it falls
+        o.generate(80, 60, 15, false);
+        o.rules.storms = false;
+        o.paint(40, 30, 14, T_HILL);
+        Creature* ls = o.spawn(K_LODESTONE, 40.5f, 30.5f);
+        const uint32_t lid = ls->id;
+        o.ore[o.idx(44, 30)] = 1;
+        for (int i = 0; i < 400; ++i) o.step();
+        CHECK(o.ore[o.idx(44, 30)] == 0);
+        for (auto& c : o.cr) if (c.id == lid) { CHECK((c.traits & TR_LUCKY) && c.wseed == 1); c.dead = true; }
+        o.step();
+        int gold = 0;
+        for (uint8_t x : o.ore) gold += x == 1;
+        CHECK(gold >= 1);
+        World e; // evolution: a rabbit becomes a fox, an ant a blast beetle
+        e.generate(80, 60, 16, false);
+        e.rules.storms = false;
+        e.paint(40, 30, 14, T_GRASS);
+        for (int i = 0; i < 12; ++i) e.spawn(K_RABBIT, 40.5f + i % 3, 30.5f + i / 3), e.spawn(K_ANT, 40.5f + i % 3, 36.5f + i / 3);
+        e.power(P_EVOLVE, 41, 31, 5), e.power(P_EVOLVE, 41, 37, 5);
+        int fox = 0, beetle = 0;
+        for (auto& c : e.cr) fox += c.kind == K_FOX, beetle += c.kind == K_BLASTBEETLE;
+        CHECK(fox >= 1 && beetle >= 1);
+        const std::string f = "/tmp/demiurge-selftest-menagerie.dmg";
+        CHECK(e.save(f));
+        World r;
+        CHECK(r.load(f) && r.hash() == e.hash());
+    }
     std::puts("selftest ok");
     return 0;
 }
