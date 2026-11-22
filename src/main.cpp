@@ -63,7 +63,7 @@ void runScript(World& w, const std::string& script) {
             w.rules.gaia = x;
         } else if (verb == "trait") { // what the gift and strip powers hand out from here on
             for (int t = 0; t < TR_COUNT; ++t)
-                if (lower(kTraits[t].name) == what) w.brushTraits = uint16_t(1u << t);
+                if (lower(kTraits[t].name) == what) w.brushTraits = 1ull << t;
         } else if (verb == "run") {
             for (int n = 0; n < x; ++n) w.step();
         } else if (!verb.empty()) {
@@ -328,7 +328,7 @@ static int selfTest() {
         { // two cultures under one crown chafe
             const uint16_t other = b.newCulture(K_HUMAN, v.culture);
             for (auto& cu : b.cultures) cu.traits = 0;
-            u->culture = other, u->loyalty = 70.f;
+            u->culture = other, u->loyalty = 70.f, u->festival = 0; // a festival in progress would add loyalty
             b.cultureVillageStep(*u);
             CHECK(u->loyalty < 70.f);
         }
@@ -677,6 +677,9 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--roster") o.roster = true;
         else if (a == "--plots") o.plots = true;
         else if (a == "--faiths") o.faiths = true, o.faithTab = atoi(val());
+        else if (a == "--traits") o.traitEd = true, o.traitTarget = atoi(val()); // --traits N: target N (0 creature, 1 strain, 2 species, 3 brush); --traittab N picks a category tab
+        else if (a == "--traittab") o.traitTab = atoi(val());
+        else if (a == "--strains") o.strainEd = true;
         else if (a == "--fleet") o.fleet = true;
         else if (a == "--shape") o.shape = atoi(val());
         else if (a == "--ticks") o.ticks = atoll(val());

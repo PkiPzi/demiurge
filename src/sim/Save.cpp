@@ -8,7 +8,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 38; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 39; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -55,7 +55,7 @@ static bool archive(World& w, Archive& a) {
         }
         a.ok = a.ok && k.sight <= 40.f && k.speed <= 2.f;
     }
-    a.pod(w.aggression);
+    a.pod(w.aggression), a.pod(w.kindTraits);
     for (float g : w.aggression) a.ok = a.ok && g >= 0.f && g <= 1.f;
     a.vec(w.tile), a.vec(w.elev), a.vec(w.veg), a.vec(w.fire), a.vec(w.bld), a.vec(w.own), a.vec(w.road), a.vec(w.ore), a.vec(w.biome), a.vec(w.burning);
     a.vec(w.cr), a.vec(w.hazards);
@@ -129,7 +129,8 @@ bool World::load(const std::string& path) {
         for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
     }
     for (auto& v : w.villages) ok &= v.culture <= w.cultures.size() && v.faith <= w.religions.size();
-    for (auto& c : w.cr) ok &= c.cult <= w.cultures.size();
+    for (auto& c : w.cr) ok &= c.cult <= w.cultures.size() && c.sub <= w.subspecies.size();
+    for (auto& sp : w.subspecies) ok &= sp.kind < K_COUNT && !(sp.genes >> GENES);
     for (auto& r : w.religions) ok &= r.parent <= w.religions.size() && r.creed < CREEDS;
     for (auto& c : w.cultures) ok &= isFolk(c.kind) && c.kind < K_COUNT && !c.eras.empty() && c.eras.size() == c.eraFrom.size() && c.parent <= w.cultures.size();
     for (auto& b : w.books) ok &= b.topic < BKT_COUNT && b.state <= BS_BURNED && b.at <= w.villages.size() && b.home <= w.villages.size() && b.kind < K_COUNT;
