@@ -1,0 +1,939 @@
+// Peoples: villages, work, growth, settling, war.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "sim/World.hpp"
+
+namespace dm {
+
+static const uint8_t kRealmColors[][3] = {
+    {228, 70, 70},  {70, 130, 232}, {240, 200, 60}, {170, 90, 220},  {60, 200, 190}, {240, 140, 50},
+    {236, 110, 180}, {150, 210, 70}, {120, 120, 240}, {200, 160, 120}, {250, 250, 250}, {130, 200, 255},
+};
+static const char* kSyllables[K_COUNT - K_HUMAN][10] = {
+    {"Al", "bren", "cor", "dun", "el", "ford", "gar", "ham", "mar", "wyn"},
+    {"Ae", "lia", "syl", "thi", "wen", "nia", "lor", "ell", "ith", "ora"},
+    {"Gra", "zok", "ur", "mak", "dra", "kol", "vash", "rek", "thar", "og"},
+    {"Dur", "bal", "kaz", "grim", "thor", "und", "bar", "mor", "din", "hald"},
+    {"Sol", "ara", "lum", "ael", "ith", "ren", "vael", "oria", "ten", "sav"},
+    {"Mar", "ina", "kel", "oro", "nai", "sul", "tal", "vey", "bri", "ula"},
+    {"Skar", "jor", "hild", "frost", "ulf", "bryn", "vald", "rimm", "tor", "ask"},
+    {"Zah", "ira", "mal", "qas", "dun", "sar", "fey", "kal", "abu", "nir"},
+};
+
+std::string World::makeName(int kind) {
+    std::string n;
+    for (int tries = 0; tries < 30; ++tries) { // realms are named after villages, so a repeat gives two realms one name
+        n.clear();
+        for (int parts = 2 + rng.below(2); parts > 0; --parts) n += kSyllables[kind - K_HUMAN][rng.below(10)];
+        for (auto& ch : n) ch = char(tolower(ch));
+        n[0] = char(toupper(n[0]));
+        bool taken = false;
+        for (auto& v : villages) taken |= v.name == n;
+        if (!taken) break;
+    }
+    return n;
+}
+
+std::string World::nameOf(const Creature& c) { return nameFor(c.id, c.kind); }
+std::string World::nameFor(uint32_t id, int kind) {
+    if (!isFolk(kind)) return kKinds[kind].name;
+    uint32_t h = id * 2654435761u;
+    std::string n = std::string(kSyllables[kind - K_HUMAN][(h >> 4) % 10]) + kSyllables[kind - K_HUMAN][(h >> 12) % 10];
+    for (auto& ch : n) ch = char(tolower(ch));
+    n[0] = char(toupper(n[0]));
+    return n;
+}
+
+const char* const kCreedNames[CREEDS] = {"Harvest Rites", "War Cult", "Tide Faith", "Scholars' Way", "Mercy"};
+const char* const kCreedHelp[CREEDS] = {"Farms bring in a fifth more food.", "Fighters hit a fifth harder.", "Docks bring in half again as much fish.",
+                                        "The realm learns a third faster.", "The realm is far slower to start wars."};
+const char* const kCustomNames[CUSTOMS] = {"Close Quarters", "Wide Hearths", "Tower Lovers", "Diplomat's Seat", "Elder's Seat", "Young Blood", "Expansionists", "Attentive Readers", "Iron Discipline", "Stonewrights", "Serenity", "Festive Spirit", "Statue Lovers"};
+const char* const kCustomHelp[CUSTOMS] = {"Half as many houses again fit in each settlement.", "Settlements hold a fifth fewer houses, but their people live well: extra food.",
+                                          "Two more watch towers per settlement.", "The most gifted talker among the adults is crowned.", "The oldest adult is crowned.",
+                                          "The youngest adult is crowned.", "Settlers go out twice as often.", "The realm learns half again as fast.",
+                                          "More of the people take up arms in a war.", "Mines bring up half again as much stone.",
+                                          "The realm rarely starts wars.", "Everyone in the realm is a little happier.", "Kings are honoured with statues when they die, and statues are worth double."};
+const char* const kPlanNames[PLANS] = {"Free-growing", "Grid", "Rows", "Rings", "Cross", "Diagonals"};
+const char* const kCallingNames[CL_COUNT] = {"", "Lightweaver", "Emberist", "Wildkeeper", "Seer"};
+const char* const kCallingHelp[CL_COUNT] = {"", "Mends everyone nearby, of any people, and cures sickness.", "Burns monsters that come near with fire.",
+                                            "Wakes the land: grass thickens and meadows grow into forest around them.", "Adds to the realm's learning."};
+uint16_t World::rollCustoms(uint16_t inherited) {
+    uint16_t m = inherited;
+    if (m) { // a breakaway realm keeps its parent's ways, now and then swapping one
+        if (rng.chance(0.25f)) m = uint16_t(m ^ (1u << rng.below(CUSTOMS)));
+        return m;
+    }
+    for (int n = 1 + rng.below(2); n > 0; --n) {
+        const uint16_t bit = uint16_t(1u << rng.below(CUSTOMS));
+        if (!(bit & CU_SUCCESSION && m & CU_SUCCESSION)) m |= bit;
+    }
+    return m;
+}
+const char* const kAgeNames[4] = {"Stone Age", "Bronze Age", "Iron Age", "Steel Age"};
+static const char* kTitles[] = {"King", "Elder", "Warlord", "Thane", "Luminary", "Captain", "Jarl", "Emir"};
+
+void World::crown(Creature& c) {
+    Kingdom* k = kingdom(kingdomOf(c));
+    if (!k || !isFolk(c.kind)) return;
+    k->king = c.id, k->kingName = std::string(kTitles[c.kind - K_HUMAN]) + " " + nameOf(c), k->dip = c.dip;
+}
+
+Kingdom* World::secede(Village& rebel, int radius) {
+    Kingdom& k = kingdoms[rebel.kingdom - 1];
+    const Village* seat = nullptr;
+    int count = 0;
+    for (auto& v : villages)
+        if (v.alive && !v.planned && v.kingdom == k.id) ++count, seat = seat ? seat : &v;
+    if (count < 2) return nullptr; // a realm of one village has nobody to leave
+    Kingdom nk;
+    nk.id = uint16_t(kingdoms.size() + 1), nk.kind = rebel.kind, nk.founded = tick;
+    nk.creed = rng.chance(0.3f) ? uint8_t(rng.below(CREEDS)) : k.creed; // a schism now and then
+    nk.faith = nk.creed == k.creed ? k.faith : newReligion(nk.creed);
+    nk.customs = rollCustoms(k.customs ? k.customs : uint16_t(CU_CLOSE)), nk.plan = rng.chance(0.2f) ? uint8_t(rng.below(PLANS)) : k.plan;
+    nk.age = k.age, nk.lore = k.lore * 0.5f; // rebels keep what their old realm had learned
+    const uint8_t* col = kRealmColors[kingdoms.size() % 12];
+    nk.r = col[0], nk.g = col[1], nk.b = col[2];
+    char buf[64];
+    std::snprintf(buf, sizeof buf, kFolk[rebel.kind - K_HUMAN].realm, rebel.name.c_str());
+    nk.name = buf;
+    addLog(nk.name + " broke away from " + k.name, float(rebel.x), float(rebel.y));
+    const uint16_t old = k.id;
+    for (auto& v : villages)
+        if (v.alive && v.kingdom == old && (&v == &rebel || (&v != seat && (v.x - rebel.x) * (v.x - rebel.x) + (v.y - rebel.y) * (v.y - rebel.y) < radius * radius)))
+            v.kingdom = nk.id;
+    kingdoms.push_back(nk); // deque: existing references stay valid
+    return &kingdoms.back();
+}
+
+// Settlers wear a road back to the village they came from.
+void World::traceRoad(Village& v) {
+    Village* p = village(v.parent);
+    if (!p) return;
+    static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+    for (int x = v.x, y = v.y, n = 0; n < 400 && p->d(x, y) != 0xFFFF && p->d(x, y) > 0; ++n) {
+        road[idx(x, y)] = 1;
+        int best = p->d(x, y), bx = x, by = y;
+        for (int d = 0; d < 4; ++d)
+            if (p->d(x + DX[d], y + DY[d]) < best) best = p->d(x + DX[d], y + DY[d]), bx = x + DX[d], by = y + DY[d];
+        x = bx, y = by;
+    }
+}
+
+bool World::atWar(uint16_t a, uint16_t b) const {
+    if (!a || !b || a == b) return false;
+    const auto& w = kingdoms[a - 1].wars;
+    return std::find(w.begin(), w.end(), b) != w.end();
+}
+
+War* World::activeWar(uint16_t a, uint16_t b) {
+    for (auto& w : wars)
+        if (w.end < 0 && ((w.a == a && w.b == b) || (w.a == b && w.b == a))) return &w;
+    return nullptr;
+}
+
+void World::warLoss(uint16_t victimRealm, uint16_t killerRealm) {
+    if (War* w = activeWar(victimRealm, killerRealm)) ++(w->a == victimRealm ? w->lossA : w->lossB);
+}
+
+void World::setWar(uint16_t a, uint16_t b, bool war) {
+    if (war && !activeWar(a, b) && wars.size() < 400) { // the war goes on the record with a name
+        static const char* adj[] = {"Salt", "Ember", "Iron", "Bitter", "Long", "River", "Ash", "Grain", "Winter", "Crown", "Silent", "Red", "Border", "Harvest"};
+        War w;
+        w.a = a, w.b = b, w.start = tick;
+        w.name = std::string("The ") + adj[rng.below(int(sizeof adj / sizeof adj[0]))] + " War";
+        for (auto& o : wars)
+            if (o.name == w.name) w.name = "The Second " + w.name.substr(4);
+        wars.push_back(w);
+        addLog(w.name + " began between " + kingdoms[a - 1].name + " and " + kingdoms[b - 1].name, 0, 0);
+    } else if (!war)
+        if (War* w = activeWar(a, b)) w->end = tick;
+    for (int side = 0; side < 2; ++side, std::swap(a, b)) {
+        auto& w = kingdoms[a - 1].wars;
+        std::erase(w, b);
+        if (war) w.push_back(b);
+    }
+}
+
+bool World::allied(uint16_t a, uint16_t b) const {
+    if (!a || !b || a == b) return false;
+    const auto& l = kingdoms[a - 1].allies;
+    return std::find(l.begin(), l.end(), b) != l.end();
+}
+
+void World::setAlly(uint16_t a, uint16_t b, bool on) {
+    for (int side = 0; side < 2; ++side, std::swap(a, b)) {
+        auto& l = kingdoms[a - 1].allies;
+        std::erase(l, b);
+        if (on) l.push_back(b);
+    }
+}
+
+void World::claim(Village& v, int cx, int cy, int r) {
+    for (int y = cy - r; y <= cy + r; ++y)
+        for (int x = cx - r; x <= cx + r; ++x)
+            if (in(x, y) && (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r && !own[idx(x, y)] && tile[idx(x, y)] != T_DEEP)
+                own[idx(x, y)] = v.id;
+}
+
+void World::raiseHall(Village& v) {
+    int i = idx(v.x, v.y);
+    if (tile[i] == T_FOREST) tile[i] = T_GRASS;
+    bld[i] = B_HALL;
+    fire[i] = 0;
+    v.blds.push_back(i);
+    claim(v, v.x, v.y, 6);
+}
+
+// Breadth-first walking distance from the hall, limited to the window around it.
+void World::buildField(Village& v) {
+    const int F = Village::FIELD, ox = v.x - F / 2, oy = v.y - F / 2;
+    v.dist.assign(size_t(F) * F, 0xFFFF);
+    v.distTick = tick;
+    std::vector<int> queue{(F / 2) * F + F / 2};
+    v.dist[queue[0]] = 0;
+    static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+    for (size_t head = 0; head < queue.size(); ++head) {
+        int lx = queue[head] % F, ly = queue[head] / F;
+        for (int d = 0; d < 4; ++d) {
+            int nx = lx + DX[d], ny = ly + DY[d];
+            if (nx < 0 || ny < 0 || nx >= F || ny >= F || v.dist[ny * F + nx] != 0xFFFF || !in(ox + nx, oy + ny)) continue;
+            Tile t = Tile(tile[idx(ox + nx, oy + ny)]);
+            if ((t == T_DEEP && !v.overseas) || t == T_MOUNTAIN || t == T_LAVA) continue; // settlers bound overseas sail
+            v.dist[ny * F + nx] = uint16_t(v.dist[queue[head]] + 1);
+            queue.push_back(ny * F + nx);
+        }
+    }
+}
+
+Village* World::foundVillage(Kind kind, int x, int y, uint16_t kid, bool planned) {
+    if (villages.size() >= 60000) return nullptr;
+    if (!kingdom(kid)) {
+        Kingdom k;
+        k.id = uint16_t(kingdoms.size() + 1);
+        k.kind = kind;
+        const uint8_t* col = kRealmColors[kingdoms.size() % 12];
+        k.r = col[0], k.g = col[1], k.b = col[2];
+        k.founded = tick, k.creed = uint8_t(rng.below(CREEDS)), k.faith = newReligion(k.creed), k.customs = rollCustoms(), k.plan = uint8_t(rng.below(PLANS));
+        kingdoms.push_back(k);
+        kid = k.id;
+    }
+    Village v;
+    v.id = uint16_t(villages.size() + 1);
+    v.kingdom = kid, v.kind = kind, v.x = x, v.y = y, v.planned = planned;
+    v.founded = v.lastBirth = v.lastSettle = tick;
+    v.name = makeName(kind);
+    villages.push_back(v);
+    Village& r = villages.back();
+    Kingdom& k = kingdoms[kid - 1];
+    if (k.name.empty()) {
+        char buf[64];
+        std::snprintf(buf, sizeof buf, kFolk[kind - K_HUMAN].realm, r.name.c_str());
+        k.name = buf;
+    }
+    buildField(r);
+    if (!planned) raiseHall(r);
+    return &r;
+}
+
+void World::destroyVillage(Village& v, const char* why) {
+    if (!v.planned) addLog(v.name + " " + why, float(v.x), float(v.y));
+    v.alive = false;
+    for (int i : v.blds)
+        if (own[i] == v.id && bld[i]) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
+    for (auto& o : own)
+        if (o == v.id) o = 0;
+    v.blds.clear();
+    v.dist.clear();
+    v.dist.shrink_to_fit();
+}
+
+// Does the spot (dx, dy) from the hall lie on this town plan?
+static bool fitsPlan(int plan, int dx, int dy) {
+    switch (plan) {
+        case 1: return dx % 3 == 0 && dy % 3 == 0;                                     // a grid of blocks
+        case 2: return dy % 3 == 0;                                                    // rows
+        case 3: { const float r = std::hypot(float(dx), float(dy)); return std::fabs(r - 4.f * std::round(r / 4.f)) < 0.75f; } // concentric rings
+        case 4: return std::abs(dx) <= 1 || std::abs(dy) <= 1;                         // streets crossing at the hall
+        case 5: return (dx + dy) % 4 == 0 || (dx - dy) % 4 == 0;                       // diagonal lanes
+        default: return true;
+    }
+}
+
+bool World::place(Village& v, Bld b) {
+    const float R = (b == B_HOUSE ? 2.5f : b == B_DOCK || b == B_MINE ? 10.f : 5.f) + std::sqrt(float(v.houses + v.farms)) * 1.6f;
+    for (int n = 0; n < 40; ++n) {
+        int x = v.x + int(rng.range(-R, R)), y = v.y + int(rng.range(-R, R));
+        if (!in(x, y)) continue;
+        int i = idx(x, y);
+        Tile t = Tile(tile[i]);
+        if (bld[i] || fire[i] || (own[i] && own[i] != v.id) || v.d(x, y) == 0xFFFF) continue;
+        if (n < 26 && b != B_FARM && b != B_DOCK && b != B_MINE && !fitsPlan(kingdoms[v.kingdom - 1].plan, x - v.x, y - v.y)) continue; // the last tries ignore the plan, so a cramped town still grows
+        if (b == B_FARM ? t != T_GRASS : b == B_MINE ? t != T_HILL : (t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN)) continue;
+        if (b == B_DOCK) { // a dock stands on the shore
+            bool shore = false;
+            for (int d = 0; d < 4; ++d) shore |= in(x + (d == 0) - (d == 1), y + (d == 2) - (d == 3)) && tile[idx(x + (d == 0) - (d == 1), y + (d == 2) - (d == 3))] <= T_WATER;
+            if (!shore) continue;
+        }
+        if (t == T_FOREST && kFolk[v.kind - K_HUMAN].clearing > 0) tile[i] = T_GRASS; // Mossborn build among the trees
+        bld[i] = b;
+        if (b == B_FARM) veg[i] = 0;
+        v.blds.push_back(i);
+        claim(v, x, y, b == B_HOUSE ? 5 : 2);
+        return true;
+    }
+    return false;
+}
+
+// Every half-second or so each sorcerer practises its art on whatever is near.
+void World::sorcerersAct() {
+    for (size_t mi = 0; mi < cr.size(); ++mi) {
+        Creature& m = cr[mi];
+        if (m.dead || !m.calling) continue;
+        Village* mv = village(m.village);
+        if (!mv) continue;
+        if (m.calling == CL_SEER) kingdoms[mv->kingdom - 1].lore += 4.f;
+        else if (m.calling == CL_WILD) {
+            const int x = int(m.x + rng.range(-8.f, 8.f)), y = int(m.y + rng.range(-8.f, 8.f));
+            if (in(x, y) && !bld[idx(x, y)]) {
+                veg[idx(x, y)] = uint8_t(std::min(255, veg[idx(x, y)] + 80));
+                if (tile[idx(x, y)] == T_GRASS && rng.chance(0.08f)) paint(x, y, 0, T_FOREST);
+            }
+        } else {
+            const int calling = m.calling;
+            const float mx = m.x, my = m.y;
+            forNear(mx, my, 9.f, [&](Creature& o) {
+                if (o.dead) return;
+                if (calling == CL_LIGHT && std::fabs(o.x - mx) < 6 && std::fabs(o.y - my) < 6 && o.hp < maxHp(o)) o.hp = std::min(maxHp(o), o.hp + 6.f), o.sick = std::max<int>(0, o.sick - 300);
+                if (calling == CL_EMBER && isMonster(o.kind)) o.hp -= 14.f, addFx(FX_BLAST, o.x, o.y, 0.6f);
+            });
+        }
+    }
+}
+
+void World::stepVillage(Village& v) {
+    std::erase_if(v.blds, [&](int i) { return own[i] != v.id || bld[i] == B_NONE || bld[i] == B_RUIN; });
+    v.houses = v.farms = v.mills = v.towers = v.docks = v.mines = v.libraries = 0;
+    bool hall = false;
+    for (int i : v.blds) {
+        v.houses += bld[i] == B_HOUSE, v.farms += bld[i] == B_FARM, hall |= bld[i] == B_HALL;
+        v.mills += bld[i] == B_MILL, v.towers += bld[i] == B_TOWER, v.docks += bld[i] == B_DOCK, v.mines += bld[i] == B_MINE, v.libraries += bld[i] == B_LIBRARY, v.statues += bld[i] == B_STATUE;
+    }
+    if (v.planned) {
+        if (tick - v.founded > 5 * YEAR) destroyVillage(v, "");
+        return;
+    }
+    if (v.pop == 0) return destroyVillage(v, "lies abandoned");
+    if (tick - v.distTick > 3000) buildField(v);
+    if (!hall && v.wood >= 10 && !fire[idx(v.x, v.y)] && passable(kinds[K_HUMAN], float(v.x), float(v.y))) v.wood -= 10, raiseHall(v);
+
+    const FolkDef& f = kFolk[v.kind - K_HUMAN];
+    const int room = 5 + v.houses * 4;
+    static const int capBase[] = {8, 14, 22}; // houses a village, town and city can hold: about 37, 61 and 93 people
+    const uint16_t cu = kingdoms[v.kingdom - 1].customs;
+    const int capN = cu & CU_CLOSE ? 3 : cu & CU_SPACIOUS ? 4 : 1, capD = cu & CU_CLOSE ? 2 : cu & CU_SPACIOUS ? 5 : 1; // x1.5, x0.8 or x1
+    const int cap[] = {capBase[0] * capN / capD, capBase[1] * capN / capD, capBase[2] * capN / capD};
+    if (v.tier < 2 && v.houses >= cap[v.tier] && v.stone >= (v.tier ? 80 : 30)) { // quarried stone turns a village into a town
+        v.stone -= v.tier ? 80 : 30, ++v.tier;
+        addLog(v.name + (v.tier == 1 ? " grew into a town" : " grew into a city"), float(v.x), float(v.y));
+    }
+    if (v.pop >= room - 1 && v.houses < cap[v.tier] && v.wood >= 8 && place(v, B_HOUSE)) v.wood -= 8;
+    if (v.farms < v.pop / 3 + 1 && v.wood >= 3 && place(v, B_FARM)) v.wood -= 3;
+    // Works: a mill raises every harvest, a dock brings in fish, a mine brings up stone, towers shoot raiders.
+    if (v.mills < 1 + v.tier && v.farms >= 6 * (v.mills + 1) && v.wood >= 14 && place(v, B_MILL)) v.wood -= 10;
+    const bool tides = v.kind == K_TIDECALLER; // they live off the sea: docks sooner, more of them, and each worth triple
+    if (v.docks < (tides ? 2 : 1) && v.pop >= (tides ? 5 : 10) && v.wood >= 16 && place(v, B_DOCK)) v.wood -= 12;
+    if (v.mines < 1 + v.tier && v.pop >= 12 && v.wood >= 14 && place(v, B_MINE)) v.wood -= 10;
+    if (v.tier && v.towers < v.tier * 2 + (cu & CU_TOWERS ? 2 : 0) && v.stone >= 40 && place(v, B_TOWER)) v.stone -= 15;
+    Kingdom& realm = kingdoms[v.kingdom - 1];
+    if (v.tier >= 1 && !v.libraries && v.stone >= 50 && place(v, B_LIBRARY)) v.stone -= 40; // towns raise a library
+    if (v.libraries && rng.chance(0.02f) && v.pop >= 6) { // a scholar finishes a book
+        static const char* form[] = {"Songs of the ", "A History of the ", "The Art of ", "Tales from the ", "The Book of ", "Lessons of the "};
+        static const char* adj[] = {"Salt", "Silent", "Golden", "Long", "Hollow", "Iron", "Thousand", "Last", "First", "Wandering"};
+        static const char* noun[] = {"Tide", "Hearth", "Harvest", "Crown", "Stars", "Road", "Forge", "Mountain", "Ashes", "Seasons"};
+        ++v.books, realm.lore += 30.f;
+        const std::string title = std::string(form[rng.below(6)]) + adj[rng.below(10)] + " " + noun[rng.below(10)];
+        if (v.books % 4 == 1) addLog(v.name + " wrote \"" + title + "\"", float(v.x), float(v.y)); // only now and then: they write a lot
+    }
+    if (!v.libraries && v.books > 0) { // the library is gone, and the books with it
+        addLog("The library of " + v.name + " was lost, and " + std::to_string(v.books) + " books with it", float(v.x), float(v.y));
+        v.books = 0;
+    }
+    realm.lore += 0.04f * float(v.books); // learning accumulates
+    for (int i : v.blds)
+        if (bld[i] == B_WONDER) realm.lore += 12; // a wonder keeps a realm's scholars busy
+    if (v.tier == 2 && realm.age >= 2 && v.stone >= 120) { // one wonder per realm, raised by a great city in the Iron Age or later
+        bool has = false;
+        for (auto& u : villages)
+            if (u.alive && u.kingdom == v.kingdom)
+                for (int i : u.blds) has |= bld[i] == B_WONDER;
+        if (!has && place(v, B_WONDER)) v.stone -= 120, addLog(v.name + " raised a wonder for " + realm.name, float(v.x), float(v.y));
+    }
+    // Armoury: smiths turn spare stone and wood into arms; a village at war wears them out.
+    if ((v.mines || v.tier) && v.stone > 25 && v.wood > 20) v.stone -= 0.6f, v.wood -= 0.6f, v.arms = std::min(60.f, v.arms + 0.4f * float(v.mines + v.tier));
+    if (v.attack) v.arms = std::max(0.f, v.arms - 0.5f);
+    if (cu & CU_SPACIOUS) v.food += 0.05f * float(v.pop);
+    v.food += (tides ? 0.75f : 0.25f) * (kingdoms[v.kingdom - 1].creed == 2 ? 1.5f : 1.f) * v.docks, v.stone += 0.15f * v.mines * (cu & CU_MASONS ? 1.5f : 1.f);
+    // Livestock: farms draw sheep and chickens to graze nearby, and the flock adds to the stores.
+    int sheep = 0, hens = 0;
+    for (auto& o : cr)
+        if (!o.dead && (o.kind == K_SHEEP || o.kind == K_CHICKEN) && std::abs(o.x - float(v.x)) < 14 && std::abs(o.y - float(v.y)) < 14) ++(o.kind == K_SHEEP ? sheep : hens);
+    v.food += 0.03f * float(sheep + hens);
+    const bool wantHen = hens < 1 + v.farms / 2, wantSheep = sheep < 2 + v.farms / 2;
+    if (v.farms >= 2 && (wantHen || wantSheep) && rng.chance(0.15f)) {
+        int pick = rng.below(v.farms);
+        for (int i : v.blds)
+            if (bld[i] == B_FARM && pick-- == 0) {
+                spawn(wantHen ? K_CHICKEN : K_SHEEP, float(i % W) + rng.range(-1.5f, 1.5f), float(i / W) + rng.range(-1.5f, 1.5f));
+                break;
+            }
+    }
+    if (v.kind == K_FROSTBORN && season() > 0.6f) v.food += 0.35f * float(1 + v.houses / 3); // in winter their stores swell: preserved meat and ice cellars
+    // Sorcerers: a library town may produce one (two in a city). Each practises its art on whatever is near.
+    if (v.libraries && rng.chance(0.03f)) {
+        int have = 0;
+        Creature* pick = nullptr;
+        int seen = 0;
+        for (auto& o : cr)
+            if (!o.dead && o.village == v.id) {
+                have += o.calling != CL_NONE;
+                if (!o.calling && o.age >= kinds[o.kind].adultAge && o.job != J_SOLDIER && rng.below(++seen) == 0) pick = &o;
+            }
+        if (pick && have < 1 + v.tier) {
+            pick->calling = uint8_t(1 + rng.below(CL_COUNT - 1));
+            addLog(nameOf(*pick) + " of " + v.name + " took up the way of the " + kCallingNames[pick->calling], pick->x, pick->y);
+        }
+    }
+    if (v.kind == K_DAWNKIN) // healers: anyone near the hall, of any people, mends
+        for (auto& o : cr)
+            if (!o.dead && std::fabs(o.x - v.x) < 7 && std::fabs(o.y - v.y) < 7 && o.hp < maxHp(o)) o.hp = std::min(maxHp(o), o.hp + 4.f), o.sick = std::max<int>(0, o.sick - 200);
+    // Loyalty: content, fed, well-ruled villages stay; hungry, overstretched or war-weary ones drift away.
+    {
+        const Kingdom& kr = kingdoms[v.kingdom - 1];
+        float target = 52.f + float(kr.dip) * 0.25f + 6.f * float(v.tier) - 0.7f * float(std::min(kr.villages, 20));
+        if (!kr.wars.empty()) target -= 8.f;
+        if (v.pop > 0) target += (v.joySum / float(v.pop) - 55.f) * 0.5f; // content people stay
+        if (kr.creed == 4) target += 6.f; // mercy keeps the peace
+        target += (kr.customs & CU_STATUES ? 4.f : 2.f) * float(std::min(v.statues, 5)); // proud of its heroes
+        v.loyalty += (std::clamp(target, 0.f, 100.f) - v.loyalty) * 0.06f;
+        if (rules.rebellions && rules.diplomacy && v.loyalty < 24.f && rng.chance(0.03f) && secede(v, 30)) {
+            for (auto& u : villages)
+                if (u.alive && u.kingdom == kingdoms.size()) u.loyalty = 55.f;
+            return;
+        }
+    }
+    if (rules.terramorph) { // the land becomes the kind of land the people love
+        const Tile home = kFolk[v.kind - K_HUMAN].home;
+        const int R = 4 + v.tier * 2 + std::min(4, v.houses / 6);
+        for (int n = 0; n < 2; ++n) {
+            const int x = v.x + rng.below(2 * R + 1) - R, y = v.y + rng.below(2 * R + 1) - R;
+            if (!in(x, y)) continue;
+            const int i = idx(x, y);
+            const Tile t = Tile(tile[i]);
+            if (bld[i] || t == home || (own[i] && own[i] != v.id)) continue;
+            if (t == T_GRASS || t == T_FOREST || t == T_SAND || t == T_TUNDRA || t == T_DESERT || t == T_SWAMP || t == T_HILL || t == T_ASH)
+                if (rng.chance(0.3f)) tile[i] = home, veg[i] = home == T_GRASS ? 60 : 0;
+        }
+    }
+    if (rules.migrants && v.pop > 0 && v.pop < 10 && tick - v.lastMigrant > YEAR && rng.chance(0.06f) && roomForPeople(3)) { // handsome strangers drift in toward the hall's fire
+        for (int n = 0; n < 3; ++n)
+            if (Creature* c = spawn(Kind(v.kind), float(v.x) + rng.range(-2.f, 2.f), float(v.y) + rng.range(-2.f, 2.f))) {
+                c->village = v.id, c->traits = addTraits(c->traits, TR_STRONG | TR_SWIFT | TR_HARDY), c->dip = uint8_t(std::max<int>(c->dip, 70));
+                addFx(FX_SPARK, c->x, c->y, 1.5f);
+            }
+        v.lastMigrant = tick;
+        addLog("Unreasonably handsome migrants gathered at the bonfire in " + v.name, float(v.x), float(v.y));
+    }
+    if (v.towers) {
+        int shots = v.towers;
+        for (auto& o : cr) {
+            if (shots <= 0) break;
+            if (o.dead || std::fabs(o.x - v.x) > 22 || std::fabs(o.y - v.y) > 22) continue;
+            if (!(isFolk(o.kind) ? atWar(v.kingdom, kingdomOf(o)) : isMonster(o.kind))) continue;
+            for (int i : v.blds)
+                if (bld[i] == B_TOWER && std::hypot(o.x - i % W, o.y - i / W) < 7) {
+                    o.hp -= 8 + 4 * kingdoms[v.kingdom - 1].age, --shots;
+                    addFx(FX_BLAST, o.x, o.y, 0.7f);
+                    break;
+                }
+        }
+    }
+    if (rules.civBabies && roomForPeople() && v.pop < room && v.adults >= 2 && v.food > v.pop * 1.2f + 3 &&
+        tick - v.lastBirth >= f.birthEvery * 2 / std::max(1, v.adults / 8)) {
+        if (Creature* c = spawn(Kind(v.kind), v.x + 0.5f, v.y + 0.5f, false)) {
+            c->village = v.id, v.food -= 3, v.lastBirth = tick, ++births[v.kind];
+            uint16_t pa = 0, pb = 0, fa = 0; // two villagers picked at random are the parents
+            uint32_t ia = 0, ib = 0;
+            int seen = 0;
+            for (auto& o : cr)
+                if (o.village == v.id && &o != c && o.age >= kinds[o.kind].adultAge && rng.below(++seen) < 2) pb = pa, pa = o.traits, fa = o.fam, ib = ia, ia = o.id;
+            if (ia) lineage.push_back({c->id, ia, ib});
+            c->traits = inherit(pa, pb), c->hp = maxHp(*c);
+            if (fa) c->fam = fa;
+        }
+    }
+
+    if (rules.settling && v.pop >= 28 && v.adults >= 14 && tick - v.lastSettle > (kingdoms[v.kingdom - 1].customs & CU_EXPAND ? 5 * YEAR / 2 : 5 * YEAR)) {
+        v.lastSettle = tick;
+        int sx = -1, sy = -1;
+        for (int n = 0; n < 60; ++n) {
+            float a = rng.range(0, TAU), r = rng.range(30, 60);
+            int x = v.x + int(std::cos(a) * r), y = v.y + int(std::sin(a) * r);
+            if (!in(x, y) || own[idx(x, y)] || bld[idx(x, y)] || v.d(x, y) == 0xFFFF) continue;
+            Tile t = Tile(tile[idx(x, y)]);
+            if (t <= T_WATER || t == T_SNOW) continue;
+            bool clear = true;
+            for (auto& u : villages) clear &= !u.alive || (u.x - x) * (u.x - x) + (u.y - y) * (u.y - y) >= 30 * 30;
+            if (!clear) continue;
+            sx = x, sy = y;
+            if (t == f.home) break; // otherwise keep looking for their favourite ground
+        }
+        bool sea = false;
+        for (int n = 0; sx < 0 && n < 40; ++n) { // nowhere left to walk to: look across the water
+            float a = rng.range(0, TAU), r = rng.range(40, 90);
+            int x = v.x + int(std::cos(a) * r), y = v.y + int(std::sin(a) * r);
+            if (!in(x, y) || own[idx(x, y)] || bld[idx(x, y)]) continue;
+            Tile t = Tile(tile[idx(x, y)]);
+            if (t <= T_WATER || t == T_SNOW || t == T_MOUNTAIN || t == T_LAVA) continue;
+            bool clear = true;
+            for (auto& u : villages) clear &= !u.alive || (u.x - x) * (u.x - x) + (u.y - y) * (u.y - y) >= 30 * 30;
+            if (clear) sx = x, sy = y, sea = true;
+        }
+        if (sx >= 0) {
+            const uint16_t from = v.id;
+            Village* nv = foundVillage(Kind(v.kind), sx, sy, v.kingdom, true);
+            if (nv && sea) {
+                nv->overseas = true;
+                buildField(*nv);
+                if (nv->d(v.x, v.y) == 0xFFFF) nv->alive = false, nv = nullptr; // no sea route either
+            }
+            if (!nv) return;
+            float pack = std::min(v.food * 0.3f, 15.f);
+            nv->food = pack, v.food -= pack, nv->parent = from;
+            int sent = 0;
+            for (auto& c : cr)
+                if (c.village == from && sent < 6 && c.age >= kinds[c.kind].adultAge && c.job != J_SOLDIER)
+                    c.village = c.follow = nv->id, c.job = J_HOME, c.carry = C_NONE, c.sail = sea, ++sent;
+        }
+    }
+
+    if (v.capture >= 30 && kingdom(v.captor) && v.captor != v.kingdom) {
+        addLog(kingdoms[v.captor - 1].name + " captured " + v.name, float(v.x), float(v.y));
+        v.kingdom = v.captor, v.capture = 0, v.attack = 0;
+    } else
+        v.capture = std::max(0, v.capture - 3);
+}
+
+void World::diplomacy() {
+    for (auto& k : kingdoms) k.pop = k.villages = 0;
+    for (auto& v : villages)
+        if (v.alive) kingdoms[v.kingdom - 1].pop += v.pop, ++kingdoms[v.kingdom - 1].villages;
+    for (auto& k : kingdoms)
+        if (k.alive && k.villages == 0) {
+            k.alive = false;
+            addLog(k.name + " has fallen", 0, 0);
+            while (!k.wars.empty()) setWar(k.id, k.wars.back(), false);
+            while (!k.allies.empty()) setAlly(k.id, k.allies.back(), false);
+        }
+    // Rulers: the realm's deadliest, then oldest, adult. When one dies the next is crowned.
+    std::vector<const Creature*> best(kingdoms.size() + 1, nullptr);
+    std::vector<bool> reigning(kingdoms.size() + 1, false);
+    for (auto& c : cr) {
+        uint16_t kid = isFolk(c.kind) ? kingdomOf(c) : 0;
+        if (!kid || c.age < kinds[c.kind].adultAge) continue;
+        if (c.id == kingdoms[kid - 1].king) reigning[kid] = true;
+        const uint16_t cu = kingdoms[kid - 1].customs;
+        auto better = [&](const Creature& a, const Creature& b) { // is a a better ruler than b under this realm's customs?
+            if (cu & CU_DIPLOMAT) return a.dip != b.dip ? a.dip > b.dip : a.id < b.id;
+            if (cu & CU_ELDER) return a.age != b.age ? a.age > b.age : a.id < b.id;
+            if (cu & CU_YOUTH) return a.age != b.age ? a.age < b.age : a.id < b.id;
+            return a.kills != b.kills ? a.kills > b.kills : a.age > b.age;
+        };
+        if (!best[kid] || better(c, *best[kid])) best[kid] = &c;
+    }
+    for (auto& k : kingdoms) {
+        if (!k.alive || reigning[k.id] || !best[k.id]) continue;
+        std::string heir = std::string(kTitles[best[k.id]->kind - K_HUMAN]) + " " + nameOf(*best[k.id]);
+        if (k.king) addLog(k.kingName + " of " + k.name + " died; " + heir + " now rules", 0, 0);
+        k.king = best[k.id]->id, k.kingName = heir, k.dip = best[k.id]->dip;
+    }
+    auto reachable = [](const Village& from, const Village& to) { return to.d(from.x, from.y) != 0xFFFF; };
+    for (size_t ki = 0, kn = kingdoms.size(); ki < kn; ++ki) { // by index: a rebellion adds a kingdom
+        Kingdom& k = kingdoms[ki];
+        if (!k.alive) continue;
+        for (size_t i = k.wars.size(); i-- > 0;) {
+            uint16_t o = k.wars[i];
+            if (o > k.id && (!rules.war || rng.chance(0.10f * (0.6f + float(k.dip) / 100.f)))) {
+                int la = 0, lb = 0; // this realm's losses and the other's, read before the war closes
+                if (const War* w = activeWar(k.id, o)) la = w->a == k.id ? w->lossA : w->lossB, lb = w->a == k.id ? w->lossB : w->lossA;
+                setWar(k.id, o, false);
+                if (rules.diplomacy && !kingdoms[o - 1].overlord && !k.overlord) { // the clear loser of a bloody war pays tribute
+                    Kingdom& other = kingdoms[o - 1];
+                    if (la >= 8 && float(la) > 1.6f * float(lb)) k.overlord = o, addLog(k.name + " was made to pay tribute to " + other.name, 0, 0);
+                    else if (lb >= 8 && float(lb) > 1.6f * float(la)) other.overlord = k.id, addLog(other.name + " was made to pay tribute to " + k.name, 0, 0);
+                }
+                addLog(k.name + " and " + kingdoms[o - 1].name + " made peace", 0, 0);
+                Kingdom& other = kingdoms[o - 1];
+                if (rules.alliances && rules.diplomacy && !allied(k.id, o) && k.allies.size() < 2 && other.allies.size() < 2 && rng.chance(0.3f)) { // peace is sealed with a marriage and an alliance
+                    setAlly(k.id, o, true);
+                    addLog("A royal marriage joined " + k.name + " and " + other.name, 0, 0);
+                }
+            }
+        }
+        k.lore += k.pop * 0.5f * (k.creed == 3 ? 1.35f : 1.f) * (k.customs & CU_READERS ? 1.5f : 1.f);
+        static const float need[] = {400, 2000, 6000};
+        if (k.age < 3 && k.lore >= need[k.age]) ++k.age, addLog(k.name + " entered the " + kAgeNames[k.age], 0, 0);
+        for (size_t i = k.allies.size(); i-- > 0;) { // alliances end in a quarrel, or quietly
+            uint16_t o = k.allies[i];
+            if (atWar(k.id, o) || (o > k.id && rng.chance(0.03f))) {
+                setAlly(k.id, o, false);
+                addLog(k.name + " and " + kingdoms[o - 1].name + " ended their alliance", 0, 0);
+            }
+        }
+        for (uint16_t o : k.allies) // allies share a faith: the smaller realm now and then takes up the larger one's
+            if (kingdoms[o - 1].pop > k.pop && kingdoms[o - 1].creed != k.creed && rng.chance(0.08f)) {
+                k.creed = kingdoms[o - 1].creed, k.faith = kingdoms[o - 1].faith;
+                addLog(k.name + " adopted the " + kCreedNames[k.creed] + " of " + kingdoms[o - 1].name, 0, 0);
+            }
+        // The nearest village of another realm that fits, within marching distance.
+        auto neighbour = [&](auto&& fits) {
+            const Village* found = nullptr;
+            int bd = 90 * 90;
+            for (auto& v : villages)
+                for (auto& u : villages) {
+                    int d = (v.x - u.x) * (v.x - u.x) + (v.y - u.y) * (v.y - u.y);
+                    if (v.alive && u.alive && !u.planned && v.kingdom == k.id && u.kingdom != k.id && d < bd && reachable(v, u) && fits(u.kingdom)) bd = d, found = &u;
+                }
+            return found;
+        };
+        if (rules.alliances && rules.diplomacy && k.allies.size() < 2 && k.pop >= 12 && rng.chance(0.05f * (0.5f + float(k.dip) / 100.f)))
+            if (const Village* friendV = neighbour([&](uint16_t o) { return !atWar(k.id, o) && !allied(k.id, o) && kingdoms[o - 1].allies.size() < 2; })) {
+                setAlly(k.id, friendV->kingdom, true);
+                addLog(k.name + " and " + kingdoms[friendV->kingdom - 1].name + " swore an alliance", float(friendV->x), float(friendV->y));
+            }
+        // (rebellions now come from falling village loyalty, in stepVillage)
+        if (rules.diplomacy) {
+            if (rules.rites && tick % YEAR == 0) holdRite(k);
+            if (rules.noosphere && tick % YEAR == 0) noosphereDrift(k);
+            if (rules.betrayal)
+                for (size_t ai = k.allies.size(); ai-- > 0;) {
+                    const uint16_t o = k.allies[ai];
+                    if (o > k.id && rng.chance(0.03f * (1.5f - float(k.dip) / 100.f))) {
+                        setAlly(k.id, o, false), setWar(k.id, o, true);
+                        addLog(k.name + " betrayed its ally " + kingdoms[o - 1].name, 0, 0);
+                    }
+                }
+        }
+        if (k.overlord) { // a vassal sends a share of its surplus to its overlord's poorest granary, and may one day rebel
+            Kingdom& lord = kingdoms[k.overlord - 1];
+            if (!lord.alive || atWar(k.id, lord.id)) k.overlord = 0;
+            else if (k.pop > lord.pop && rng.chance(0.06f)) {
+                const uint16_t l = k.overlord;
+                k.overlord = 0, setWar(k.id, l, true);
+                addLog(k.name + " threw off the yoke of " + lord.name, 0, 0);
+            } else {
+                Village* poor = nullptr;
+                for (auto& u : villages)
+                    if (u.alive && u.kingdom == lord.id && (!poor || u.food < poor->food)) poor = &u;
+                for (auto& u : villages)
+                    if (poor && u.alive && u.kingdom == k.id && u.food > 40) {
+                        const float take = (u.food - 40) * 0.08f;
+                        u.food -= take, poor->food += take * 0.9f;
+                    }
+            }
+        }
+        if (!rules.war || !k.wars.empty() || k.pop < 12 || !rng.chance(aggression[k.kind - K_HUMAN] * (k.creed == 4 ? 0.4f : 1.f) * (k.customs & CU_SERENE ? 0.25f : 1.f) * (1.4f - float(k.dip) / 100.f))) continue;
+        if (const Village* target = neighbour([&](uint16_t o) { return !allied(k.id, o) && k.overlord != o && kingdoms[o - 1].overlord != k.id; })) {
+            const uint16_t foe = target->kingdom;
+            setWar(k.id, foe, true);
+            addLog(k.name + " declared war on " + kingdoms[foe - 1].name, float(target->x), float(target->y));
+            for (int side = 0; side < 2; ++side) { // each side's allies are pulled in
+                const uint16_t a = side ? foe : k.id, b = side ? k.id : foe;
+                for (uint16_t ally : std::vector<uint16_t>(kingdoms[a - 1].allies))
+                    if (ally != b && !allied(ally, b) && !atWar(ally, b)) {
+                        setWar(ally, b, true);
+                        addLog(kingdoms[ally - 1].name + " joined the war against " + kingdoms[b - 1].name, 0, 0);
+                    }
+            }
+        }
+    }
+    marchingOrders();
+}
+
+// Every village at war goes for the nearest enemy village it can walk to.
+void World::marchingOrders() {
+    auto reachable = [](const Village& from, const Village& to) { return to.d(from.x, from.y) != 0xFFFF; };
+    for (auto& v : villages) {
+        v.attack = 0;
+        if (!v.alive || kingdoms[v.kingdom - 1].wars.empty()) continue;
+        int bd = 1 << 30;
+        for (auto& u : villages) {
+            int d = (v.x - u.x) * (v.x - u.x) + (v.y - u.y) * (v.y - u.y);
+            if (u.alive && !u.planned && atWar(v.kingdom, u.kingdom) && d < bd && reachable(v, u)) bd = d, v.attack = u.id;
+        }
+    }
+}
+
+void World::stepCiv() {
+    if (tick % 32 == 0) sorcerersAct();
+    for (size_t i = 0; i < villages.size(); ++i) // by index: settling adds villages, which breaks deque iterators
+        if (villages[i].alive && (tick + villages[i].id * 7) % 32 == 0) stepVillage(villages[i]);
+    if (tick % (YEAR / 2) == 0) diplomacy();
+    if (rules.diplomacy && rules.borderTheft && tick % (YEAR / 2) == 0) stealBorders();
+    if (tick % (YEAR / 4) == 0) trade();
+    if (tick % YEAR == 0) yearlyRecords();
+    if (log.size() > 400) log.erase(log.begin(), log.begin() + 200);
+}
+
+void World::thinkFolk(Creature& c) {
+    const KindDef& k = kinds[c.kind];
+    auto roam = [&](float r) {
+        float x = c.x + rng.range(-r, r), y = c.y + rng.range(-r, r);
+        if (passable(k, x, y)) c.tx = x, c.ty = y;
+    };
+    Village* v = village(c.village);
+    if (c.st[ST_OUTLAW]) { // a bandit: drifts toward the nearest hall that is not its own, eats what it can carry off, and keeps clear of the soldiers
+        Village* mark = nullptr;
+        float md = 45.f * 45.f;
+        for (auto& u : villages) {
+            const float d = (u.x - c.x) * (u.x - c.x) + (u.y - c.y) * (u.y - c.y);
+            if (u.alive && !u.planned && d < md) md = d, mark = &u;
+        }
+        c.village = c.follow = 0, c.job = J_IDLE;
+        if (mark && md < 16.f) { // at the hall: take food, then slip away
+            const float take = std::min(mark->food, 2.f);
+            mark->food -= take, c.food = std::min(1.f, c.food + 0.4f), mark->loyalty = std::max(0.f, mark->loyalty - 0.8f);
+            if (take > 0.5f && rng.chance(0.08f)) addLog("Outlaws raided the stores of " + mark->name, c.x, c.y);
+            roam(12);
+        } else if (mark && rng.chance(0.7f)) c.tx = mark->x + rng.range(-2.f, 2.f), c.ty = mark->y + rng.range(-2.f, 2.f);
+        else roam(8);
+        return;
+    }
+    if (!v) c.sail = false; // the colony it sailed for is gone
+    if (!c.sail && !passable(k, c.x, c.y)) {
+        c.hp -= maxHp(c) * 0.05f, c.follow = 0;
+        return roam(4);
+    }
+    if (c.sail) { // at sea: make for the new shore and nothing else
+        if (v->d(int(c.x), int(c.y)) != 0xFFFF) c.follow = v->id;
+        else c.follow = 0, c.tx = v->x + 0.5f, c.ty = v->y + 0.5f; // the first boat has landed and the chart is put away: steer by eye
+        if (std::hypot(c.x - (v->x + 0.5f), c.y - (v->y + 0.5f)) >= 2.5f) return;
+        c.sail = false, c.job = J_HOME;
+    }
+    if (!v) { // homeless: join kin nearby, or settle right here
+        c.village = c.follow = 0, c.job = J_IDLE, c.carry = C_NONE;
+        Village *join = nullptr, *kin = nullptr;
+        float jd = 24 * 24, kd = 70 * 70;
+        bool crowded = false;
+        for (auto& u : villages) {
+            if (!u.alive) continue;
+            float d = (u.x - c.x) * (u.x - c.x) + (u.y - c.y) * (u.y - c.y);
+            crowded |= d < 30 * 30;
+            if (u.kind != c.kind) continue;
+            if (d < kd) kd = d, kin = &u;
+            if (!u.planned && d < jd && u.d(int(c.x), int(c.y)) != 0xFFFF) jd = d, join = &u;
+        }
+        int i = idx(int(c.x), int(c.y));
+        if (join) c.village = c.follow = join->id, c.job = J_HOME;
+        else if (!crowded && tile[i] != T_WATER && !own[i] && !bld[i]) {
+            Village* nv = foundVillage(Kind(c.kind), int(c.x), int(c.y), kin ? kin->kingdom : 0, false);
+            if (!nv) return;
+            c.village = nv->id;
+            addLog(std::string(k.name) + "s founded " + nv->name + (kin ? "" : ", seat of " + kingdoms[nv->kingdom - 1].name), c.x, c.y);
+        } else
+            roam(6);
+        return;
+    }
+
+    const uint16_t mine = v->kingdom;
+    const bool wars = !kingdoms[mine - 1].wars.empty();
+    const bool adult = c.age >= k.adultAge;
+    Creature* foe = nullptr;
+    float bd = k.sight * k.sight;
+    auto consider = [&](Creature& o) {
+        float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
+        if (o.dead || d >= bd) return;
+        if (isFolk(o.kind)) {
+            if (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o))) || (rules.raceWars && o.kind != c.kind)) bd = d, foe = &o; // race wars: other peoples are enemies on sight
+        } else if (!rules.peacefulMonsters && (kinds[o.kind].prey >> c.kind & 1) && d < (c.relic ? 45.f : 16.f)) bd = d, foe = &o; // a named hero rides out far after monsters
+    };
+    if (wars || rules.raceWars) forNear(c.x, c.y, k.sight, consider); // at war: any neighbour might be the enemy
+    else if (!rules.peacefulMonsters)
+        for (int i : hostile) consider(cr[i]); // at peace only the few monsters matter, so skip the crowd around the hall
+    if (foe && adult && !(c.traits & TR_GENTLE)) {
+        c.follow = 0, c.tx = foe->x, c.ty = foe->y;
+        if (bd < 2.25f) addFx(FX_HIT, foe->x, foe->y, 0);
+        if (bd < 2.25f && (c.traits & TR_VENOM)) foe->st[ST_POISON] = std::max<uint16_t>(foe->st[ST_POISON], 300);
+        if (bd < 2.25f && (foe->hp -= (foe->st[ST_SHIELD] ? 0.35f : 1.f) * dmgMul(c) * k.attack * (c.traits & TR_STRONG ? 1.4f : 1.f) * (1.f + 0.25f * kingdoms[mine - 1].age) * (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * (1.f + 0.2f * float(v->gear())) * (foe->village && village(foe->village) ? 1.f - 0.12f * float(village(foe->village)->gear()) : 1.f)) <= 0) {
+            foe->dead = true, ++c.kills;
+            if (isFolk(foe->kind) && !foe->st[ST_OUTLAW]) warLoss(kingdomOf(*foe), mine);
+            if (isMonster(foe->kind) && foe->kind != K_UNDEAD) {
+                addLog(nameOf(c) + " of " + v->name + (c.relic ? " fulfilled a quest and slew a " : " slew a ") + kinds[foe->kind].name, c.x, c.y);
+                if (c.relic) v->loyalty = std::min(100.f, v->loyalty + 8.f), kingdoms[mine - 1].lore += 60;
+            }
+            else if (c.kills == 15) {
+                static const char* pre[] = {"Ember", "Dawn", "Storm", "Grave", "Iron", "Silver", "Wolf", "Night", "Sun", "Frost"};
+                static const char* post[] = {"fang", "blade", "brand", "bane", "spear", "edge", "song", "ward"};
+                relics.push_back(std::string(pre[rng.below(10)]) + post[rng.below(8)]);
+                c.relic = uint16_t(relics.size());
+                addLog(nameOf(c) + " of " + v->name + " is hailed as a hero and takes up " + relics.back(), c.x, c.y);
+            }
+        }
+        return;
+    }
+    const float hd = std::hypot(c.x - (v->x + 0.5f), c.y - (v->y + 0.5f));
+    if (!adult) { // children stay around the hall
+        c.follow = hd > 6 ? v->id : 0;
+        if (hd <= 6 && rng.chance(0.3f)) roam(3);
+        return;
+    }
+    switch (c.job) {
+        case J_SOLDIER: {
+            Village* t = village(v->attack);
+            if (!t || !atWar(mine, t->kingdom)) {
+                c.job = J_HOME;
+                return;
+            }
+            c.follow = t->id;
+            if (std::hypot(c.x - t->x, c.y - t->y) < 3) { // at the enemy hall with nobody left to fight
+                c.follow = 0;
+                ++t->capture, t->captor = mine;
+                if (rng.chance(0.04f)) ignite(t->x + rng.below(9) - 4, t->y + rng.below(9) - 4);
+                roam(2);
+            }
+            return;
+        }
+        case J_HOME:
+            c.follow = v->id;
+            if (hd < 2.5f) {
+                if (c.carry == C_FOOD) v->food += c.amount * (kingdoms[v->kingdom - 1].creed == 0 ? 1.2f : 1.f);
+                if (c.carry == C_WOOD) v->wood += c.amount;
+                if (c.carry == C_STONE) v->stone += c.amount;
+                c.carry = C_NONE, c.job = J_IDLE, c.follow = 0;
+                if (v->planned) {
+                    v->planned = false;
+                    const bool sailed = v->overseas;
+                    v->overseas = false;
+                    if (sailed) buildField(*v); // from here on its people walk
+                    raiseHall(*v);
+                    traceRoad(*v);
+                    addLog(sailed ? "Settlers crossed the sea and founded " + v->name : "Settlers founded " + v->name, float(v->x), float(v->y));
+                }
+            } else if (v->d(int(c.x), int(c.y)) == 0xFFFF)
+                c.village = 0; // cut off from home for good
+            return;
+        case J_FOOD:
+        case J_WOOD:
+        case J_STONE: {
+            if (std::hypot(c.tx - c.x, c.ty - c.y) > 0.6f) return; // still walking (a blocked walker stops, and fails below)
+            int i = idx(int(c.x), int(c.y));
+            c.carry = C_NONE;
+            if (c.job == J_FOOD && bld[i] == B_FARM && veg[i] >= 120) veg[i] = 0, c.carry = C_FOOD, c.amount = uint8_t(v->mills ? 4 : 3);
+            else if (c.job == J_FOOD && !bld[i] && veg[i] >= 80) veg[i] -= 80, c.carry = C_FOOD, c.amount = 1;
+            else if (c.job == J_WOOD && tile[i] == T_FOREST) {
+                c.carry = C_WOOD, c.amount = 2;
+                if (rules.barkBites && rng.chance(0.07f)) { // the tree hits back
+                    c.hp -= maxHp(c) * 0.2f;
+                    addFx(FX_HIT, c.x, c.y, 0);
+                    if (rng.chance(0.2f)) addLog(nameOf(c) + " of " + v->name + " was lashed by a tree they were felling", c.x, c.y);
+                }
+                if (rng.chance(kFolk[c.kind - K_HUMAN].clearing)) tile[i] = T_GRASS, veg[i] = 60;
+            } else if (c.job == J_STONE && tile[i] == T_HILL) c.carry = C_STONE, c.amount = 1;
+            c.job = c.carry ? J_HOME : J_IDLE;
+            return;
+        }
+        default: break;
+    }
+    // Idle at home: pick the job the village needs most.
+    if (hd > 16) {
+        c.job = J_HOME;
+        return;
+    }
+    if (rules.armies && v->attack && (c.id % 5 < (kingdoms[v->kingdom - 1].customs & CU_DRILL ? 3u : 2u) || (c.traits & TR_FIERCE)) && !(c.traits & TR_GENTLE) && v->pop >= 6) {
+        c.job = J_SOLDIER;
+        return;
+    }
+    Job want = v->food < v->pop * 3 + 6 ? J_FOOD : v->wood < 30 ? J_WOOD : v->stone < 100 && rng.chance(0.4f) ? J_STONE : J_FOOD;
+    if (want == J_FOOD && v->wood < 8 && rng.chance(0.4f)) want = J_WOOD;
+    auto go = [&](int x, int y) { c.tx = x + 0.5f, c.ty = y + 0.5f, c.job = want, c.follow = 0; };
+    if (want == J_FOOD)
+        for (int n = 0; n < 4 && !v->blds.empty(); ++n) { // ripe farms first
+            int i = v->blds[rng.below(int(v->blds.size()))];
+            if (bld[i] == B_FARM && veg[i] >= 120) return go(i % W, i / W);
+        }
+    const float R = 6 + std::sqrt(float(v->pop)) * 1.5f;
+    for (int n = 0; n < 12; ++n) {
+        int x = v->x + int(rng.range(-R, R)), y = v->y + int(rng.range(-R, R));
+        if (!in(x, y) || v->d(x, y) == 0xFFFF) continue;
+        int i = idx(x, y);
+        if (bld[i] || fire[i]) continue;
+        if (want == J_FOOD ? veg[i] >= 80 : tile[i] == (want == J_WOOD ? T_FOREST : T_HILL)) return go(x, y);
+    }
+    if (rng.chance(0.3f)) roam(3);
+}
+
+
+// Allied realms trade: caravans carry food from the fullest granary of one to the emptiest of the other, and goods back.
+void World::trade() {
+    for (const Kingdom& k : kingdoms) {
+        if (!k.alive) continue;
+        for (uint16_t o : k.allies) {
+            if (o < k.id) continue;
+            for (int dir = 0; dir < 2; ++dir) {
+                const uint16_t from = dir ? o : k.id, to = dir ? k.id : o;
+                Village *rich = nullptr, *poor = nullptr;
+                for (auto& v : villages) {
+                    if (!v.alive || v.planned) continue;
+                    if (v.kingdom == from && (!rich || v.food > rich->food)) rich = &v;
+                    if (v.kingdom == to && (!poor || v.food < poor->food)) poor = &v;
+                }
+                if (!rich || !poor || rich->food < 40 || rich->food < poor->food * 1.5f) continue;
+                const float mult = rich->kind == K_SANDSTRIDER || poor->kind == K_SANDSTRIDER ? 2.f : 1.f; // desert caravans carry twice as much
+                const float amount = std::min(20.f * mult, (rich->food - poor->food) * 0.3f * mult);
+                rich->food -= amount, poor->food += amount * 0.9f, rich->stone += 3, poor->wood += 3;
+                if (rng.chance(0.2f)) addLog("Caravans from " + rich->name + " reached " + poor->name, float(poor->x), float(poor->y));
+            }
+        }
+    }
+}
+
+
+uint16_t World::newReligion(uint8_t creed) {
+    static const char* pat[CREEDS][4] = {
+        {"Rite of the ", "Golden ", "Green ", "Ripening "}, {"Cult of the ", "Red ", "Iron ", "Crowned "},
+        {"Faith of the ", "Salt ", "Deep ", "Grey "}, {"Way of the ", "Open ", "Silver ", "Quiet "}, {"Vigil of the ", "Gentle ", "Pale ", "Healing "}};
+    static const char* noun[CREEDS][3] = {{"Sheaf", "Field", "Furrow"}, {"Blade", "Banner", "Wolf"}, {"Tide", "Wave", "Gull"}, {"Book", "Lamp", "Mind"}, {"Hand", "Dove", "Lantern"}};
+    const int c = creed % CREEDS;
+    Religion r;
+    r.creed = uint8_t(c);
+    r.name = std::string(pat[c][0]) + pat[c][1 + rng.below(3)] + noun[c][rng.below(3)];
+    if (religions.size() >= 300) return uint16_t(religions.size()); // too many faiths: reuse the newest
+    religions.push_back(r);
+    return uint16_t(religions.size());
+}
+
+uint16_t World::newFamily(uint8_t kind) {
+    if (families.size() >= 600) return uint16_t(1 + rng.below(int(families.size())));
+    Family f;
+    f.kind = kind, f.name = makeName(Kind(kind));
+    families.push_back(f);
+    return uint16_t(families.size());
+}
+
+// Once a year: count the living in every family (six make a clan worth noting) and every faith's following.
+void World::yearlyRecords() {
+    for (auto& f : families) f.members = 0;
+    for (auto& r : religions) r.followers = 0;
+    for (auto& c : cr)
+        if (!c.dead && c.fam && c.fam <= families.size()) ++families[c.fam - 1].members;
+    for (auto& f : families) {
+        const bool was = f.clan;
+        f.clan = f.members >= (was ? 6 : 10);
+        if (f.clan && !was) addLog("House " + f.name + " has grown into a clan of " + std::to_string(f.members), 0, 0);
+    }
+    for (auto& k : kingdoms)
+        if (k.alive && k.faith && k.faith <= religions.size()) religions[k.faith - 1].followers += k.pop;
+}
+
+} // namespace dm

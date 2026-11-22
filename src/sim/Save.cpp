@@ -1,0 +1,129 @@
+// Save and load: one archive type walks the world in the same order for both directions.
+#include <cstdio>
+#include <cstring>
+#include <type_traits>
+
+#include "sim/World.hpp"
+
+namespace dm {
+
+static const char kMagic[8] = "DEMIURG";
+constexpr uint32_t kSaveVersion = 25; // bump when any saved struct changes; old files are then refused
+
+struct Archive {
+    FILE* f;
+    bool saving, ok = true;
+    void raw(void* p, size_t n) {
+        if (n && ok) ok = (saving ? std::fwrite(p, 1, n, f) : std::fread(p, 1, n, f)) == n;
+    }
+    template <class T> void pod(T& v) {
+        static_assert(std::is_trivially_copyable_v<T>);
+        raw(&v, sizeof v);
+    }
+    uint32_t count(size_t n) {
+        uint32_t c = uint32_t(n);
+        pod(c);
+        if (!saving && c > (64u << 20)) ok = false, c = 0; // a corrupt length must not allocate gigabytes
+        return ok ? c : 0;
+    }
+    template <class T> void vec(std::vector<T>& v) {
+        v.resize(count(v.size()));
+        raw(v.data(), v.size() * sizeof(T));
+    }
+    void str(std::string& s) {
+        s.resize(count(s.size()));
+        raw(s.data(), s.size());
+    }
+    template <class C, class F> void each(C& c, F&& f) {
+        c.resize(count(c.size()));
+        for (auto& e : c) f(e);
+    }
+};
+
+static bool archive(World& w, Archive& a) {
+    char magic[8];
+    std::memcpy(magic, kMagic, 8);
+    uint32_t version = kSaveVersion;
+    a.pod(magic), a.pod(version);
+    if (!a.ok || std::memcmp(magic, kMagic, 8) || version != kSaveVersion) return false;
+    a.pod(w.W), a.pod(w.H), a.pod(w.seed), a.pod(w.tick), a.pod(w.rules), a.pod(w.rng), a.pod(w.nextId), a.pod(w.seenKinds);
+    a.pod(w.pop), a.pod(w.births), a.pod(w.deaths);
+    for (KindDef& k : w.kinds) { // the editable genes; names and the rest stay as built in
+        for (float* g : {&k.size, &k.speed, &k.maxHp, &k.maxAge, &k.attack, &k.sight}) {
+            a.pod(*g);
+            a.ok = a.ok && *g >= 0.f && *g <= 2000.f; // also refuses NaN
+        }
+        a.ok = a.ok && k.sight <= 40.f && k.speed <= 2.f;
+    }
+    a.pod(w.aggression);
+    for (float g : w.aggression) a.ok = a.ok && g >= 0.f && g <= 1.f;
+    a.vec(w.tile), a.vec(w.elev), a.vec(w.veg), a.vec(w.fire), a.vec(w.bld), a.vec(w.own), a.vec(w.road), a.vec(w.burning);
+    a.vec(w.cr), a.vec(w.hazards);
+    a.each(w.villages, [&](Village& v) {
+        a.pod(v.id), a.pod(v.kingdom), a.pod(v.kind), a.pod(v.alive), a.pod(v.planned), a.pod(v.overseas), a.pod(v.tier), a.pod(v.x), a.pod(v.y);
+        a.pod(v.pop), a.pod(v.adults), a.pod(v.houses), a.pod(v.farms), a.pod(v.food), a.pod(v.wood), a.pod(v.stone);
+        a.str(v.name), a.pod(v.founded), a.pod(v.lastBirth), a.pod(v.lastSettle), a.pod(v.lastMigrant), a.pod(v.loyalty), a.pod(v.books), a.pod(v.arms);
+        a.pod(v.parent), a.pod(v.attack), a.pod(v.captor), a.pod(v.capture), a.vec(v.blds), a.vec(v.dist), a.pod(v.distTick);
+    });
+    a.each(w.kingdoms, [&](Kingdom& k) {
+        a.pod(k.id), a.pod(k.kind), a.pod(k.alive), a.pod(k.r), a.pod(k.g), a.pod(k.b);
+        a.str(k.name), a.vec(k.wars), a.pod(k.founded), a.pod(k.pop), a.pod(k.villages), a.pod(k.king), a.str(k.kingName), a.pod(k.lore), a.pod(k.age), a.vec(k.allies), a.pod(k.creed), a.pod(k.dip), a.pod(k.faith), a.pod(k.overlord), a.pod(k.customs), a.pod(k.plan);
+    });
+    a.each(w.subspecies, [&](Subspecies& sp) { a.pod(sp.kind), a.pod(sp.r), a.pod(sp.g), a.pod(sp.b), a.pod(sp.traits), a.pod(sp.genes), a.str(sp.name); });
+    a.each(w.wars, [&](War& x) { a.pod(x.a), a.pod(x.b), a.pod(x.start), a.pod(x.end), a.pod(x.lossA), a.pod(x.lossB), a.str(x.name); });
+    a.vec(w.lineage);
+    a.each(w.families, [&](Family& f) { a.str(f.name), a.pod(f.kind), a.pod(f.members), a.pod(f.clan); });
+    a.each(w.religions, [&](Religion& r) { a.str(r.name), a.pod(r.creed), a.pod(r.followers); });
+    a.each(w.relics, [&](std::string& n) { a.str(n); });
+    a.each(w.log, [&](LogEntry& e) { a.pod(e.tick), a.str(e.text), a.pod(e.x), a.pod(e.y); });
+    return a.ok;
+}
+
+bool World::save(const std::string& path) {
+    FILE* f = std::fopen((path + ".tmp").c_str(), "wb");
+    if (!f) return false;
+    Archive a{f, true};
+    bool ok = archive(*this, a);
+    ok = std::fclose(f) == 0 && ok;
+    // Write to a temp file first so a failed save never destroys the previous one.
+    return ok && std::rename((path + ".tmp").c_str(), path.c_str()) == 0;
+}
+
+bool World::load(const std::string& path) {
+    monolithsKnown_ = false;
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    World w; // load into a scratch world: a bad file leaves the current one untouched
+    Archive a{f, false};
+    bool ok = archive(w, a);
+    std::fclose(f);
+    const size_t n = size_t(w.W) * size_t(w.H);
+    ok = ok && w.W > 0 && w.H > 0 && w.tile.size() == n && w.elev.size() == n && w.veg.size() == n && w.fire.size() == n &&
+         w.bld.size() == n && w.own.size() == n && w.road.size() == n;
+    if (!ok) return false;
+    // The file is trusted only as far as it is checked: every index it holds must be in range.
+    for (uint8_t t : w.tile) ok &= t < T_COUNT;
+    for (uint16_t o : w.own) ok &= o <= w.villages.size();
+    for (int i : w.burning) ok &= i >= 0 && size_t(i) < n;
+    for (auto& c : w.cr) ok &= c.kind < K_COUNT && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
+    for (size_t i = 0; i < w.villages.size(); ++i) {
+        const Village& v = w.villages[i];
+        ok &= v.id == i + 1 && v.kingdom >= 1 && v.kingdom <= w.kingdoms.size() && isFolk(v.kind) && v.kind < K_COUNT && w.in(v.x, v.y) &&
+              v.attack <= w.villages.size() && v.parent <= w.villages.size() && v.captor <= w.kingdoms.size() && (v.dist.empty() || v.dist.size() == size_t(Village::FIELD) * Village::FIELD);
+        ok &= v.tier <= 2;
+        for (int b : v.blds) ok &= b >= 0 && size_t(b) < n;
+    }
+    for (size_t i = 0; i < w.kingdoms.size(); ++i) {
+        ok &= w.kingdoms[i].id == i + 1 && isFolk(w.kingdoms[i].kind) && w.kingdoms[i].kind < K_COUNT;
+        ok &= w.kingdoms[i].age <= 3 && w.kingdoms[i].overlord <= w.kingdoms.size();
+        for (uint16_t o : w.kingdoms[i].wars) ok &= o >= 1 && o <= w.kingdoms.size();
+        for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
+    }
+    if (!ok) return false;
+    w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
+    w.cellStart.assign(size_t(w.gw) * w.gh + 1, 0);
+    *this = std::move(w);
+    return true;
+}
+
+} // namespace dm

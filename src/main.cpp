@@ -1,0 +1,382 @@
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <random>
+#include <sstream>
+
+#include "app/Options.hpp"
+#include "sim/World.hpp"
+
+namespace dm {
+
+// "paint forest 100 80 6; fire 100 80 3; spawn wolf 90 90" - used by tests and screenshots.
+void runScript(World& w, const std::string& script) {
+    std::stringstream all(script);
+    std::string cmd;
+    while (std::getline(all, cmd, ';')) {
+        std::stringstream s(cmd);
+        std::string verb, what;
+        int x = 0, y = 0, r = 3;
+        s >> verb;
+        if (verb == "paint" || verb == "spawn" || verb == "trait" || verb == "law") s >> what;
+        s >> x >> y >> r;
+        auto lower = [](std::string v) { for (auto& ch : v) ch = char(tolower(ch)); return v; };
+        if (verb == "paint") {
+            for (int t = 0; t < T_COUNT; ++t)
+                if (lower(kTiles[t].name).find(what) != std::string::npos) { w.paint(x, y, r, Tile(t)); break; }
+        } else if (verb == "spawn") {
+            for (int k = 0; k < K_COUNT; ++k)
+                if (auto n = lower(kKinds[k].name); std::erase(n, ' '), n == what || (n.size() > what.size() && n.compare(n.size() - what.size(), what.size(), what) == 0)) // "serpent" finds "Sea serpent"
+                    for (int n = 0; n < r; ++n) // widen the search until there is ground this kind can stand on
+                        for (float d = 2; d < 40 && !w.spawn(Kind(k), x + w.rng.range(-d, d), y + w.rng.range(-d, d)); d += 1) {}
+        } else if (verb == "law") { // law <id> 0|1, or maxpeople N / gaia N
+            for (int i = 0; i < kLawCount; ++i)
+                if (what == kLaws[i].id) w.rules.*(kLaws[i].flag) = x != 0;
+        } else if (verb == "maxpeople") {
+            w.rules.maxPeople = x;
+        } else if (verb == "gaia") {
+            w.rules.gaia = x;
+        } else if (verb == "trait") { // what the gift and strip powers hand out from here on
+            for (int t = 0; t < TR_COUNT; ++t)
+                if (lower(kTraits[t].name) == what) w.brushTraits = uint16_t(1u << t);
+        } else if (verb == "run") {
+            for (int n = 0; n < x; ++n) w.step();
+        } else if (!verb.empty()) {
+            int p = 0;
+            while (p < P_COUNT && verb != kPowerNames[p]) ++p;
+            if (p < P_COUNT) w.power(Power(p), x, y, r);
+            else std::fprintf(stderr, "unknown script command: %s\n", verb.c_str());
+        }
+    }
+}
+
+static void report(const World& w) {
+    int tiles[T_COUNT] = {};
+    for (uint8_t t : w.tile) ++tiles[t];
+    std::printf("year %.1f  creatures %zu  fires %zu  hash %016llx\n", double(w.tick) / YEAR, w.cr.size(),
+                w.burning.size(), (unsigned long long)w.hash());
+    std::printf("  POP  ");
+    for (int k = 0; k < K_COUNT; ++k) std::printf("%s=%d(+%ld -%ld) ", kKinds[k].name, w.pop[k], w.births[k], w.deaths[k]);
+    int vil = 0, kin = 0, houses = 0, farms = 0;
+    for (auto& v : w.villages) vil += v.alive, houses += v.alive ? v.houses : 0, farms += v.alive ? v.farms : 0;
+    for (auto& k : w.kingdoms) kin += k.alive;
+    int wonders = 0;
+    int wx = -1, wy = -1;
+    for (size_t i = 0; i < w.bld.size(); ++i)
+        if (w.bld[i] == B_WONDER && ++wonders == 1) wx = int(i) % w.W, wy = int(i) / w.W;
+    if (wonders) std::printf("\n  WONDER first at %d,%d", wx, wy);
+    std::printf("\n  CIV  kingdoms=%d villages=%d houses=%d farms=%d wonders=%d log=%zu", kin, vil, houses, farms, wonders, w.log.size());
+    const Village* top = nullptr;
+    for (auto& v : w.villages)
+        if (v.alive && !v.planned && (!top || v.tier * 1000 + v.pop > top->tier * 1000 + top->pop)) top = &v;
+    if (top) std::printf("\n  TOP  %s at %d,%d tier=%d pop=%d", top->name.c_str(), top->x, top->y, top->tier, top->pop);
+    int gearN[3] = {};
+    for (auto& v : w.villages) gearN[v.alive && !v.planned ? v.gear() : 0] += v.alive && !v.planned;
+    std::printf("\n  ARMS villages by gear 0/1/2: %d/%d/%d", gearN[0], gearN[1], gearN[2]);
+    std::printf("\n  LAND ");
+    for (int t = 0; t < T_COUNT; ++t) std::printf("%s=%.1f%% ", kTiles[t].name, 100.0 * tiles[t] / w.tile.size());
+    std::printf("\n");
+}
+
+// Not assert(): release builds compile that away.
+#define CHECK(cond) do { if (!(cond)) { std::printf("selftest FAILED line %d: %s\n", __LINE__, #cond); return 1; } } while (0)
+
+static int selfTest() {
+    World a, b;
+    a.generate(128, 96, 7), b.generate(128, 96, 7);
+    for (int i = 0; i < 500; ++i) a.step(), b.step();
+    CHECK(a.hash() == b.hash());
+    CHECK(!a.cr.empty());
+    for (auto& c : a.cr) CHECK(a.passable(kKinds[c.kind], c.x, c.y));
+
+    World w;
+    w.generate(64, 64, 1, false);
+    w.rules.storms = false; // no stray lightning relighting the test fire
+    Tile outside = w.at(32, 45);
+    w.paint(32, 32, 10, T_FOREST);
+    CHECK(w.at(32, 32) == T_FOREST && w.at(32, 45) == outside); // the brush stays inside its radius
+    w.power(P_FIRE, 32, 32, 2);
+    CHECK(!w.burning.empty());
+    for (int i = 0; i < 3000; ++i) w.step();
+    CHECK(w.burning.empty());
+    int ash = 0;
+    for (uint8_t t : w.tile) ash += t == T_ASH || t == T_GRASS;
+    CHECK(ash > 100);
+    w.paint(32, 32, 6, T_GRASS);
+    CHECK(w.spawn(K_RABBIT, 32, 32) && !w.spawn(K_FISH, 32, 32));
+    w.paint(32, 32, 6, T_DEEP);
+    for (int i = 0; i < 400; ++i) w.step();
+    CHECK(w.pop[K_RABBIT] == 0);
+    // Peoples: a few humans on open grass found a village, build, and multiply.
+    World c;
+    c.generate(96, 96, 3, false);
+    c.rules.storms = false;
+    c.paint(48, 48, 40, T_GRASS);
+    c.paint(60, 48, 8, T_FOREST);
+    for (int i = 0; i < 8; ++i) CHECK(c.spawn(K_HUMAN, 46.f + i % 3, 47.f + i / 3));
+    bool planSet = false;
+    for (int i = 0; i < 30 * YEAR; ++i) {
+        c.step();
+        if (!planSet && !c.kingdoms.empty()) c.kingdoms[0].plan = 2, planSet = true; // "Rows": houses sit on every third row from the hall
+    }
+    {
+        int onRow = 0, houses = 0;
+        const Village& v0 = c.villages[0];
+        for (int i : v0.blds)
+            if (c.bld[i] == B_HOUSE) ++houses, onRow += (i / c.W - v0.y) % 3 == 0;
+        CHECK(houses >= 4 && onRow * 10 >= houses * 6); // most follow the plan; a cramped town may break it
+    }
+    CHECK(c.villages.size() >= 2 && c.kingdoms.size() >= 1); // the first village grew and sent settlers
+    CHECK(c.pop[K_HUMAN] > 20);
+    { // a fallen hero gets a statue in their village
+        for (auto& p : c.cr)
+            if (isFolk(p.kind) && p.village && c.village(p.village)) { c.relics.push_back("Testbrand"), p.relic = uint16_t(c.relics.size()), p.dead = true; break; }
+        c.step();
+        int statues = 0;
+        for (uint8_t b : c.bld) statues += b == B_STATUE;
+        CHECK(statues == 1);
+    }
+    { // Lucky: a lethal blow is survived about half the time, once
+        World m;
+        m.generate(64, 64, 2, false);
+        m.paint(32, 32, 20, T_GRASS);
+        for (int i = 0; i < 40; ++i) m.spawn(K_RABBIT, 28.f + i % 8, 28.f + i / 8);
+        for (auto& r : m.cr) r.traits = TR_LUCKY, r.hp = -1.f;
+        m.step();
+        int alive = 0, stillLucky = 0;
+        for (auto& r : m.cr) alive += r.kind == K_RABBIT && !r.dead && r.hp > 0, stillLucky += r.kind == K_RABBIT && (r.traits & TR_LUCKY) != 0;
+        CHECK(alive >= 12 && alive <= 36 && stillLucky == 0);
+        { // a Fenix-born strain: lethal wounds are often undone
+            World f;
+            f.generate(64, 64, 2, false);
+            f.paint(32, 32, 20, T_GRASS);
+            Subspecies sp;
+            sp.kind = K_RABBIT, sp.genes = GN_FENIX, sp.name = "Test rabbit";
+            f.subspecies.push_back(sp);
+            for (int i = 0; i < 40; ++i) f.spawn(K_RABBIT, 28.f + i % 8, 28.f + i / 8);
+            for (auto& r : f.cr) r.sub = 1, r.hp = -1.f;
+            f.step();
+            int back = 0;
+            for (auto& r : f.cr) back += r.kind == K_RABBIT && r.sub == 1 && r.hp > 0;
+            CHECK(back >= 12 && back <= 36);
+        }
+    }
+    for (int i = 0; i < 200; ++i) { const uint16_t m = c.rollCustoms(); CHECK(m && __builtin_popcount(m & CU_SUCCESSION) <= 1); } // a realm never has two ways to pick its ruler
+    int houses = 0;
+    for (auto& v : c.villages) houses += v.houses;
+    CHECK(houses >= 3);
+    // Powers: smite empties the brush, a meteor leaves lava and a log entry, bombs ruin buildings.
+    size_t before = c.cr.size();
+    c.power(P_SMITE, 48, 48, 12);
+    c.step();
+    CHECK(c.cr.size() < before);
+    c.power(P_METEOR, 20, 20, 4);
+    CHECK(c.at(20, 20) == T_LAVA && !c.log.empty());
+    c.power(P_BOMB, c.villages[0].x, c.villages[0].y, 3);
+    CHECK(c.bld[c.idx(c.villages[0].x, c.villages[0].y)] == B_RUIN);
+    // Traits: gifts land on everyone under the brush, opposites replace each other, and they change the creature.
+    CHECK(addTraits(TR_SWIFT, TR_SLOW) == TR_SLOW && addTraits(0, TR_GIANT | TR_FRAIL) == TR_GIANT);
+    Creature* g = c.spawn(K_DEER, 80, 80);
+    CHECK(g);
+    g->traits = TR_FRAIL;
+    const float frail = c.maxHp(*g);
+    c.brushTraits = TR_GIANT;
+    c.power(P_GIFT, 80, 80, 2);
+    g = c.nearest(80, 80, 1);
+    CHECK(g && g->traits == TR_GIANT && c.maxHp(*g) > frail * 2);
+    c.power(P_STRIP, 80, 80, 2);
+    CHECK(c.nearest(80, 80, 1)->traits == 0);
+    c.power(P_TORNADO, 70, 70, 4);
+    CHECK(c.hazards.size() == 1);
+    for (int i = 0; i < 800; ++i) c.step();
+    CHECK(c.hazards.empty());
+    // Sea travel: a crowded island sends settlers over deep water to the next one.
+    World s;
+    s.generate(120, 64, 5, false);
+    s.rules.storms = false;
+    s.paint(60, 32, 70, T_DEEP);
+    s.paint(30, 32, 13, T_GRASS), s.paint(26, 32, 4, T_FOREST), s.paint(90, 32, 13, T_GRASS);
+    for (int i = 0; i < 8; ++i) CHECK(s.spawn(K_HUMAN, 30.f + i % 3, 31.f + i / 3));
+    bool landed = false;
+    for (int i = 0; i < 60 * YEAR && !landed; ++i) {
+        s.step();
+        for (auto& v : s.villages) landed |= v.alive && !v.planned && v.x > 70;
+    }
+    CHECK(landed);
+    // Save and load: the loaded world is the same world and keeps evolving identically.
+    const std::string file = "/tmp/demiurge-selftest.dmg";
+    CHECK(c.save(file));
+    World d;
+    CHECK(d.load(file) && d.hash() == c.hash() && d.villages.size() == c.villages.size() && d.log.size() == c.log.size());
+    for (int i = 0; i < 2000; ++i) c.step(), d.step();
+    CHECK(d.hash() == c.hash());
+    FILE* junk = std::fopen(file.c_str(), "wb");
+    std::fputs("DEMIURG garbage that is not a world", junk);
+    std::fclose(junk);
+    uint64_t keep = d.hash();
+    CHECK(!d.load(file) && d.hash() == keep); // a bad file is refused and changes nothing
+    std::remove(file.c_str());
+
+    { // sorcery: stasis holds a creature still, time warp ages it, a gene bomb adds traits, resurrect raises the fallen, a golem hunts a troll
+        World m;
+        m.generate(64, 64, 3, false);
+        m.rules.storms = m.rules.hunger = m.rules.breeding = false;
+        int gx = -1, gy = -1;
+        for (int y = 5; y < 59 && gx < 0; ++y)
+            for (int x = 5; x < 59 && gx < 0; ++x) {
+                bool ok = true;
+                for (int dy = -3; dy <= 3; ++dy)
+                    for (int dx = -3; dx <= 3; ++dx) ok &= m.tile[m.idx(x + dx, y + dy)] == T_GRASS || m.tile[m.idx(x + dx, y + dy)] == T_FOREST;
+                if (ok) gx = x, gy = y;
+            }
+        CHECK(gx >= 0);
+        Creature* r = m.spawn(K_DEER, gx + 0.5f, gy + 0.5f);
+        CHECK(r);
+        const uint32_t rid = r->id;
+        r->tx = r->x + 3, r->ty = r->y;
+        m.power(P_STASIS, gx, gy, 2);
+        const float x0 = r->x;
+        for (int i = 0; i < 60; ++i) m.step();
+        r = nullptr;
+        for (auto& c : m.cr)
+            if (c.id == rid) r = &c;
+        CHECK(r && r->x == x0 && r->frozen > 0); // did not move while frozen
+        const float age0 = r->age;
+        m.power(P_TIMEWARP, gx, gy, 2);
+        CHECK(r->age >= age0 + 0.99f);
+        r->traits = 0;
+        m.power(P_MUTATE, gx, gy, 2);
+        CHECK(r->traits != 0);
+        m.graves.push_back({gx + 1.f, gy + 1.f, m.tick});
+        const size_t before = m.cr.size();
+        m.power(P_RESURRECT, gx, gy, 3);
+        CHECK(m.graves.empty() && m.pop[K_HUMAN] + m.cr.size() >= before); // the fallen stand up again
+        CHECK(kKinds[K_GOLEM].prey & (1u << K_TROLL)); // guardians hunt monsters
+        CHECK((kKinds[K_WOLF].prey & (1u << K_SHEEP)) && kKinds[K_OSTRICH].diet == D_GRAZER && (kKinds[K_CROC].prey & FOLK_MASK)); // livestock is prey, crocodiles are dangerous
+        CHECK(!(kKinds[K_GOLEM].prey & FOLK_MASK));    // and never people
+    }
+
+    { // world laws: each one changes an outcome you can measure
+        auto grass = [](World& m, int& gx, int& gy) { // a 9x9 patch of open land
+            for (int y = 8; y < m.H - 8; ++y)
+                for (int x = 8; x < m.W - 8; ++x) {
+                    bool ok = true;
+                    for (int dy = -4; dy <= 4 && ok; ++dy)
+                        for (int dx = -4; dx <= 4; ++dx) ok &= m.tile[m.idx(x + dx, y + dy)] == T_GRASS;
+                    if (ok) return gx = x, gy = y, true;
+                }
+            return false;
+        };
+        World a;
+        a.generate(96, 96, 5, false);
+        a.rules.storms = false;
+        int gx = 0, gy = 0;
+        CHECK(grass(a, gx, gy));
+        World b = a, c = a, d = a; // identical worlds, different laws
+        b.rules.civBabies = false;
+        c.rules.maxPeople = 14;
+        for (World* m : {&a, &b, &c}) for (int i = 0; i < 10; ++i) CHECK(m->spawn(K_HUMAN, float(gx) + i % 3, float(gy) + i / 3));
+        for (int i = 0; i < 9000; ++i) a.step(), b.step(), c.step();
+        CHECK(a.pop[K_HUMAN] > b.pop[K_HUMAN]);        // no civ babies: the village cannot grow
+        CHECK(c.pop[K_HUMAN] <= 14 + 4);               // the population cap holds (a little slack for births in flight)
+        World e = a;                                   // gaia's covenant spares the land from a bomb
+        e.rules.gaia = 0;
+        const auto before = e.tile;
+        e.power(P_BOMB, gx, gy, 3);
+        CHECK(e.tile == before);
+        World f = a;
+        f.rules.gaia = 1;
+        f.power(P_BOMB, gx, gy, 3);
+        CHECK(f.tile != before);
+        World g = a; // peaceful monsters: a dragon beside people harms no one
+        g.rules.peacefulMonsters = true, g.rules.storms = false;
+        const int humans = g.pop[K_HUMAN];
+        CHECK(g.spawn(K_DRAGON, float(gx) + 1, float(gy) + 1));
+        for (int i = 0; i < 2000; ++i) g.step();
+        CHECK(g.pop[K_HUMAN] >= humans - 2);
+        World h = a; // biomass overgrowth: mycelium spreads over grass
+        h.rules.biomassOvergrowth = true;
+        for (int dy = -2; dy <= 2; ++dy)
+            for (int dx = -2; dx <= 2; ++dx) h.tile[h.idx(gx + dx, gy + dy)] = T_FUNGUS;
+        int fungus0 = 0, fungus1 = 0;
+        for (uint8_t t : h.tile) fungus0 += t == T_FUNGUS;
+        for (int i = 0; i < 20000; ++i) h.step();
+        for (uint8_t t : h.tile) fungus1 += t == T_FUNGUS;
+        CHECK(fungus1 > fungus0 + 3);
+    }
+    std::puts("selftest ok");
+    return 0;
+}
+
+Options parseOptions(int argc, char** argv) {
+    Options o;
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        auto val = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
+        if (a == "--headless") o.headless = true;
+        else if (a == "--selftest") o.selftest = true;
+        else if (a == "--empty") o.wildlife = false;
+        else if (a == "--inspect") o.inspect = true;
+        else if (a == "--tree") o.tree = true;
+        else if (a == "--bestiary") o.bestiary = true;
+        else if (a == "--ticks") o.ticks = atoll(val());
+        else if (a == "--seed") o.seed = strtoull(val(), nullptr, 10), o.seedSet = true;
+        else if (a == "--menu") o.menu = 1;
+        else if (a == "--search") o.search = true;
+        else if (a == "--relations") o.relations = true;
+        else if (a == "--hide-ui") o.hideUi = true;
+        else if (a == "--achievements") o.achievements = true;
+        else if (a == "--laws") o.laws = true;
+        else if (a == "--overlay") o.overlay = atoi(val());
+        else if (a == "--no-menu") o.menu = 0;
+        else if (a == "--size") std::sscanf(val(), "%dx%d", &o.worldW, &o.worldH);
+        else if (a == "--do") o.script = val();
+        else if (a == "--load") o.load = val();
+        else if (a == "--save") o.save = val();
+        else if (a == "--screenshot") o.screenshot = val();
+        else if (a == "--frames") o.frames = atoi(val());
+        else if (a == "--warmup") o.warmup = atoi(val());
+        else if (a == "--zoom") o.zoom = float(atof(val()));
+        else if (a == "--at") std::sscanf(val(), "%f,%f", &o.atX, &o.atY);
+        else if (a == "--tab") o.tab = atoi(val());
+        else if (a == "--window") std::sscanf(val(), "%dx%d", &o.width, &o.height);
+        else o.help = true;
+    }
+    if (!o.seed) o.seed = std::random_device{}() % 1000000 + 1;
+    return o;
+}
+
+} // namespace dm
+
+int main(int argc, char** argv) {
+    using namespace dm;
+    Options opt = parseOptions(argc, argv);
+    if (opt.help) {
+        std::puts("demiurge [--seed N] [--size WxH] [--empty] [--do \"script\"] [--load F] [--save F]\n"
+                  "  --headless --ticks N        run without a window and print a report\n"
+                  "  --selftest                  run the built-in checks\n"
+                  "  --menu / --no-menu          force the main menu on or off\n"
+                  "  --screenshot F.png [--frames N --warmup TICKS --zoom PX --at X,Y --tab N --window WxH --inspect]");
+        return 0;
+    }
+    if (opt.selftest) return selfTest();
+    if (!opt.headless) return runApp(opt);
+    World w;
+    if (opt.load.empty()) w.generate(opt.worldW, opt.worldH, opt.seed, opt.wildlife);
+    else if (!w.load(opt.load)) return std::fprintf(stderr, "cannot load %s\n", opt.load.c_str()), 1;
+    runScript(w, opt.script);
+    report(w);
+    auto t0 = std::chrono::steady_clock::now();
+    for (int64_t i = 1; i <= opt.ticks; ++i) {
+        w.step();
+        if (i % (YEAR * 10) == 0) report(w);
+    }
+    double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    report(w);
+    for (size_t i = w.log.size() > 25 && !std::getenv("DM_LOG") ? w.log.size() - 25 : 0; i < w.log.size(); ++i) // DM_LOG=1 prints the whole log
+        std::printf("  [year %lld] %s\n", (long long)(w.log[i].tick / YEAR) + 1, w.log[i].text.c_str());
+    if (!opt.save.empty() && !w.save(opt.save)) return std::fprintf(stderr, "cannot save %s\n", opt.save.c_str()), 1;
+    std::printf("%lld ticks in %.2fs = %.0f ticks/s\n", (long long)opt.ticks, sec, opt.ticks / sec);
+    return 0;
+}

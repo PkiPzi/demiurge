@@ -1,0 +1,419 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <string>
+#include <vector>
+
+#include "core/Random.hpp"
+
+namespace dm {
+
+constexpr int YEAR = 900; // ticks per year; 1x speed runs 30 ticks a second
+
+enum Tile : uint8_t { T_DEEP, T_WATER, T_SAND, T_GRASS, T_FOREST, T_HILL, T_MOUNTAIN, T_SNOW, T_LAVA, T_ASH, T_TUNDRA, T_SWAMP, T_DESERT, T_GLOW, T_BLIGHT, T_FUNGUS, T_COUNT };
+struct TileDef {
+    const char* name;
+    uint8_t r, g, b;
+    uint8_t elev; // height a painted tile gets
+    float burn;   // chance weight of catching fire, 0 = never
+};
+extern const TileDef kTiles[T_COUNT];
+
+enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
+constexpr uint32_t FOLK_MASK = ((1u << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
+enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
+enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE };
+enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER };
+enum Carry : uint8_t { C_NONE, C_FOOD, C_WOOD, C_STONE };
+struct KindDef {
+    const char* name;
+    uint8_t r, g, b;
+    float size;      // draw radius in tiles
+    float speed;     // tiles per tick
+    float maxHp;
+    float maxAge;    // years
+    float adultAge;  // years
+    float attack;    // damage per bite
+    Diet diet;
+    bool aquatic;
+    float sight;     // tiles
+    float metab;     // food lost per tick (food is 0..1)
+    int breedCool;   // ticks between litters
+    int crowd;       // stops breeding when this many of its kind are near
+    uint32_t prey;   // bit per Kind it hunts
+    float meat;      // food a hunter gets from eating it
+    bool flying = false; // crosses any terrain
+};
+extern const KindDef kKinds[K_COUNT];
+
+// Temporary conditions, each a countdown in ticks on the creature.
+enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_COUNT };
+extern const char* const kStatusNames[ST_COUNT];
+extern const char* const kStatusHelp[ST_COUNT];
+
+struct War { // a war between two realms, kept for the record
+    uint16_t a = 0, b = 0;
+    int64_t start = 0, end = -1; // end = -1 while it rages
+    int lossA = 0, lossB = 0;    // people each side has lost
+    std::string name;
+};
+struct Family { // a bloodline; with enough living members it becomes a clan
+    std::string name;
+    uint8_t kind = 0;
+    int members = 0;
+    bool clan = false;
+};
+struct Lineage { // who a villager's parents were; only people born in villages have one (founders and settlers' children of founders start the tree)
+    uint32_t id, mother, father;
+};
+struct Religion { // a faith: a named expression of one of the creeds
+    std::string name;
+    uint8_t creed = 0;
+    int followers = 0; // people in realms that hold it
+};
+
+enum Gene : uint8_t { GN_FECUND = 1, GN_LONG = 2, GN_HEAL = 4, GN_FENIX = 8, GN_FLUTTER = 16, GN_SMALL = 32 };
+constexpr int GENES = 6;
+extern const char* const kGeneNames[GENES];
+extern const char* const kGeneHelp[GENES];
+struct Subspecies { // a strain that branched off: its own look and an inherited trait
+    uint8_t kind = 0, r = 255, g = 255, b = 255;
+    uint16_t traits = 0;
+    uint8_t genes = 0; // GN_* strain-wide qualities
+    std::string name;
+};
+
+// Callings: a scholar in a town with a library may become a sorcerer with one of four arts.
+enum Calling : uint8_t { CL_NONE, CL_LIGHT, CL_EMBER, CL_WILD, CL_SEER, CL_COUNT };
+extern const char* const kCallingNames[CL_COUNT];
+extern const char* const kCallingHelp[CL_COUNT];
+
+struct Creature {
+    uint32_t id;
+    float x, y, tx, ty;
+    float hp, food, age;
+    int cool; // ticks until it can breed again
+    uint8_t kind;
+    bool dead;
+    // Peoples only
+    uint16_t village; // 0 = homeless
+    uint16_t follow;  // walk down this village's distance field instead of straight at tx,ty
+    uint8_t job, carry, amount;
+    // Afflictions (anyone)
+    uint16_t sick, mad; // ticks left
+    uint16_t kills;
+    bool immune;
+    uint16_t traits; // bit per Trait
+    bool sail;       // a settler crossing the sea: may move over deep water until it lands
+    uint16_t frozen; // ticks left in stasis: it neither moves, eats nor ages
+    uint8_t dip;     // diplomacy skill 0..100: how well it talks, trades and holds a crown
+    uint16_t fam;    // 1-based index into World::families
+    uint16_t relic;  // 1-based index into World::relics: a hero's named weapon
+    uint16_t sub;    // 1-based index into World::subspecies, 0 = the original stock
+    uint8_t joy;     // mood 0..100: fed, healthy, safe creatures are happy; happy villages are loyal and fertile
+    uint8_t calling; // CL_*: a villager who took up the arcane arts in a library town (0 = none)
+    uint16_t st[ST_COUNT]; // status countdowns
+};
+
+// Inherited qualities. Children get a mix of their parents' traits, now and then with a mutation.
+enum Trait : uint16_t {
+    TR_STRONG = 1, TR_SWIFT = 2, TR_HARDY = 4, TR_GIANT = 8, TR_ANCIENT = 16, TR_FIREPROOF = 32, TR_IMMUNE = 64,
+    TR_FIERCE = 128, TR_GENTLE = 256, TR_FRAIL = 512, TR_SLOW = 1024, TR_GLUTTON = 2048, TR_CURSED = 4096, TR_REGEN = 8192, TR_VENOM = 16384, TR_LUCKY = 32768
+};
+constexpr int TR_COUNT = 16;
+struct TraitDef {
+    const char* name;
+    const char* help;
+    bool good;
+};
+extern const TraitDef kTraits[TR_COUNT];
+// Add traits to a set; where two contradict (swift and slow), the newly added one wins.
+uint16_t addTraits(uint16_t have, uint16_t add);
+
+struct Fx { // something for the screen to animate; never saved, never part of the simulation
+    uint8_t type;
+    float x, y, r;
+};
+enum FxType : uint8_t { FX_BOLT, FX_BLAST, FX_SPARK, FX_RAIN, FX_ACID, FX_DUST, FX_HIT };
+struct Grave { // where one of the peoples fell; shown for a few years, never saved
+    float x, y;
+    int64_t tick;
+};
+
+// What makes each people different.
+struct FolkDef {
+    float aggression; // chance per half year of starting a war with a neighbour
+    int birthEvery;   // ticks between births in a village with room and food
+    float clearing;   // chance a felled forest tile stays cleared
+    Tile home;        // terrain they like to settle on
+    const char* realm; // "%s" gets the capital's name
+    const char* blurb;
+};
+extern const FolkDef kFolk[K_COUNT - K_HUMAN];
+inline bool isFolk(int kind) { return kind >= K_HUMAN; }
+inline bool isMonster(int kind) { return kind == K_DRAGON || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL; }
+
+struct Village {
+    uint16_t id = 0, kingdom = 0;
+    uint8_t kind = 0;
+    bool alive = true, planned = false; // planned = settlers are still on their way
+    bool overseas = false;              // planned across the sea: its settlers sail
+    uint8_t tier = 0;                   // 0 village, 1 town, 2 city: each allows more houses
+    int x = 0, y = 0;
+    int pop = 0, adults = 0, houses = 0, farms = 0;
+    int mills = 0, towers = 0, docks = 0, mines = 0; // recounted every village step, not saved
+    float food = 20, wood = 12, stone = 0;
+    std::string name;
+    int64_t founded = 0, lastBirth = 0, lastSettle = 0, lastMigrant = 0;
+    float loyalty = 70;   // 0..100: below about 25 the village may break away
+    float arms = 0;       // forged from stone and wood in towns and mining villages; 0..60
+    int books = 0;        // written in its library
+    int libraries = 0;    // recounted every village step, not saved
+    int statues = 0;      // likewise: monuments to fallen heroes, each makes the people prouder (and more loyal)
+    float joySum = 0;     // summed over its people every tick, not saved
+    uint16_t parent = 0;  // village its settlers came from
+    uint16_t attack = 0;  // enemy village its soldiers march on
+    uint16_t captor = 0;  // kingdom whose soldiers stand at the hall
+    int capture = 0;      // how close they are to taking it
+    std::vector<int> blds;      // tile indices of its buildings
+    // Walking distance to the hall for the FIELD x FIELD tiles around it; 0xFFFF = cannot walk there.
+    static constexpr int FIELD = 193;
+    std::vector<uint16_t> dist;
+    int64_t distTick = -1;
+    int gear() const { return arms >= 40 ? 2 : arms >= 15 ? 1 : 0; } // armoury level: soldiers hit harder and take less damage
+    uint16_t d(int tx, int ty) const {
+        tx -= x - FIELD / 2, ty -= y - FIELD / 2;
+        return tx < 0 || ty < 0 || tx >= FIELD || ty >= FIELD || dist.empty() ? 0xFFFF : dist[ty * FIELD + tx];
+    }
+};
+
+struct Kingdom {
+    uint16_t id = 0;
+    uint8_t kind = 0;
+    bool alive = true;
+    uint8_t r = 0, g = 0, b = 0;
+    std::string name;
+    std::vector<uint16_t> wars;
+    int64_t founded = 0;
+    int pop = 0, villages = 0;
+    uint32_t king = 0; // creature id of the ruler
+    std::string kingName;
+    float lore = 0;               // people-years of experience; enough of it starts a new age
+    uint8_t age = 0;              // index into kAgeNames; each age makes its fighters hit harder
+    std::vector<uint16_t> allies; // realms that join its wars
+    uint8_t creed = 0;            // index into kCreedNames: what the realm believes, and the bonus that brings
+    uint8_t dip = 50;             // the ruler's diplomacy skill
+    uint16_t faith = 0;           // 1-based index into World::religions
+    uint16_t overlord = 0;        // realm it pays tribute to after losing a war; 0 = free
+    uint16_t customs = 0;         // bit per Custom: its culture traits
+    uint8_t plan = 0;             // index into kPlanNames: where its buildings go
+};
+
+enum Power : uint8_t {
+    P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
+    P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
+    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_COUNT
+};
+extern const char* const kPowerNames[P_COUNT];
+extern const char* const kAgeNames[4];
+// Customs: a realm's culture traits (1-2 each). Succession customs (diplomat, elder, youth) are mutually exclusive; with none the deadliest adult rules.
+enum Custom : uint16_t { CU_CLOSE = 1, CU_SPACIOUS = 2, CU_TOWERS = 4, CU_DIPLOMAT = 8, CU_ELDER = 16, CU_YOUTH = 32, CU_EXPAND = 64, CU_READERS = 128, CU_DRILL = 256, CU_MASONS = 512, CU_SERENE = 1024, CU_FESTIVE = 2048, CU_STATUES = 4096 };
+constexpr int CUSTOMS = 13;
+constexpr uint16_t CU_SUCCESSION = CU_DIPLOMAT | CU_ELDER | CU_YOUTH;
+extern const char* const kCustomNames[CUSTOMS];
+extern const char* const kCustomHelp[CUSTOMS];
+constexpr int PLANS = 6; // town plans: how a realm lays out its buildings around the hall
+extern const char* const kPlanNames[PLANS];
+constexpr int CREEDS = 5;
+extern const char* const kCreedNames[CREEDS];
+extern const char* const kCreedHelp[CREEDS];
+
+enum HazardType : uint8_t { H_TORNADO, H_VENT, H_RAIN, H_LOCUST, H_WARD, H_SNOWC, H_ACIDC, H_HELLC, H_LIFEC }; // the last four are weather clouds with their own rain
+struct Hazard { // a disaster that keeps going for a while
+    uint8_t type;
+    float x, y, vx, vy;
+    int life, r;
+};
+
+struct LogEntry {
+    int64_t tick;
+    std::string text;
+    float x, y;
+};
+
+struct GenOptions { // how the next world is shaped
+    int shape = 0; // 0 continents, 1 islands, 2 one great land, 3 lakeland
+    float sea = 0, forest = 0, heat = 0; // each -1..1 around the default
+};
+
+struct Rules {
+    // World laws that have always been there
+    bool hunger = true, breeding = true, aging = true, fireSpread = true, growth = true, war = true, settling = true;
+    bool storms = true, disasters = false, rebellions = true, alliances = true;
+    // Diplomacy
+    bool diplomacy = true, betrayal = false, plots = false, rites = false, borderTheft = false;
+    // Civilisation
+    bool noosphere = false, terramorph = false, raceWars = false, civBabies = true, migrants = false, armies = true;
+    // Units
+    bool geneSpaghetti = false, mutantBox = false;
+    // Mobs and spawning
+    bool peacefulMonsters = false, foreverCreep = false, dropOfThought = true, animalSpawn = false, cloudsOfLife = false;
+    // Nature, plants, fungi
+    bool floraDensity = false, randomSeeds = false, rootsNoBorders = false, entanglewood = false, barkBites = false;
+    bool fastPlants = false, planticles = false, rootPranks = false, nectarNap = false;
+    bool fungiGrowth = false, biomassOvergrowth = false;
+    // Weather and disasters
+    bool eternalLava = false, foreverCold = false, invasions = false, ratKing = false, monoliths = false, restlessDead = false, metamorphosis = false, outlaws = false;
+    int maxPeople = 0; // 0 = no limit; otherwise villages stop having children and migrants stop arriving at this many people
+    int gaia = 1;      // Gaia's covenant: 0 spares the land from explosions, fire and disasters, 1 normal, 2 amplified
+};
+
+struct LawDef { // one switch in the world-laws window
+    const char* id;
+    const char* category;
+    const char* name;
+    const char* help;
+    bool Rules::* flag;
+};
+extern const LawDef kLaws[];
+extern const int kLawCount;
+
+struct World {
+    int W = 0, H = 0;
+    uint64_t seed = 0;
+    int64_t tick = 0;
+    std::vector<uint8_t> tile, elev, veg, fire; // fire = ticks left burning
+    std::vector<uint8_t> bld;                   // Bld on each tile
+    std::vector<uint16_t> own;                  // village id owning each tile, 0 = wild
+    std::vector<uint8_t> road;                  // 1 = a road runs over this tile
+    std::deque<Village> villages;               // index = id - 1, never erased; deque keeps references valid
+    std::deque<Kingdom> kingdoms;               // index = id - 1, never erased
+    std::vector<int> burning;                   // tile indices on fire
+    std::vector<Creature> cr;
+    std::vector<LogEntry> log;
+    std::vector<Hazard> hazards;
+    Rules rules;
+    GenOptions gen;
+    std::array<KindDef, K_COUNT> kinds;   // this world's species table; starts as kKinds, edited in the Genes tab
+    float aggression[K_COUNT - K_HUMAN];  // same for each people's taste for war
+    uint16_t brushTraits = TR_STRONG;     // what the gift and strip powers hand out
+    std::vector<Fx> fx;
+    std::vector<Grave> graves;
+    Rng rng;
+    uint32_t nextId = 1;
+    int pop[K_COUNT] = {};
+    std::vector<int> subCount; // living members of each strain, recounted every tick
+    uint64_t seenKinds = 0; // bestiary: a bit per Kind that has ever lived in this world
+    long births[K_COUNT] = {}, deaths[K_COUNT] = {};
+
+    World() { resetGenes(); }
+    void resetGenes();
+    float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * (c.traits & TR_GIANT ? 1.5f : 1.f) * (c.traits & TR_FRAIL ? 0.6f : 1.f); }
+    uint16_t rollTraits();
+    uint16_t inherit(uint16_t a, uint16_t b);
+    void addFx(FxType t, float x, float y, float r) { if (fx.size() < 64) fx.push_back({t, x, y, r}); }
+    void generate(int w, int h, uint64_t seed, bool wildlife = true);
+    void step();
+
+    bool in(int x, int y) const { return x >= 0 && y >= 0 && x < W && y < H; }
+    int idx(int x, int y) const { return y * W + x; }
+    Tile at(float x, float y) const { return in(int(x), int(y)) ? Tile(tile[idx(int(x), int(y))]) : T_DEEP; }
+    bool passable(const KindDef& k, float x, float y) const;
+
+    // God actions. All take tile coordinates.
+    void paint(int cx, int cy, int r, Tile t);
+    Creature* spawn(Kind k, float x, float y, bool adult = true);
+    void power(Power p, int cx, int cy, int r);
+    void ignite(int x, int y);
+    void addLog(const std::string& s, float x, float y) { log.push_back({tick, s, x, y}); }
+
+    // Civilisations (Civ.cpp)
+    Village* village(uint16_t id) { return id && villages[id - 1].alive ? &villages[id - 1] : nullptr; }
+    Kingdom* kingdom(uint16_t id) { return id && kingdoms[id - 1].alive ? &kingdoms[id - 1] : nullptr; }
+    uint16_t kingdomOf(const Creature& c) { Village* v = village(c.village); return v ? v->kingdom : 0; }
+    // Names are derived from the creature's id, so they cost no memory and survive saving.
+    static std::string nameOf(const Creature& c);
+    static std::string nameFor(uint32_t id, int kind); // the same name from an id, so the dead can still be named
+    float season() const { return rules.foreverCold ? 0.875f : float(tick % YEAR) / YEAR; } // 0 spring, .25 summer, .5 autumn, .75 winter
+    void traceRoad(Village& v);
+    void crown(Creature& c);
+    Kingdom* secede(Village& rebel, int radius); // the village and its neighbours within radius form a new realm
+    bool atWar(uint16_t a, uint16_t b) const;
+    bool allied(uint16_t a, uint16_t b) const;
+    void setAlly(uint16_t a, uint16_t b, bool on);
+    void trade();
+    std::vector<Subspecies> subspecies;
+    std::vector<War> wars;
+    std::vector<Family> families;
+    std::vector<Lineage> lineage; // ordered by id, so it can be searched
+    const Lineage* parentsOf(uint32_t id) const {
+        auto it = std::lower_bound(lineage.begin(), lineage.end(), id, [](const Lineage& l, uint32_t v) { return l.id < v; });
+        return it != lineage.end() && it->id == id ? &*it : nullptr;
+    }
+    std::vector<Religion> religions;
+    std::vector<std::string> relics;
+    War* activeWar(uint16_t a, uint16_t b);
+    void warLoss(uint16_t victimRealm, uint16_t killerRealm);
+    uint16_t newReligion(uint8_t creed);
+    uint16_t newFamily(uint8_t kind);
+    void yearlyRecords(); // counts families, clans and followers
+    void maybeBranch(Creature& kid, const Creature& parent); // a newborn animal may found a new subspecies
+    void hurt(Creature& v, float damage); // damage after a shield, and it wakes the sleeping
+    float dmgMul(const Creature& c) const {
+        return (c.st[ST_RAGE] ? 2.f : 1.f) * (c.st[ST_ENCHANT] ? 1.25f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.relic ? 1.4f : 1.f) *
+               (c.fam && c.fam <= families.size() && families[c.fam - 1].clan ? 1.1f : 1.f);
+    }
+    int totalPeople() const { int n = 0; for (int k = K_HUMAN; k < K_COUNT; ++k) n += pop[k]; return n; }
+    bool roomForPeople(int more = 1) const { return rules.maxPeople <= 0 || totalPeople() + more <= rules.maxPeople; }
+    void lawsStep(); // the rolling, world-wide events the laws switch on (Laws.cpp)
+    void stealBorders(), holdRite(Kingdom& k), noosphereDrift(Kingdom& k), plot();
+    uint16_t rollCustoms(uint16_t inherited = 0); // picks 1-2 customs for a new realm, or lets a breakaway keep its parent's with a change
+    void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
+    std::vector<int> monoliths_;
+    bool monolithsKnown_ = false;
+    float mutationRate = 0.08f; // chance a newborn's traits mutate; not saved
+    void setWar(uint16_t a, uint16_t b, bool war);
+    Village* foundVillage(Kind kind, int x, int y, uint16_t kingdom, bool planned);
+    void destroyVillage(Village& v, const char* why);
+    bool flammable(int i) const { return kTiles[tile[i]].burn > 0.f || (bld[i] && bld[i] != B_RUIN); }
+    Creature* nearest(float x, float y, float r);
+    uint64_t hash() const; // cheap state fingerprint for regression checks
+    bool save(const std::string& path); // Save.cpp
+    bool load(const std::string& path); // false = unreadable or wrong version; the world is left as it was
+
+    // Spatial hash, rebuilt every step: creature indices bucketed by 8x8 tile cell.
+    static constexpr int CS = 8;
+    int gw = 0, gh = 0;
+    std::vector<int> cellStart, cellItems;
+    std::vector<int> hostile; // indices of creatures that hunt people (dragons, trolls...): a short list for peaceful villagers to check
+    template <class F> void forNear(float x, float y, float r, F&& f) {
+        int x0 = std::max(0, int(x - r) / CS), x1 = std::min(gw - 1, int(x + r) / CS);
+        int y0 = std::max(0, int(y - r) / CS), y1 = std::min(gh - 1, int(y + r) / CS);
+        for (int cy = y0; cy <= y1; ++cy)
+            for (int cx = x0; cx <= x1; ++cx)
+                for (int i = cellStart[cy * gw + cx]; i < cellStart[cy * gw + cx + 1]; ++i) f(cr[cellItems[i]]);
+    }
+
+private:
+    std::vector<Creature> born_;
+    void buildHash();
+    void stepTiles();
+    void think(Creature& c);
+    void move(Creature& c);
+    void thinkFolk(Creature& c);
+    void stepCiv();
+    void stepVillage(Village& v);
+    void diplomacy();
+    void marchingOrders();
+    void stepHazards();
+    void wreck(int i) { if (rules.gaia != 0 && bld[i] && bld[i] != B_MONOLITH) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN; } // Gaia's covenant spares buildings from disasters
+    void buildField(Village& v);
+    bool place(Village& v, Bld b);
+    void claim(Village& v, int cx, int cy, int r);
+    void raiseHall(Village& v);
+    std::string makeName(int kind);
+};
+
+} // namespace dm

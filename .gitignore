@@ -1,0 +1,6 @@
+build/
+compile_commands.json
+*.png
+!assets/demiurge.png
+!assets/sprites/*.png
+assets/painted_old/

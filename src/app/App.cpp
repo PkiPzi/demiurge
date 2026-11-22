@@ -1,0 +1,2469 @@
+#include <SDL3/SDL.h>
+#include <epoxy/gl.h>
+
+#include <algorithm>
+#include <functional>
+#include <cfloat>
+#include <cmath>
+#include <cstdio>
+#include <chrono>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "app/Icons.hpp"
+#include "app/Audio.hpp"
+#include "app/MapShader.hpp"
+#include "app/Sprites.hpp"
+#include "app/Options.hpp"
+#include "imgui.h"
+#include "imgui_impl_opengl3.h"
+#include "imgui_impl_sdl3.h"
+#include "sim/World.hpp"
+
+namespace dm {
+
+enum ToolType { TL_INSPECT, TL_TERRAIN, TL_SPAWN, TL_POWER, TL_GRAB, TL_PAN };
+struct Tool {
+    ToolType type;
+    int arg;
+    const char* name;
+    const char* icon; // powers only; terrain and creatures show a colour swatch
+    const char* help;
+};
+static const Tool kInspect = {TL_INSPECT, 0, "Inspect", ICON_SEARCH, "Click a creature to see who it is. Drag anywhere to move the map. (Esc)"};
+static const Tool kPan = {TL_PAN, 0, "Pan", ICON_ARROWS_H, "Drag the map with the left mouse button. Right-drag and WASD work with every tool."};
+static const std::vector<Tool> kTabs[] = {
+    {{TL_TERRAIN, T_DEEP, "Deep ocean", 0, "Too deep to cross. Fish live here."},
+     {TL_TERRAIN, T_WATER, "Shallows", 0, "Land animals can wade through, slowly."},
+     {TL_TERRAIN, T_SAND, "Sand", 0, "Barren beach. Nothing grows."},
+     {TL_TERRAIN, T_GRASS, "Grassland", 0, "Food for grazers. Burns quickly."},
+     {TL_TERRAIN, T_FOREST, "Forest", 0, "Spreads over lush grass. Burns fiercely."},
+     {TL_TERRAIN, T_HILL, "Hills", 0, "Bare rock that can be walked on."},
+     {TL_TERRAIN, T_MOUNTAIN, "Mountain", 0, "A wall. Nothing on foot gets past."},
+     {TL_TERRAIN, T_SNOW, "Snow peak", 0, "Frozen heights."},
+     {TL_TERRAIN, T_LAVA, "Lava", 0, "Kills, starts fires, cools into hills."},
+     {TL_TERRAIN, T_TUNDRA, "Tundra", 0, "Cold, bare ground. Nothing grows."},
+     {TL_TERRAIN, T_SWAMP, "Swamp", 0, "Wet lowland. Slow to cross."},
+     {TL_TERRAIN, T_DESERT, "Desert", 0, "Hot sand. Nothing grows."},
+     {TL_TERRAIN, T_GLOW, "Glowwood", 0, "Enchanted grove. Heals whoever walks in it, glows at night, creeps into forest."},
+     {TL_TERRAIN, T_FUNGUS, "Mycelium", 0, "Fungal ground. Spreads slowly through the damp; hungrily once biomass overgrowth is on."},
+     {TL_TERRAIN, T_BLIGHT, "Blight", 0, "Sickens who walks on it and spreads over living land. Rain and blessings wash it out."},
+     {TL_POWER, P_RAISE, "Raise land", ICON_UP, "Lifts the ground a step at a time: sea to shore to hills to peaks."},
+     {TL_POWER, P_LOWER, "Lower land", ICON_DOWN, "Sinks the ground a step at a time, down to deep ocean."}},
+    {{TL_SPAWN, K_RABBIT, "Rabbit", 0, "Small grazer. Breeds fast, eaten by everything."},
+     {TL_SPAWN, K_DEER, "Deer", 0, "Large grazer. Flees from hunters."},
+     {TL_SPAWN, K_WOLF, "Wolf", 0, "Hunts rabbits and deer."},
+     {TL_SPAWN, K_BEAR, "Bear", 0, "Eats plants, fish and whatever it can catch."},
+     {TL_SPAWN, K_FISH, "Fish", 0, "Lives in water. Place it on ocean or shallows."},
+     {TL_SPAWN, K_DRAGON, "Dragon", 0, "Flies over anything, eats anyone, and sets fire to what it bites."},
+     {TL_SPAWN, K_BOAR, "Boar", 0, "Forest forager. Good eating for wolves, bears and trolls."},
+     {TL_SPAWN, K_UNDEAD, "Undead", 0, "Hunts people. Those it kills rise to join it."},
+     {TL_SPAWN, K_SERPENT, "Sea serpent", 0, "Eats fish, and snatches people from boats and beaches. Place it on water."},
+     {TL_SPAWN, K_TROLL, "Troll", 0, "A huge raider that hunts people, deer and boar."},
+     {TL_SPAWN, K_FOX, "Fox", 0, "Quick little hunter of rabbits, frogs and snakes. Bushy tail, white tip."},
+     {TL_SPAWN, K_FROG, "Frog", 0, "Hops about the swamps. Food for foxes and snakes."},
+     {TL_SPAWN, K_SNAKE, "Snake", 0, "Slithers after rabbits and frogs. Come in many colours."},
+     {TL_SPAWN, K_TURTLE, "Turtle", 0, "Slow, hardy grazer under a domed shell."},
+     {TL_SPAWN, K_PENGUIN, "Penguin", 0, "Waddles across the cold ground in flocks."},
+     {TL_SPAWN, K_CRAB, "Crab", 0, "Scuttles along beaches, claws up."},
+     {TL_SPAWN, K_BUTTERFLY, "Butterfly", 0, "Harmless, flits over any ground. Every one has its own wings."},
+     {TL_SPAWN, K_SHEEP, "Sheep", 0, "Woolly grazer. Farms draw flocks, and a village's flock adds to its stores; wolves and crocodiles hunt them."},
+     {TL_SPAWN, K_CHICKEN, "Chicken", 0, "Pecks about farms and adds to the stores. Foxes and cats chase it."},
+     {TL_SPAWN, K_CAT, "Cat", 0, "Small hunter of rabbits, frogs and chickens."},
+     {TL_SPAWN, K_CROC, "Crocodile", 0, "Lurks in the swamps and takes frogs, turtles, deer, sheep and anyone who wades near."},
+     {TL_SPAWN, K_RACCOON, "Raccoon", 0, "Masked forager that raids frogs, crabs and hen-houses."},
+     {TL_SPAWN, K_SEAL, "Seal", 0, "Lazes on the cold tundra, slow and sleek. Wolves hunt it."},
+     {TL_SPAWN, K_OSTRICH, "Ostrich", 0, "Fast plains runner. Gentle until cornered, then it kicks hard."},
+     {TL_SPAWN, K_GOLEM, "Golem", 0, "A stone guardian. Slow and nearly unkillable; smashes dragons, trolls, undead, serpents and wolves, and never harms people."},
+     {TL_GRAB, 0, "Hand", ICON_MOVE, "Pick a creature up, carry it, and drop it anywhere. Anywhere."}},
+    {{TL_SPAWN, K_HUMAN, "Humans", 0, "Balanced farmers and builders. Drop a few on land and they found a village."},
+     {TL_SPAWN, K_MOSSBORN, "Mossborn", 0, "Long-lived and peaceful. They never clear the forest."},
+     {TL_SPAWN, K_CINDERFOLK, "Cinderfolk", 0, "Short-lived, quick to breed, quick to start wars."},
+     {TL_SPAWN, K_DEEPWRIGHT, "Deepwrights", 0, "Tough hill dwellers. Slow, hard to kill."},
+     {TL_SPAWN, K_DAWNKIN, "Dawnkin", 0, "Gentle, long-lived healers. Anyone near their hall mends, plague included."},
+     {TL_SPAWN, K_TIDECALLER, "Tidecallers", 0, "Shore dwellers on stilts. Docks sooner and each brings triple the fish."},
+     {TL_SPAWN, K_FROSTBORN, "Frostborn", 0, "Hardy northerners in fur hoods. Their food stores swell through the winter."},
+     {TL_SPAWN, K_SANDSTRIDER, "Sandstriders", 0, "Desert nomads in turbans. Their caravans carry twice the goods."},
+     {TL_POWER, P_DISCORD, "Discord", ICON_FLAG, "Click a realm: it goes to war with its nearest neighbour."},
+     {TL_POWER, P_HARMONY, "Harmony", ICON_CHECK, "Click a realm: it makes peace with everyone."},
+     {TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
+     {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Click a village: it breaks away as a new realm, at war with its old one."},
+     {TL_POWER, P_GIFT, "Gift traits", ICON_GIFT, "Gives the traits picked below to everyone under the brush. Their children inherit them."},
+     {TL_POWER, P_STRIP, "Strip traits", ICON_TRASH, "Takes the traits picked below away from everyone under the brush."}},
+    {{TL_POWER, P_LIGHTNING, "Lightning", ICON_BOLT, "Kills what it hits and sets the ground alight."},
+     {TL_POWER, P_FIRE, "Fire", ICON_FIRE, "Sets everything under the brush on fire."},
+     {TL_POWER, P_RAIN, "Rain", ICON_TINT, "Puts out fire and makes plants grow."},
+     {TL_POWER, P_STORM, "Storm cloud", ICON_LEAF, "A rain cloud that drifts for a couple of years, watering, dousing fires and throwing lightning."},
+     {TL_POWER, P_SNOWCLOUD, "Snow cloud", ICON_SNOW, "A drifting cloud that turns the land under it to tundra, then snow, and puts out fires."},
+     {TL_POWER, P_ACIDCLOUD, "Acid cloud", ICON_TINT, "A drifting cloud that rains acid: stinging, ground-eating droplets."},
+     {TL_POWER, P_HELLCLOUD, "Hell cloud", ICON_FIRE, "A drifting cloud that rains fire onto the land beneath."},
+     {TL_POWER, P_LIFECLOUD, "Life cloud", ICON_HEART, "A drifting cloud that heals, greens the ground and scatters new animals."},
+     {TL_POWER, P_BLESS, "Blessing", ICON_HEART, "Heals and feeds everyone, cures plague and madness, fills village stores."},
+     {TL_POWER, P_PLAGUE, "Plague", ICON_BUG, "Infects creatures. It spreads among their own sort; survivors become immune."},
+     {TL_POWER, P_MADNESS, "Madness", ICON_MAGIC, "Victims attack whoever is nearest, friend or foe."},
+     {TL_POWER, P_DROUGHT, "Drought", ICON_SUN, "Withers plants. Held long enough, grass turns to desert and forest to grass."},
+     {TL_POWER, P_FROST, "Frost", ICON_SNOW, "Chills everything under the brush and turns the ground to tundra."},
+     {TL_POWER, P_ACID, "Acid rain", ICON_FLASK, "Strips plants and farms bare and burns whoever stands in it."},
+     {TL_POWER, P_SMITE, "Smite", ICON_TIMES, "Every creature under the brush dies."}},
+    {{TL_POWER, P_METEOR, "Meteor", ICON_STAR, "Leaves a lava crater ringed by fire."},
+     {TL_POWER, P_BOMB, "Bomb", ICON_BOMB, "Flattens buildings and scorches the ground."},
+     {TL_POWER, P_QUAKE, "Earthquake", ICON_ARROWS_H, "Topples buildings over a wide area and opens a lava fissure."},
+     {TL_POWER, P_VOLCANO, "Volcano", ICON_WARNING, "Raises a mountain that pours lava for a while."},
+     {TL_POWER, P_AEGIS, "Aegis", ICON_CROSSHAIRS, "A shield spell: everyone under the brush takes about a third of the damage for a minute."},
+     {TL_POWER, P_FURY, "Fury", ICON_FIRE, "Whips everyone under the brush into a rage: twice the damage for forty seconds."},
+     {TL_POWER, P_MUSE, "Muse", ICON_STAR, "Inspiration: a third faster, and happier, for a minute."},
+     {TL_POWER, P_VENOM, "Venom", ICON_BUG, "Poisons everyone under the brush: steady damage for thirty seconds."},
+     {TL_POWER, P_HEX, "Hex", ICON_SKULL, "A curse: slower, weaker, unhappy, and they stop healing."},
+     {TL_POWER, P_MONOLITH, "Monolith", ICON_CUBE, "Raises a standing stone. With the monoliths law on it mutates and evolves creatures nearby."},
+     {TL_POWER, P_FLOOD, "Flood", ICON_TINT, "The sea rises over low coast: beaches and lowland drown, houses wash away. Hills and peaks stay dry."},
+     {TL_POWER, P_TORNADO, "Tornado", ICON_REFRESH, "Wanders about, flinging creatures and tearing up forest and houses."},
+     {TL_POWER, P_LOCUST, "Locusts", ICON_BUG, "A swarm that wanders for a year, stripping plants and crops. Famine follows."}},
+    {{TL_POWER, P_VERDANT, "Verdant surge", ICON_LEAF, "Bare ground greens over and grass grows into forest. Hold to keep it coming."},
+     {TL_POWER, P_OASIS, "Oasis", ICON_TINT, "A spring wells up under the brush and green spreads around it, even in the desert."},
+     {TL_POWER, P_ENCHANT, "Enchant", ICON_MAGIC, "Forest and grass turn to Glowwood that heals whoever walks in it."},
+     {TL_POWER, P_CLEANSE, "Cleanse", ICON_HEART, "Cures plague and madness, washes out blight, and leaves everyone immune."},
+     {TL_POWER, P_RESURRECT, "Resurrect", ICON_REFRESH, "The fallen under the brush (headstones) stand up again as their own people."},
+     {TL_POWER, P_SHAPE, "Shapeshift", ICON_STAR, "Animals under the brush take a new form: rabbit, deer, wolf, bear or boar."},
+     {TL_POWER, P_BANISH, "Banish", ICON_ARROWS_H, "Flings everyone under the brush to a random place in the world."},
+     {TL_POWER, P_MUTATE, "Gene bomb", ICON_FLASK, "Two random traits, good or bad, land on everyone under the brush. Their children inherit them."},
+     {TL_POWER, P_STASIS, "Stasis", ICON_CLOCK, "Freezes everyone under the brush for a hundred seconds: no hunger, no ageing, no blows."},
+     {TL_POWER, P_WARD, "Ward", ICON_CROSSHAIRS, "A standing dome for two minutes: monsters are shoved out and singed, fires die, villagers heal."},
+     {TL_POWER, P_CHARM, "Charm", ICON_HEART, "Monsters, wolves and bears under the brush turn Gentle: they stop fighting and hunting."},
+     {TL_POWER, P_TIMEWARP, "Time warp", ICON_FORWARD, "A year passes under the brush: the young grow up, the old die, forests spread."}},
+};
+static const char* kTabNames[] = {ICON_GLOBE "  Terrain", ICON_PAW "  Creatures", ICON_USERS "  Peoples", ICON_BOLT "  Powers", ICON_BOMB "  Disasters", ICON_MAGIC "  Sorcery", ICON_FLASK "  Genes", ICON_COG "  World"};
+constexpr int TAB_PEOPLES = 2, TAB_GENES = 6, TAB_WORLD = 7;
+constexpr int DAY = 450; // ticks; two days to the year
+// Powers that keep working while the mouse is held; the rest fire once per click.
+static bool heldPower(int p) {
+    return p == P_FIRE || p == P_RAIN || p == P_BLESS || p == P_PLAGUE || p == P_MADNESS || p == P_SMITE || p == P_RAISE || p == P_LOWER ||
+           p == P_ACID || p == P_GIFT || p == P_STRIP || p == P_DROUGHT || p == P_FROST || p == P_VERDANT || p == P_ENCHANT || p == P_CLEANSE;
+}
+
+static const ImU32 kAccent = IM_COL32(236, 176, 72, 255);
+
+struct App {
+    SDL_Window* win = nullptr;
+    SDL_GLContext gl = nullptr;
+    Options opt;
+    World w;
+    GLuint prog = 0, vao = 0, texA = 0, texB = 0, texPal = 0, fbo = 0, mapTex = 0;
+    int mapW = 512, mapH = 320;          // minimap picture, redrawn by the same shader every frame
+    std::vector<uint32_t> bufA, bufB, pal; // world data packed for the shader
+    float skyNight[3] = {1, 1, 1}, skyWinter = 0, skyAutumn = 0;
+    void uploadWorld();
+    void renderMap(int fw, int fh, float cx, float cy, float z, bool minimap);
+    float scale = 1, camX = 0, camY = 0, zoom = 3; // zoom = screen pixels per tile
+    ImFont* bold = nullptr;
+    bool running = true, paused = false;
+    int speed = 0, tab = 0, brush = 3;
+    double acc = 0, tps = 0;
+    Tool tool = kInspect;
+    uint32_t selected = 0;
+    uint16_t selectedVillage = 0;
+    ImVec2 lastTile{-1, -1};
+    int spawnTimer = 0;
+    int newSeed = 0, newSize = 1;
+    std::string savePath, toast;
+    double toastUntil = 0;
+    bool showTree = false, wantTree = false; uint32_t treeId = 0;
+    bool showBestiary = false;
+    bool showRecords = false, spectate = false, wantShot = false, gliding = false;
+    float glideX = 0, glideY = 0;
+    double lastJump = 0;
+    size_t seenLog = 0;
+    int64_t seenLogTick = -1;
+    char nameBuf[48] = "";
+    uint16_t nameFor = 0;
+    bool menu = false, inGame = false, wasPaused = false;
+    bool inGameOrScript() const { return inGame || opt.screenshot.empty(); }
+    int menuPage = 0; // 0 main, 1 new world, 2 load
+    double menuClock = 0;
+    void drawMenu();
+    void drawAffairs();
+    bool showAffairs = false;
+    void drawLaws();
+    bool showLaws = false;
+    char lawFilter[48] = "";
+    struct Snap { std::vector<uint8_t> tile, elev, veg; };
+    std::vector<Snap> undo; // terrain before each of the last few strokes or powers
+    void pushUndo() {
+        undo.push_back({w.tile, w.elev, w.veg});
+        if (undo.size() > 8) undo.erase(undo.begin());
+    }
+    void doUndo() {
+        if (undo.empty()) return (void)(toast = "Nothing to undo", toastUntil = ImGui::GetTime() + 2);
+        Snap& sn = undo.back();
+        if (sn.tile.size() == w.tile.size()) w.tile = sn.tile, w.elev = sn.elev, w.veg = sn.veg;
+        undo.pop_back();
+        toast = "Undid the last change to the land", toastUntil = ImGui::GetTime() + 2;
+    }
+    std::set<std::string> ach; // unlocked achievements, kept in achievements.txt next to the saves
+    bool showAch = false;
+    double achCheck = 0;
+    void checkAchievements();
+    void drawAchievements();
+    Audio audio;
+    void playFx(const Fx& f);
+    void drawRelations();
+    float baseScale = 1, uiMul = 1; // uiMul: the player's interface size
+    bool panelRealms = true, panelHistory = true, hideUi = false, showRelations = false;
+    int overlay = 0; // 0 none, 1 elevation, 2 vegetation
+    void setUiSize(float m) {
+        uiMul = clampf(m, 0.7f, 1.8f), scale = baseScale * uiMul;
+        applyStyleFn();
+    }
+    void applyStyleFn();
+    void drawEvents();
+    void drawSearch();
+    struct EventToast { std::string text; const char* icon; ImU32 col; float x, y; double t0; };
+    std::vector<EventToast> events; // the most recent things worth shouting about, newest last
+    int64_t evTick = -1;
+    std::string evText;
+    bool searching = false, focusSearch = false;
+    char searchBuf[48] = "";
+    void seedDemo();
+    void startGame();
+    std::string slotPath(int s) const { return saveBase + (s ? "world" + std::to_string(s + 1) : std::string("world")) + ".dmg"; }
+    bool follow = false, showRealms = true, dayNight = true, showStats = false, clouds = true, showChronicle = false;
+    uint32_t grabbed = 0;
+    uint16_t selectedKingdom = 0;
+    int slot = 0;
+    std::string saveBase;
+    struct Fav { uint32_t id; std::string name; };
+    std::vector<Fav> favs; // creatures the player is keeping an eye on
+    void setSlot(int s) { slot = s, savePath = saveBase + (s ? "world" + std::to_string(s + 1) : std::string("world")) + ".dmg"; }
+    uint16_t giftMask = TR_STRONG;
+    int geneKind = K_HUMAN;
+    struct LiveFx { Fx f; double t0; };
+    std::vector<LiveFx> fxs;
+    std::vector<float> histPeople, histAnimals, histMonsters; // one sample a season, for the graph
+    int64_t lastSample = -1;
+    float night() const { // 0 = full day, 1 = deep night; skipped at high speed, where it would strobe
+        if (!dayNight || (speed >= 2 && !paused)) return 0;
+        float d = float(w.tick % DAY) / DAY;
+        return smoothstep(0.58f, 0.70f, d) * (1.f - smoothstep(0.90f, 1.f, d));
+    }
+    void drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt);
+    void drawFx(ImDrawList* dl);
+    void worldChanged();
+    void saveWorld() { toast = w.save(savePath) ? "World saved" : "Could not save the world", toastUntil = ImGui::GetTime() + 3; }
+    void loadWorld(const std::string& path) {
+        bool ok = w.load(path);
+        if (ok) worldChanged();
+        toast = ok ? "World loaded" : "No saved world to load", toastUntil = ImGui::GetTime() + 3;
+    }
+
+    bool init(const Options& o);
+    void newWorld(int ww, int hh, uint64_t seed);
+    void fit();
+    void frame(float dt);
+    void input();
+    void useTool(float tx, float ty, bool pressed);
+    void drawWorld();
+    void drawUi();
+    bool toolButton(const Tool& t);
+    bool traitChip(int bit, bool on);
+    ImVec2 toScreen(float x, float y) const {
+        ImVec2 d = ImGui::GetIO().DisplaySize;
+        return {d.x * 0.5f + (x - camX) * zoom, d.y * 0.5f + (y - camY) * zoom};
+    }
+    ImVec2 toTile(ImVec2 p) const {
+        ImVec2 d = ImGui::GetIO().DisplaySize;
+        return {camX + (p.x - d.x * 0.5f) / zoom, camY + (p.y - d.y * 0.5f) / zoom};
+    }
+};
+
+static void applyStyle(float scale) {
+    ImGuiStyle& s = ImGui::GetStyle();
+    s = ImGuiStyle();
+    s.WindowRounding = 10, s.FrameRounding = 6, s.GrabRounding = 6, s.PopupRounding = 8, s.TabRounding = 6;
+    s.WindowPadding = {12, 10}, s.FramePadding = {10, 6}, s.ItemSpacing = {8, 7};
+    s.WindowBorderSize = 1, s.FrameBorderSize = 0;
+    ImVec4* c = s.Colors;
+    auto rgb = [](int r, int g, int b, float a = 1.f) { return ImVec4(r / 255.f, g / 255.f, b / 255.f, a); };
+    c[ImGuiCol_WindowBg] = rgb(22, 26, 34, 0.94f);
+    c[ImGuiCol_PopupBg] = rgb(22, 26, 34, 0.98f);
+    c[ImGuiCol_Border] = rgb(70, 80, 100, 0.5f);
+    c[ImGuiCol_Text] = rgb(232, 234, 240);
+    c[ImGuiCol_TextDisabled] = rgb(140, 148, 164);
+    c[ImGuiCol_FrameBg] = rgb(40, 46, 60);
+    c[ImGuiCol_FrameBgHovered] = rgb(54, 62, 80);
+    c[ImGuiCol_FrameBgActive] = rgb(66, 76, 98);
+    c[ImGuiCol_Button] = rgb(44, 51, 66);
+    c[ImGuiCol_ButtonHovered] = rgb(62, 72, 94);
+    c[ImGuiCol_ButtonActive] = rgb(80, 92, 120);
+    c[ImGuiCol_SliderGrab] = c[ImGuiCol_CheckMark] = rgb(236, 176, 72);
+    c[ImGuiCol_SliderGrabActive] = rgb(250, 200, 100);
+    c[ImGuiCol_Separator] = rgb(70, 80, 100, 0.5f);
+    c[ImGuiCol_PlotHistogram] = rgb(110, 190, 110);
+    s.ScaleAllSizes(scale);
+}
+
+void App::applyStyleFn() {
+    applyStyle(scale);
+    ImGui::GetStyle().FontScaleMain = uiMul;
+}
+
+bool App::init(const Options& o) {
+    opt = o;
+    if (!SDL_Init(SDL_INIT_VIDEO)) return std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError()), false;
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (!opt.screenshot.empty()) flags |= SDL_WINDOW_HIDDEN;
+    win = SDL_CreateWindow("Demiurge", opt.width, opt.height, flags);
+    gl = win ? SDL_GL_CreateContext(win) : nullptr;
+    if (!gl) return std::fprintf(stderr, "Window/OpenGL 3.3 failed: %s\n", SDL_GetError()), false;
+    SDL_GL_MakeCurrent(win, gl);
+    SDL_GL_SetSwapInterval(1);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr; // the layout is fixed, nothing to remember
+    ImGui_ImplSDL3_InitForOpenGL(win, gl);
+    ImGui_ImplOpenGL3_Init("#version 330");
+    scale = baseScale = std::max(1.f, SDL_GetWindowDisplayScale(win) / std::max(0.5f, SDL_GetWindowPixelDensity(win)));
+    std::string fonts = std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "./") + "assets/fonts/";
+    static const ImWchar iconRange[] = {ICON_MIN, ICON_MAX, 0};
+    auto load = [&](const char* file) {
+        ImFont* f = io.Fonts->AddFontFromFileTTF((fonts + file).c_str(), 17.f * scale);
+        ImFontConfig cfg;
+        cfg.MergeMode = true;
+        cfg.GlyphRanges = iconRange;
+        io.Fonts->AddFontFromFileTTF((fonts + "JetBrainsMonoNerdFont-Regular.ttf").c_str(), 16.f * scale, &cfg);
+        return f;
+    };
+    if (!load("NotoSans-Regular.ttf")) io.Fonts->AddFontDefault();
+    bold = load("NotoSans-SemiBold.ttf");
+    applyStyle(scale);
+    if (opt.screenshot.empty() && !getenv("DM_NOSOUND")) audio.init();
+    {
+        const Uint64 t0 = SDL_GetTicksNS();
+        SpriteAtlas::instance().bake();
+        SceneAtlas::instance().bake();
+        BuildingAtlas::instance().bake();
+        if (getenv("DM_TIMING")) std::fprintf(stderr, "sprite atlas baked in %.0f ms\n", double(SDL_GetTicksNS() - t0) / 1e6);
+    }
+
+    auto compile = [](GLenum type, const char* src) {
+        GLuint sh = glCreateShader(type);
+        glShaderSource(sh, 1, &src, nullptr);
+        glCompileShader(sh);
+        GLint ok = 0;
+        glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+        char msg[2048] = "";
+        if (!ok) glGetShaderInfoLog(sh, sizeof msg, nullptr, msg), std::fprintf(stderr, "map shader: %s\n", msg);
+        return sh;
+    };
+    prog = glCreateProgram();
+    glAttachShader(prog, compile(GL_VERTEX_SHADER, kMapVert));
+    glAttachShader(prog, compile(GL_FRAGMENT_SHADER, kMapFrag));
+    glLinkProgram(prog);
+    GLint linked = 0;
+    glGetProgramiv(prog, GL_LINK_STATUS, &linked);
+    if (!linked) return std::fprintf(stderr, "map shader failed to link\n"), false;
+    glGenVertexArrays(1, &vao);
+    GLuint t[4];
+    glGenTextures(4, t);
+    texA = t[0], texB = t[1], texPal = t[2], mapTex = t[3];
+    glGenFramebuffers(1, &fbo);
+    pal.assign(256 * 256, 0);
+    if (char* pref = SDL_GetPrefPath("demiurge", "demiurge")) saveBase = pref, SDL_free(pref);
+    {
+        std::ifstream in(saveBase + "achievements.txt");
+        for (std::string line; std::getline(in, line);) ach.insert(line);
+    }
+    setSlot(0);
+    newWorld(opt.worldW, opt.worldH, opt.seed);
+    if (!opt.load.empty()) loadWorld(opt.load);
+    runScript(w, opt.script);
+    for (int i = 0; i < opt.warmup; ++i) w.step();
+    w.fx.clear(); // nothing to animate from before the window opened
+    if (opt.tab >= 0) tab = std::min(opt.tab, TAB_WORLD);
+    menu = opt.menu == 1 || (opt.menu == -1 && opt.screenshot.empty() && opt.load.empty() && opt.script.empty() && opt.warmup == 0 && opt.tab < 0 && !opt.seedSet);
+    showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
+    if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
+    if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
+    wantTree = opt.tree, showBestiary = opt.bestiary;
+    if (opt.inspect)
+        if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
+    return true;
+}
+
+// The menu's backdrop is a live world: a few peoples dropped on the land and left to get on with it.
+void App::seedDemo() {
+    for (int kind = K_HUMAN; kind < K_COUNT; ++kind)
+        for (int cluster = 0, placed = 0; cluster < 300 && placed < 3; ++cluster)
+            if (w.spawn(Kind(kind), float(w.rng.below(w.W)), float(w.rng.below(w.H)))) {
+                for (int i = 0; i < 5; ++i) w.spawn(Kind(kind), w.cr.back().x + w.rng.range(-2.f, 2.f), w.cr.back().y + w.rng.range(-2.f, 2.f));
+                ++placed;
+            }
+    for (int i = 0; i < 2500; ++i) w.step();
+    w.fx.clear();
+}
+
+void App::startGame() {
+    fit();
+    menu = false, inGame = true, paused = false, speed = 0, menuPage = 0;
+    toast = "Pick a tab below and shape your world. Inspect shows who lives in it.", toastUntil = ImGui::GetTime() + 6;
+}
+
+void App::newWorld(int ww, int hh, uint64_t seed) {
+    w.generate(ww, hh, seed, opt.wildlife);
+    worldChanged();
+}
+
+// The world was replaced (new or loaded): size the map texture to it and reset the view.
+void App::worldChanged() {
+    const int ww = w.W, hh = w.H;
+    bufA.assign(size_t(ww) * hh, 0), bufB.assign(size_t(ww) * hh, 0);
+    mapH = std::max(1, mapW * hh / ww);
+    auto alloc = [](GLuint tex, int tw, int th, GLint filter) {
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    };
+    alloc(texA, ww, hh, GL_NEAREST), alloc(texB, ww, hh, GL_NEAREST), alloc(texPal, 256, 256, GL_NEAREST), alloc(mapTex, mapW, mapH, GL_LINEAR);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mapTex, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    selected = 0, selectedVillage = 0, selectedKingdom = 0, grabbed = 0, follow = false, favs.clear();
+    undo.clear(), events.clear(), evTick = w.log.empty() ? -1 : w.log.back().tick, evText = w.log.empty() ? std::string() : w.log.back().text;
+    histPeople.clear(), histAnimals.clear(), histMonsters.clear(), lastSample = -1, fxs.clear();
+    newSeed = int(w.seed);
+    fit();
+}
+
+// Hand the shader this frame's world: two bytes-per-field textures and the realm colour of every village.
+void App::uploadWorld() {
+    const size_t n = bufA.size();
+    for (size_t i = 0; i < n; ++i) {
+        bufA[i] = uint32_t(w.tile[i]) | uint32_t(w.elev[i]) << 8 | uint32_t(w.veg[i]) << 16 | (w.fire[i] ? 0xFF000000u : 0u);
+        bufB[i] = uint32_t(w.own[i]) | uint32_t(w.bld[i]) << 16 | (w.road[i] ? 0xFF000000u : 0u);
+    }
+    const size_t nv = std::min<size_t>(w.villages.size(), 65535);
+    for (size_t i = 0; i < nv; ++i) {
+        const Kingdom& k = w.kingdoms[w.villages[i].kingdom - 1];
+        pal[i + 1] = 0xFF000000u | uint32_t(k.b) << 16 | uint32_t(k.g) << 8 | k.r;
+    }
+    glBindTexture(GL_TEXTURE_2D, texA);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w.W, w.H, GL_RGBA, GL_UNSIGNED_BYTE, bufA.data());
+    glBindTexture(GL_TEXTURE_2D, texB);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w.W, w.H, GL_RGBA, GL_UNSIGNED_BYTE, bufB.data());
+    glBindTexture(GL_TEXTURE_2D, texPal);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, int(nv / 256) + 1, GL_RGBA, GL_UNSIGNED_BYTE, pal.data());
+}
+
+// z = framebuffer pixels per tile, (cx, cy) = the tile at the centre of the picture.
+void App::renderMap(int fw, int fh, float cx, float cy, float z, bool minimap) {
+    glUseProgram(prog);
+    const GLuint tex[3] = {texA, texB, texPal};
+    static const char* names[3] = {"uA", "uB", "uPal"};
+    for (int i = 0; i < 3; ++i) {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, tex[i]);
+        glUniform1i(glGetUniformLocation(prog, names[i]), i);
+    }
+    glActiveTexture(GL_TEXTURE0);
+    auto u = [&](const char* name) { return glGetUniformLocation(prog, name); };
+    glUniform2f(u("uSize"), float(w.W), float(w.H));
+    glUniform2f(u("uCam"), cx, cy);
+    glUniform2f(u("uScreen"), float(fw), float(fh));
+    glUniform1f(u("uZoom"), z);
+    glUniform1f(u("uTime"), float(SDL_GetTicks()) * 0.001f);
+    glUniform1f(u("uWinter"), skyWinter);
+    glUniform1f(u("uAutumn"), skyAutumn);
+    glUniform1f(u("uRealms"), showRealms ? 1.f : 0.f);
+    glUniform1f(u("uClouds"), clouds && !minimap ? 1.f : 0.f);
+    glUniform1f(u("uGrade"), minimap ? 0.f : 1.f);
+    glUniform1i(u("uOverlay"), minimap ? 0 : overlay);
+    if (minimap) glUniform3f(u("uNight"), 1, 1, 1); // the minimap stays readable at night
+    else glUniform3fv(u("uNight"), 1, skyNight);
+    glBindVertexArray(vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+void App::fit() {
+    int ww, wh;
+    SDL_GetWindowSize(win, &ww, &wh);
+    zoom = std::min(float(ww) / w.W, float(wh - 190 * scale) / w.H);
+    camX = w.W * 0.5f, camY = w.H * 0.5f + 20 * scale / zoom;
+    if (opt.zoom > 0) zoom = opt.zoom;
+    if (opt.atX >= 0) camX = opt.atX, camY = opt.atY;
+}
+
+void App::useTool(float tx, float ty, bool pressed) {
+    int x = int(std::floor(tx)), y = int(std::floor(ty));
+    switch (tool.type) {
+        case TL_INSPECT:
+            if (pressed) {
+                Creature* c = w.nearest(tx, ty, std::max(1.5f, 10.f / zoom));
+                selected = c ? c->id : 0;
+                selectedVillage = !c && w.in(x, y) ? w.own[w.idx(x, y)] : 0; // empty ground inside a village selects the village
+            }
+            break;
+        case TL_TERRAIN: {
+            if (pressed) pushUndo();
+            // Paint along the drag so a fast stroke leaves no gaps.
+            ImVec2 from = pressed || lastTile.x < 0 ? ImVec2(tx, ty) : lastTile;
+            float len = std::hypot(tx - from.x, ty - from.y);
+            int n = std::max(1, int(len / std::max(1.f, brush * 0.5f)));
+            for (int i = 1; i <= n; ++i)
+                w.paint(int(from.x + (tx - from.x) * i / n), int(from.y + (ty - from.y) * i / n), brush, Tile(tool.arg));
+            break;
+        }
+        case TL_SPAWN:
+            if (pressed || ++spawnTimer % 5 == 0) {
+                float r = pressed ? 0.f : float(brush);
+                if (Creature* sp = w.spawn(Kind(tool.arg), tx + w.rng.range(-r, r), ty + w.rng.range(-r, r)))
+                    if (w.rules.dropOfThought && isFolk(sp->kind)) w.addFx(FX_SPARK, sp->x, sp->y, 1.6f), sp->hp = w.maxHp(*sp); // floats down on a cloud of life
+            }
+            break;
+        case TL_PAN: break;
+        case TL_GRAB: {
+            if (pressed)
+                if (Creature* c = w.nearest(tx, ty, std::max(1.5f, 12.f / zoom))) grabbed = c->id;
+            for (Creature& c : w.cr)
+                if (c.id == grabbed) c.x = c.tx = clampf(tx, 0, w.W - 0.01f), c.y = c.ty = clampf(ty, 0, w.H - 0.01f), c.follow = 0;
+            break;
+        }
+        case TL_POWER:
+            w.brushTraits = giftMask;
+            if (pressed && tool.arg != P_LIGHTNING && tool.arg != P_SMITE && tool.arg != P_PLAGUE && tool.arg != P_MADNESS) pushUndo();
+            if (pressed || heldPower(tool.arg)) w.power(Power(tool.arg), x, y, brush);
+            break;
+    }
+    lastTile = {tx, ty};
+}
+
+void App::input() {
+    ImGuiIO& io = ImGui::GetIO();
+    if (!io.WantCaptureKeyboard) {
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false)) doUndo();
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) saveWorld();
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_L, false)) loadWorld(savePath);
+        if (ImGui::IsKeyPressed(ImGuiKey_Space)) paused = !paused;
+        for (int i = 0; i < 4; ++i)
+            if (ImGui::IsKeyPressed(ImGuiKey(ImGuiKey_1 + i))) speed = i, paused = false;
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) brush = std::max(0, brush - 1);
+        if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) brush = std::min(30, brush + 1);
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) tool = kInspect;
+        if (ImGui::IsKeyPressed(ImGuiKey_F)) fit();
+        if (ImGui::IsKeyPressed(ImGuiKey_F12)) wantShot = true;
+        if (ImGui::IsKeyPressed(ImGuiKey_H, false) && !io.KeyCtrl) hideUi = !hideUi;
+        if (ImGui::IsKeyPressed(ImGuiKey_L, false) && !io.KeyCtrl) showLaws = !showLaws;
+        if (ImGui::IsKeyPressed(ImGuiKey_M, false) && !io.KeyCtrl) audio.muted = !audio.muted, toast = audio.muted ? "Sound off" : "Sound on", toastUntil = ImGui::GetTime() + 2;
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Equal)) setUiSize(uiMul + 0.1f);
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Minus)) setUiSize(uiMul - 0.1f);
+        if ((io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_K, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)) searching = true, focusSearch = true, searchBuf[0] = 0;
+        if (ImGui::IsKeyPressed(ImGuiKey_Tab)) tab = (tab + (io.KeyShift ? TAB_WORLD : 1)) % (TAB_WORLD + 1);
+        float pan = 600.f * io.DeltaTime / zoom;
+        for (ImGuiKey k : {ImGuiKey_A, ImGuiKey_D, ImGuiKey_W, ImGuiKey_S, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow, ImGuiKey_DownArrow})
+            if (ImGui::IsKeyDown(k) && !io.KeyCtrl) follow = gliding = false; // steering the camera yourself lets go of whoever it was following
+        if (ImGui::IsKeyDown(ImGuiKey_A) || ImGui::IsKeyDown(ImGuiKey_LeftArrow)) camX -= pan;
+        if (ImGui::IsKeyDown(ImGuiKey_D) || ImGui::IsKeyDown(ImGuiKey_RightArrow)) camX += pan;
+        if (ImGui::IsKeyDown(ImGuiKey_W) || ImGui::IsKeyDown(ImGuiKey_UpArrow)) camY -= pan;
+        if ((ImGui::IsKeyDown(ImGuiKey_S) && !io.KeyCtrl) || ImGui::IsKeyDown(ImGuiKey_DownArrow)) camY += pan;
+    }
+    if (io.WantCaptureMouse) return;
+    if (io.MouseWheel != 0) { // zoom around the cursor
+        ImVec2 before = toTile(io.MousePos);
+        zoom = clampf(zoom * std::pow(1.2f, io.MouseWheel), 1.f, 64.f), gliding = false;
+        ImVec2 after = toTile(io.MousePos);
+        camX += before.x - after.x, camY += before.y - after.y;
+    }
+    if (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0))
+        camX -= io.MouseDelta.x / zoom, camY -= io.MouseDelta.y / zoom, follow = gliding = false;
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) grabbed = 0;
+    if (tool.type == TL_INSPECT || tool.type == TL_PAN) { // left-drag moves the map; a click that never moved selects
+        static ImVec2 pressAt;
+        static bool dragged = false;
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) pressAt = io.MousePos, dragged = false;
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            if (!dragged && std::hypot(io.MousePos.x - pressAt.x, io.MousePos.y - pressAt.y) > 5.f * scale) dragged = true;
+            if (dragged) camX -= io.MouseDelta.x / zoom, camY -= io.MouseDelta.y / zoom, follow = gliding = false, ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        }
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !dragged && tool.type == TL_INSPECT) {
+            const ImVec2 t = toTile(io.MousePos);
+            useTool(t.x, t.y, true);
+        }
+    } else if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        ImVec2 t = toTile(io.MousePos);
+        useTool(t.x, t.y, ImGui::IsMouseClicked(ImGuiMouseButton_Left));
+    }
+}
+
+static bool savePng(const std::string& path, int w, int h);
+
+static std::vector<uint8_t> shadows; // per half tile counters, reset each use: caps stacked creature shadows and headstones
+
+static inline float tileNoise(int x, int y) {
+    uint32_t h = uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u;
+    h ^= h >> 13, h *= 0x5bd1e995u, h ^= h >> 15;
+    return float(h & 255) / 255.f;
+}
+
+// Trees, peaks and buildings: one sprite per visible tile, row by row so nearer ones overlap farther ones.
+void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt) {
+    if (zoom < 4) return;
+    const int W = w.W, H = w.H;
+    const float z = zoom, season = w.season();
+    const float winter = clamp01(1.f - std::fabs(season - 0.875f) / 0.125f), autumn = clamp01(1.f - std::fabs(season - 0.625f) / 0.125f);
+    const bool trees = z >= 7, detail = z >= 12;
+    auto C = [&](float r, float g, float b, int a = 255) { return IM_COL32(int(clampf(r, 0, 255) * nt[0]), int(clampf(g, 0, 255) * nt[1]), int(clampf(b, 0, 255) * nt[2]), a); };
+    const ImU32 ink = C(34, 26, 22), lamp = IM_COL32(255, 214, 110, 255);
+    const int x0 = std::max(0, int(lo.x) - 1), x1 = std::min(W - 1, int(hi.x) + 1), y0 = std::max(0, int(lo.y) - 1), y1 = std::min(H - 1, int(hi.y) + 2);
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) {
+            const int i = y * W + x;
+            const float n = tileNoise(x, y), n2 = tileNoise(y + 91, x + 17);
+            const ImVec2 a = toScreen(float(x), float(y));
+            ImVec2 c(a.x + z * 0.5f, a.y + z * 0.5f);
+            if (uint8_t b = w.bld[i]) {
+                if (b == B_FARM) {
+                    if (detail)
+                        for (int k = 1; k <= 3; ++k) dl->AddLine({a.x + 1, a.y + z * k * 0.25f}, {a.x + z - 1, a.y + z * k * 0.25f}, IM_COL32(60, 40, 20, 70));
+                    continue;
+                }
+                if (b == B_RUIN) {
+                    dl->AddRectFilled({c.x - z * 0.4f, c.y + z * 0.1f}, {c.x - z * 0.05f, c.y + z * 0.45f}, C(112, 106, 100));
+                    dl->AddRectFilled({c.x + z * 0.05f, c.y - z * 0.1f}, {c.x + z * 0.3f, c.y + z * 0.45f}, C(92, 88, 84));
+                    dl->AddRectFilled({c.x - z * 0.15f, c.y + z * 0.3f}, {c.x + z * 0.45f, c.y + z * 0.45f}, C(72, 68, 66));
+                    continue;
+                }
+                if (b == B_MONOLITH) { // a dark standing stone with a glowing glyph
+                    const float pulse = 0.5f + 0.5f * std::sin(time * 1.6f + n * 6.f);
+                    dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.42f}, {z * 0.5f, z * 0.14f}, IM_COL32(0, 0, 0, 60), 0, 12);
+                    dl->AddCircleFilled({c.x, c.y - z * 0.2f}, z * (0.7f + 0.15f * pulse), IM_COL32(110, 230, 255, int(22 + 24 * pulse)), 20);
+                    dl->AddQuadFilled({c.x - z * 0.24f, c.y + z * 0.44f}, {c.x + z * 0.24f, c.y + z * 0.44f}, {c.x + z * 0.16f, c.y - z * 0.78f}, {c.x - z * 0.12f, c.y - z * 0.82f}, ink);
+                    dl->AddQuadFilled({c.x - z * 0.2f, c.y + z * 0.4f}, {c.x + z * 0.2f, c.y + z * 0.4f}, {c.x + z * 0.13f, c.y - z * 0.74f}, {c.x - z * 0.09f, c.y - z * 0.78f}, C(66, 70, 84));
+                    dl->AddQuadFilled({c.x - z * 0.2f, c.y + z * 0.4f}, {c.x - z * 0.02f, c.y + z * 0.4f}, {c.x - z * 0.01f, c.y - z * 0.76f}, {c.x - z * 0.09f, c.y - z * 0.78f}, C(92, 98, 116));
+                    dl->AddLine({c.x, c.y - z * 0.5f}, {c.x, c.y - z * 0.1f}, IM_COL32(130, 240, 255, int(150 + 90 * pulse)), std::max(1.5f, z * 0.07f));
+                    dl->AddLine({c.x - z * 0.1f, c.y - z * 0.3f}, {c.x + z * 0.1f, c.y - z * 0.3f}, IM_COL32(130, 240, 255, int(150 + 90 * pulse)), std::max(1.5f, z * 0.07f));
+                    continue;
+                }
+                if (b == B_STATUE) { // a hero in stone on a plinth
+                    dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.44f}, {z * 0.4f, z * 0.12f}, IM_COL32(0, 0, 0, 55), 0, 12);
+                    dl->AddRectFilled({c.x - z * 0.3f, c.y + z * 0.2f}, {c.x + z * 0.3f, c.y + z * 0.45f}, C(176, 172, 164));
+                    dl->AddRect({c.x - z * 0.3f, c.y + z * 0.2f}, {c.x + z * 0.3f, c.y + z * 0.45f}, ink);
+                    dl->AddRectFilled({c.x - z * 0.14f, c.y - z * 0.34f}, {c.x + z * 0.14f, c.y + z * 0.2f}, C(214, 210, 200), z * 0.06f);
+                    dl->AddCircleFilled({c.x, c.y - z * 0.5f}, z * 0.14f, C(222, 218, 208), 10);
+                    dl->AddLine({c.x + z * 0.14f, c.y - z * 0.3f}, {c.x + z * 0.3f, c.y - z * 0.78f}, C(190, 186, 180), std::max(2.f, z * 0.08f)); // a raised blade
+                    dl->AddCircle({c.x, c.y - z * 0.5f}, z * 0.14f, ink, 10);
+                    continue;
+                }
+                const Village* v = w.own[i] ? &w.villages[w.own[i] - 1] : nullptr;
+                if (!v) continue;
+                const Kingdom& k = w.kingdoms[v->kingdom - 1];
+                const ImU32 kc = C(k.r, k.g, k.b);
+                if (b == B_MILL) { // a windmill with turning sails
+                    dl->AddQuadFilled({c.x - z * 0.3f, c.y + z * 0.45f}, {c.x + z * 0.3f, c.y + z * 0.45f}, {c.x + z * 0.2f, c.y - z * 0.3f}, {c.x - z * 0.2f, c.y - z * 0.3f}, C(226, 214, 186));
+                    dl->AddQuad({c.x - z * 0.3f, c.y + z * 0.45f}, {c.x + z * 0.3f, c.y + z * 0.45f}, {c.x + z * 0.2f, c.y - z * 0.3f}, {c.x - z * 0.2f, c.y - z * 0.3f}, ink);
+                    dl->AddTriangleFilled({c.x - z * 0.26f, c.y - z * 0.3f}, {c.x + z * 0.26f, c.y - z * 0.3f}, {c.x, c.y - z * 0.6f}, kc);
+                    const ImVec2 hub(c.x, c.y - z * 0.35f);
+                    for (int s = 0; s < 4; ++s) {
+                        const float ang = time * 1.2f + s * PI * 0.5f + n * 6;
+                        dl->AddLine(hub, {hub.x + std::cos(ang) * z * 0.7f, hub.y + std::sin(ang) * z * 0.7f}, C(120, 88, 56), std::max(2.f, z * 0.12f));
+                    }
+                    continue;
+                }
+                if (b == B_TOWER) { // a watchtower flying the realm's colour
+                    dl->AddRectFilled({c.x - z * 0.22f, c.y - z * 0.75f}, {c.x + z * 0.22f, c.y + z * 0.45f}, C(170, 170, 180));
+                    dl->AddRect({c.x - z * 0.22f, c.y - z * 0.75f}, {c.x + z * 0.22f, c.y + z * 0.45f}, ink);
+                    dl->AddRectFilled({c.x - z * 0.3f, c.y - z * 0.9f}, {c.x + z * 0.3f, c.y - z * 0.7f}, C(140, 140, 152));
+                    dl->AddRect({c.x - z * 0.3f, c.y - z * 0.9f}, {c.x + z * 0.3f, c.y - z * 0.7f}, ink);
+                    dl->AddRectFilled({c.x - z * 0.06f, c.y - z * 0.45f}, {c.x + z * 0.06f, c.y - z * 0.2f}, nightAmt > 0.3f ? lamp : C(50, 50, 62));
+                    dl->AddLine({c.x, c.y - z * 0.9f}, {c.x, c.y - z * 1.3f}, ink, 1.5f);
+                    dl->AddTriangleFilled({c.x, c.y - z * 1.3f}, {c.x, c.y - z * 1.1f}, {c.x + z * 0.28f, c.y - z * 1.2f}, kc);
+                    continue;
+                }
+                if (b == B_DOCK) { // planks, posts and a moored boat
+                    dl->AddRectFilled({c.x - z * 0.45f, c.y - z * 0.12f}, {c.x + z * 0.45f, c.y + z * 0.2f}, C(160, 118, 74));
+                    dl->AddRect({c.x - z * 0.45f, c.y - z * 0.12f}, {c.x + z * 0.45f, c.y + z * 0.2f}, ink);
+                    for (float px : {-0.4f, 0.4f}) dl->AddLine({c.x + z * px, c.y - z * 0.3f}, {c.x + z * px, c.y + z * 0.35f}, C(90, 62, 40), std::max(2.f, z * 0.1f));
+                    dl->PathArcTo({c.x, c.y - z * 0.3f}, z * 0.3f, 0, PI, 8), dl->PathFillConvex(C(122, 82, 50));
+                    dl->AddTriangleFilled({c.x, c.y - z * 0.8f}, {c.x, c.y - z * 0.32f}, {c.x + z * 0.26f, c.y - z * 0.36f}, C(240, 234, 214));
+                    continue;
+                }
+                if (b == B_WONDER) { // a stepped plinth and a gold-tipped spire that glows at night
+                    const ImU32 gold = IM_COL32(252, 208, 62, 255);
+                    dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.46f}, {z * 0.8f, z * 0.2f}, IM_COL32(0, 0, 0, 55), 0, 12);
+                    dl->AddRectFilled({c.x - z * 0.55f, c.y + z * 0.3f}, {c.x + z * 0.55f, c.y + z * 0.47f}, C(188, 184, 176));
+                    dl->AddRectFilled({c.x - z * 0.38f, c.y + z * 0.13f}, {c.x + z * 0.38f, c.y + z * 0.32f}, C(214, 210, 200));
+                    dl->AddTriangleFilled({c.x - z * 0.22f, c.y + z * 0.14f}, {c.x, c.y + z * 0.14f}, {c.x, c.y - z * 1.6f}, C(240, 236, 226));
+                    dl->AddTriangleFilled({c.x, c.y + z * 0.14f}, {c.x + z * 0.22f, c.y + z * 0.14f}, {c.x, c.y - z * 1.6f}, C(190, 186, 180));
+                    dl->AddTriangle({c.x - z * 0.22f, c.y + z * 0.14f}, {c.x + z * 0.22f, c.y + z * 0.14f}, {c.x, c.y - z * 1.6f}, ink);
+                    dl->AddCircleFilled({c.x, c.y - z * 1.6f}, z * 0.15f, gold, 10);
+                    dl->AddCircleFilled({c.x, c.y - z * 1.6f}, z * (0.35f + 0.1f * std::sin(time * 2.f)), IM_COL32(255, 220, 90, int(40 + 70 * nightAmt)), 14);
+                    continue;
+                }
+                if (b == B_MINE) { // a timbered shaft mouth and a spoil heap
+                    dl->AddRectFilled({c.x - z * 0.34f, c.y - z * 0.3f}, {c.x + z * 0.34f, c.y + z * 0.42f}, C(34, 28, 30), z * 0.2f, ImDrawFlags_RoundCornersTop);
+                    dl->AddLine({c.x - z * 0.36f, c.y + z * 0.42f}, {c.x - z * 0.36f, c.y - z * 0.32f}, C(130, 94, 58), std::max(2.f, z * 0.1f)), dl->AddLine({c.x + z * 0.36f, c.y + z * 0.42f}, {c.x + z * 0.36f, c.y - z * 0.32f}, C(130, 94, 58), std::max(2.f, z * 0.1f));
+                    dl->AddLine({c.x - z * 0.42f, c.y - z * 0.32f}, {c.x + z * 0.42f, c.y - z * 0.32f}, C(130, 94, 58), std::max(2.f, z * 0.1f));
+                    dl->AddEllipseFilled({c.x + z * 0.4f, c.y + z * 0.38f}, {z * 0.2f, z * 0.12f}, C(150, 146, 150), 0, 8);
+                    continue;
+                }
+                const bool hall = b == B_HALL;
+                const float g = z * (hall ? 1.5f : 1.f); // halls are half again as big
+                float top = c.y - g * 0.5f;
+                if (z >= 8 && !hall) dl->AddEllipseFilled({c.x + g * 0.14f, c.y + g * 0.46f}, {g * 0.55f, g * 0.15f}, IM_COL32(0, 0, 0, 52), 0, 12);
+                if (z >= 8 && hall) dl->AddEllipseFilled({c.x + g * 0.2f, c.y + g * 0.47f}, {g * 0.7f, g * 0.18f}, IM_COL32(0, 0, 0, 58), 0, 12);
+                const bool lit = nightAmt > 0.3f && (hall || n > 0.25f);
+                const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
+                BuildingAtlas::instance().draw(dl, v->kind, c, g, nightTint, kc);
+                if (lit) { // warm window light
+                    dl->AddCircleFilled({c.x, c.y + g * 0.22f}, g * 0.3f, IM_COL32(255, 200, 100, 46), 14);
+                    dl->AddCircleFilled({c.x, c.y + g * 0.22f}, g * 0.14f, IM_COL32(255, 222, 130, 110), 10);
+                }
+                static const float kTop[] = {0.5f, 0.55f, 0.5f, 0.36f, 0.58f, 0.55f, 0.5f, 0.46f}; // roof heights by people, for the banner
+                top = c.y - g * kTop[std::clamp(int(v->kind) - K_HUMAN, 0, 7)];
+                if (hall && v->tier) { // towns and cities raise stone towers beside the hall
+                    for (int side = v->tier == 2 ? -1 : 1; side <= 1; side += 2) {
+                        const float tx = c.x + side * g * 0.78f, th = g * (v->tier == 2 ? 1.0f : 0.75f);
+                        dl->AddRectFilled({tx - g * 0.2f, c.y + g * 0.45f - th}, {tx + g * 0.2f, c.y + g * 0.45f}, C(168, 168, 178));
+                        dl->AddRect({tx - g * 0.2f, c.y + g * 0.45f - th}, {tx + g * 0.2f, c.y + g * 0.45f}, ink);
+                        for (int m = -1; m <= 1; m += 2) dl->AddRectFilled({tx + m * g * 0.14f - g * 0.07f, c.y + g * 0.45f - th - g * 0.1f}, {tx + m * g * 0.14f + g * 0.07f, c.y + g * 0.45f - th}, C(168, 168, 178));
+                        dl->AddRectFilled({tx - g * 0.05f, c.y + g * 0.45f - th * 0.7f}, {tx + g * 0.05f, c.y + g * 0.45f - th * 0.45f}, lit ? lamp : C(60, 60, 72));
+                    }
+                }
+                if (hall) { // a banner, and smoke from the hearth
+                    dl->AddLine({c.x, top}, {c.x, top - g * 0.5f}, ink, std::max(1.5f, z * 0.08f));
+                    const float wave = std::sin(time * 3.f + x) * g * 0.05f;
+                    dl->AddTriangleFilled({c.x, top - g * 0.5f}, {c.x, top - g * 0.26f}, {c.x + g * 0.36f, top - g * 0.38f + wave}, kc);
+                    if (z >= 8)
+                        for (int s = 0; s < 3; ++s) {
+                            float ph = time * 0.25f + s / 3.f + n;
+                            ph -= std::floor(ph);
+                            dl->AddCircleFilled({c.x - g * 0.3f + std::sin(ph * 6.f + s) * z * 0.15f, top - ph * z * 1.6f}, z * (0.1f + 0.16f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))), 8);
+                        }
+                }
+                continue;
+            }
+            if (!trees) continue;
+            const Tile t = Tile(w.tile[i]);
+            c.x += (n - 0.5f) * z * 0.5f, c.y += (n2 - 0.5f) * z * 0.4f;
+            const float snow = winter * (0.3f + 0.5f * (1.f - float(y) / H));
+            const SceneAtlas& sc = SceneAtlas::instance();
+            const ImU32 tint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
+            const int var = int(n * 4.f) & 3;
+            if (t == T_FOREST || (t == T_SWAMP && n < 0.4f) || (t == T_TUNDRA && n < 0.07f) || (t == T_GRASS && n < 0.03f && w.veg[i] > 120)) {
+                if (w.fire[i]) continue; // the flames are drawn by the map
+                const float sz = t == T_GRASS ? 0.5f : 1.f;
+                const ImU32 tc = t == T_SWAMP ? IM_COL32(int(250 * nt[0]), int(222 * nt[1]), int(196 * nt[2]), 255) : tint; // swamp trees are murkier
+                if (z >= 9) dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.3f}, {z * 0.42f * sz, z * 0.13f * sz}, IM_COL32(0, 0, 0, 30), 0, 10); // sun from the north-west: shadows fall south-east
+                if (n2 < 0.45f || t == T_TUNDRA) sc.draw(dl, SceneAtlas::CONIFER, snow > 0.35f ? 1 : 0, var, c, z, sz, tc);
+                else sc.draw(dl, SceneAtlas::BROAD, winter > 0.45f ? 2 : autumn * (0.4f + n) > 0.35f ? 1 : 0, var, c, z, sz, tc);
+            } else if (t == T_GLOW) { // glowwood: pale trunks, shining crowns that ignore the night
+                const float pulse = 0.5f + 0.5f * std::sin(time * 1.5f + n * TAU), h = z * (0.8f + n * 0.5f);
+                const int bright = int(228 + 27 * pulse);
+                sc.draw(dl, n2 > 0.6f ? SceneAtlas::GLOW_PINK : SceneAtlas::GLOW_TEAL, 0, var, c, z, 1.f, IM_COL32(bright, bright, bright, 255));
+                if (nightAmt > 0.3f) dl->AddCircleFilled({c.x, c.y - h * 0.45f}, h * 0.8f, IM_COL32(140, 255, 240, int(40 * nightAmt)), 10);
+            } else if (t == T_BLIGHT && n < 0.45f) { // dead trees
+                sc.draw(dl, SceneAtlas::DEAD, 0, int(n / 0.45f * 4.f) & 3, c, z, 1.f, tint);
+            } else if (t == T_FUNGUS && n < 0.5f) { // giant toadstools
+                sc.draw(dl, SceneAtlas::MUSHROOM, n2 > 0.55f ? 1 : 0, var, c, z, 1.f, tint);
+            } else if (t == T_DESERT && n < 0.05f && z >= 9) { // cactus
+                sc.draw(dl, SceneAtlas::CACTUS, 0, 0, c, z, 1.f, tint);
+            } else if ((t == T_MOUNTAIN || t == T_SNOW) && n < 0.55f) { // a peak, lit from the left
+                const int pal = t == T_SNOW ? 1 : (n2 < 0.5f || snow > 0.3f) ? 2 : 0;
+                sc.draw(dl, SceneAtlas::PEAK, pal, int(n / 0.55f * 4.f) & 3, c, z, 1.f, tint);
+            } else if (t == T_HILL && n < 0.25f)
+                dl->AddEllipseFilled({c.x, c.y + z * 0.1f}, {z * 0.5f, z * 0.28f}, C(124, 112, 86, 255), 0, 10);
+        }
+}
+
+// A world effect makes a sound, quieter the farther it is from the middle of the screen.
+void App::playFx(const Fx& f) {
+    if (!audio.ok() || menu) return;
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    const float reach = std::max(8.f, disp.x / std::max(1.f, zoom) * 0.75f);
+    const float near = clamp01(1.25f - std::hypot(f.x - camX, f.y - camY) / reach);
+    switch (f.type) {
+        case FX_BOLT: audio.play(Audio::THUNDER, near); break;
+        case FX_BLAST: audio.play(Audio::BOOM, near); break;
+        case FX_SPARK: audio.play(Audio::CHIME, near * 0.4f); break;
+        case FX_RAIN: case FX_ACID: audio.play(Audio::WHOOSH, near * 0.5f); break;
+        case FX_DUST: audio.play(Audio::RUMBLE, near * 0.6f); break;
+        case FX_HIT: audio.play(Audio::HIT, near * 0.35f); break;
+        default: break;
+    }
+}
+
+void App::drawFx(ImDrawList* dl) {
+    const double now = ImGui::GetTime();
+    for (const Fx& f : w.fx) {
+        playFx(f);
+        if (fxs.size() < 256) fxs.push_back({f, now});
+    }
+    w.fx.clear();
+    const float z = zoom;
+    for (const LiveFx& e : fxs) {
+        const ImVec2 p = toScreen(e.f.x + 0.5f, e.f.y + 0.5f);
+        const float a = float(now - e.t0), R = e.f.r * z;
+        const int seed = int(e.t0 * 1000);
+        switch (e.f.type) {
+            case FX_BOLT: {
+                const float k = clamp01(a / 0.35f);
+                ImVec2 q = p;
+                for (int s = 0; s < 7; ++s) { // a jagged line down from the sky
+                    ImVec2 up(q.x + (tileNoise(seed, s) - 0.5f) * 46, q.y - 60);
+                    dl->AddLine(q, up, IM_COL32(190, 220, 255, int(120 * (1 - k))), 9), dl->AddLine(q, up, IM_COL32(255, 255, 240, int(255 * (1 - k))), 3);
+                    q = up;
+                }
+                dl->AddCircleFilled(p, (2.f + 3.f * k) * z, IM_COL32(255, 250, 210, int(170 * (1 - k))));
+                break;
+            }
+            case FX_BLAST: {
+                const float k = clamp01(a / 0.7f);
+                dl->AddCircleFilled(p, R * (0.3f + 0.7f * k), IM_COL32(255, 150, 40, int(190 * (1 - k))));
+                dl->AddCircleFilled(p, R * 0.5f * (1 - k), IM_COL32(255, 245, 200, int(230 * (1 - k))));
+                dl->AddCircle(p, R * 1.3f * k, IM_COL32(255, 255, 255, int(255 * (1 - k))), 0, 3.f);
+                break;
+            }
+            case FX_DUST: {
+                const float k = clamp01(a / 0.8f);
+                for (int ring = 0; ring < 3; ++ring) dl->AddCircle(p, R * k * (1.f - ring * 0.25f), IM_COL32(196, 170, 130, int(200 * (1 - k))), 0, 4.f);
+                break;
+            }
+            case FX_SPARK: {
+                const float k = clamp01(a / 0.8f);
+                for (int s = 0; s < 12; ++s) {
+                    const float ang = s * 2.4f, rr = R * tileNoise(seed, s);
+                    const ImVec2 q(p.x + std::cos(ang) * rr, p.y + std::sin(ang) * rr - k * z * 2.f);
+                    dl->AddNgonFilled(q, 2.f + 3.f * (1 - k), IM_COL32(255, 226, 110, int(255 * (1 - k))), 4);
+                }
+                break;
+            }
+            case FX_HIT: { // a blow landing
+                const float k = clamp01(a / 0.25f), s = std::max(4.f, z * 0.5f) * (0.5f + k);
+                const ImU32 col = IM_COL32(255, 240, 220, int(255 * (1 - k)));
+                dl->AddLine({p.x - s, p.y - s}, {p.x + s, p.y + s}, col, 2.f), dl->AddLine({p.x - s, p.y + s}, {p.x + s, p.y - s}, col, 2.f);
+                break;
+            }
+            default: { // rain and acid rain: slanted streaks
+                const float k = clamp01(a / 0.35f);
+                const ImU32 col = e.f.type == FX_ACID ? IM_COL32(176, 232, 60, int(220 * (1 - k))) : IM_COL32(140, 186, 255, int(220 * (1 - k)));
+                for (int s = 0; s < 14; ++s) {
+                    const float ang = tileNoise(seed, s) * TAU, rr = R * std::sqrt(tileNoise(s, seed));
+                    const ImVec2 q(p.x + std::cos(ang) * rr, p.y + std::sin(ang) * rr - (1 - k) * z * 2.f);
+                    dl->AddLine({q.x + z * 0.25f, q.y - z * 0.9f}, q, col, 2.f);
+                }
+            }
+        }
+    }
+    std::erase_if(fxs, [&](const LiveFx& e) { return now - e.t0 > 0.8; });
+}
+
+// Little marks over a creature's head for each status it carries.
+static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature& c, float time) {
+    int n = 0;
+    for (int i = 0; i < ST_COUNT; ++i) n += c.st[i] > 0;
+    if (!n) return;
+    const float r = std::max(3.2f, rad * 0.32f), gap = r * 2.3f;
+    float x = p.x - gap * float(n - 1) * 0.5f;
+    const float y = p.y - rad * 2.55f;
+    for (int i = 0; i < ST_COUNT; ++i) {
+        if (!c.st[i]) continue;
+        const float fade = c.st[i] < 40 ? float(c.st[i]) / 40.f : 1.f;
+        const int a = int(255 * fade);
+        switch (i) {
+            case ST_BURN:
+                dl->AddTriangleFilled({x - r * 0.8f, y + r}, {x + r * 0.8f, y + r}, {x + std::sin(time * 14.f) * r * 0.25f, y - r * 1.2f}, IM_COL32(255, 130, 30, a));
+                dl->AddTriangleFilled({x - r * 0.4f, y + r}, {x + r * 0.4f, y + r}, {x, y - r * 0.3f}, IM_COL32(255, 230, 90, a));
+                break;
+            case ST_POISON: dl->AddCircleFilled({x, y}, r, IM_COL32(110, 200, 60, a), 10), dl->AddCircleFilled({x - r * 0.3f, y - r * 0.2f}, r * 0.25f, IM_COL32(20, 40, 10, a), 6), dl->AddCircleFilled({x + r * 0.3f, y - r * 0.2f}, r * 0.25f, IM_COL32(20, 40, 10, a), 6); break;
+            case ST_SHIELD: dl->AddCircle(p, rad * 1.45f, IM_COL32(150, 210, 255, int(120 * fade)), 24, std::max(1.5f, rad * 0.12f)), dl->AddCircleFilled(p, rad * 1.45f, IM_COL32(150, 210, 255, int(28 * fade)), 24); break;
+            case ST_RAGE: dl->AddRectFilled({x - r * 0.22f, y - r}, {x + r * 0.22f, y + r * 0.3f}, IM_COL32(240, 60, 50, a)), dl->AddCircleFilled({x, y + r * 0.8f}, r * 0.26f, IM_COL32(240, 60, 50, a), 6); break;
+            case ST_INSPIRED: dl->AddNgonFilled({x, y}, r, IM_COL32(255, 226, 90, a), 5); break;
+            case ST_ENCHANT: dl->AddQuadFilled({x, y - r}, {x + r * 0.7f, y}, {x, y + r}, {x - r * 0.7f, y}, IM_COL32(120, 240, 220, a)); break;
+            case ST_CURSE: dl->AddCircleFilled({x, y}, r, IM_COL32(120, 60, 160, a), 10), dl->AddCircle({x, y}, r, IM_COL32(40, 20, 60, a), 10, 1.5f); break;
+            case ST_SLEEP: dl->AddText(ImGui::GetFont(), r * 2.2f, {x - r * 0.6f, y - r * 1.2f - std::sin(time * 2.f) * r * 0.3f}, IM_COL32(200, 220, 255, a), "z"); break;
+            case ST_STUN:
+                for (int k = 0; k < 3; ++k) dl->AddCircleFilled({x + std::cos(time * 6.f + float(k) * 2.1f) * r, y + std::sin(time * 6.f + float(k) * 2.1f) * r * 0.45f}, r * 0.3f, IM_COL32(255, 230, 90, a), 5);
+                break;
+        }
+        x += gap;
+    }
+}
+
+void App::drawWorld() {
+    const float time = float(SDL_GetTicks()) * 0.001f;
+    const float nightAmt = night(), season = w.season();
+    const float nt[3] = {lerp(1.f, 0.56f, nightAmt), lerp(1.f, 0.62f, nightAmt), lerp(1.f, 0.86f, nightAmt)};
+    const float winter = clamp01(1.f - std::fabs(season - 0.875f) / 0.125f), autumn = clamp01(1.f - std::fabs(season - 0.625f) / 0.125f);
+    std::copy(nt, nt + 3, skyNight), skyWinter = winter, skyAutumn = autumn; // the ground itself is drawn by the map shader
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    ImVec2 disp = ImGui::GetIO().DisplaySize;
+    ImVec2 lo = toTile({0, 0}), hi = toTile(disp);
+    auto shadowText = [&](ImFont* f, float size, ImVec2 c, ImU32 col, const char* text) { // centred, readable on any ground
+        ImVec2 ts = f->CalcTextSizeA(size, FLT_MAX, 0, text);
+        ImVec2 p(c.x - ts.x * 0.5f, c.y);
+        dl->AddRectFilled({p.x - 5, p.y - 1}, {p.x + ts.x + 5, p.y + ts.y + 1}, IM_COL32(12, 14, 20, 170), 4);
+        dl->AddText(f, size, p, col, text);
+    };
+    drawScenery(dl, lo, hi, time, nt, nightAmt);
+    if (zoom >= 5) { // embers drift up from every burning tile
+        int shown = 0;
+        for (int i : w.burning) {
+            if (!w.fire[i] || shown > 500) continue;
+            const float tx = float(i % w.W), ty = float(i / w.W);
+            if (tx < lo.x - 1 || ty < lo.y - 2 || tx > hi.x + 1 || ty > hi.y + 1) continue;
+            ++shown;
+            for (int k = 0; k < 2; ++k) {
+                float ph = time * (0.5f + 0.3f * tileNoise(i, k)) + tileNoise(k, i);
+                ph -= std::floor(ph);
+                const ImVec2 p = toScreen(tx + 0.2f + 0.6f * tileNoise(i + 5, k) + std::sin(ph * 6.f + k) * 0.15f, ty + 0.4f - ph * 1.8f);
+                dl->AddCircleFilled(p, std::max(1.2f, zoom * 0.05f), IM_COL32(255, int(190 - 100 * ph), 60, int(230 * (1.f - ph))), 5);
+            }
+        }
+    }
+    if (zoom >= 8) {
+        shadows.assign(size_t(w.W) * 2 * size_t(w.H) * 2, 0); // reuse the crowd grid: one headstone per half tile, or a battlefield turns into a black blot
+        for (const Grave& g : w.graves) { // headstones where people fell, fading after three years
+            if (w.tick - g.tick > 3 * YEAR || g.x < lo.x || g.y < lo.y || g.x > hi.x || g.y > hi.y) continue;
+            if (shadows[size_t(std::clamp(int(g.y * 2), 0, w.H * 2 - 1)) * size_t(w.W) * 2 + size_t(std::clamp(int(g.x * 2), 0, w.W * 2 - 1))]++) continue;
+            const ImVec2 p = toScreen(g.x, g.y);
+            const float s = zoom * 0.16f;
+            const int a = int(255 * (1.f - float(w.tick - g.tick) / (3 * YEAR)));
+            dl->AddRectFilled({p.x - s - 1, p.y - s * 1.6f - 1}, {p.x + s + 1, p.y + s + 1}, IM_COL32(30, 30, 36, a), s, ImDrawFlags_RoundCornersTop); // outline: a darker stone behind (AddRect's rounded outline renders as a blot here)
+            dl->AddRectFilled({p.x - s, p.y - s * 1.6f}, {p.x + s, p.y + s}, IM_COL32(int(150 * nt[0]), int(150 * nt[1]), int(160 * nt[2]), a), s * 0.9f, ImDrawFlags_RoundCornersTop);
+        }
+    }
+    if (zoom < 4) // too far out for buildings: a flag marks each settlement, bigger for towns and cities
+        for (const Village& v : w.villages) {
+            if (!v.alive || v.planned) continue;
+            const Kingdom& k = w.kingdoms[v.kingdom - 1];
+            const ImVec2 p = toScreen(v.x + 0.5f, v.y + 0.5f);
+            const float s = 5.f + 2.5f * v.tier;
+            dl->AddLine({p.x, p.y + s * 0.6f}, {p.x, p.y - s}, IM_COL32(20, 20, 26, 255), 2.f);
+            dl->AddTriangleFilled({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f}, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255));
+            dl->AddTriangle({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f}, IM_COL32(20, 20, 26, 255));
+        }
+    if (const Village* v = w.village(selectedVillage)) dl->AddCircle(toScreen(v->x + 0.5f, v->y + 0.5f), 7 * zoom, IM_COL32(255, 255, 255, 200), 0, 2.f);
+
+    auto C = [&](int r, int g, int b, int a = 255) { return IM_COL32(int(r * nt[0]), int(g * nt[1]), int(b * nt[2]), a); };
+    const Creature* sel = nullptr;
+    const Creature* hover = nullptr; // whoever is under the mouse gets a name tag
+    const ImVec2 mouseTile = toTile(ImGui::GetIO().MousePos);
+    float hoverD = std::max(1.f, 14.f / zoom);
+    hoverD *= hoverD;
+    shadows.assign(size_t(w.W) * 2 * size_t(w.H) * 2, 0);
+    for (const Creature& c : w.cr) {
+        if (c.id == selected) sel = &c;
+        if (float d = (c.x - mouseTile.x) * (c.x - mouseTile.x) + (c.y - mouseTile.y) * (c.y - mouseTile.y); d < hoverD) hoverD = d, hover = &c;
+        if (c.x < lo.x - 2 || c.y < lo.y - 2 || c.x > hi.x + 2 || c.y > hi.y + 2) continue;
+        const KindDef& k = w.kinds[c.kind];
+        ImVec2 p = toScreen(c.x, c.y);
+        float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.7f : 1.f) * (c.traits & TR_GIANT ? 1.3f : c.traits & TR_FRAIL ? 0.85f : 1.f);
+        const Kingdom* realm = c.village && w.villages[c.village - 1].alive ? &w.kingdoms[w.villages[c.village - 1].kingdom - 1] : nullptr;
+        if (rad < 2.5f) { // zoomed out: a dot you can still see against the land
+            ImU32 col = realm ? C(realm->r, realm->g, realm->b) : C(k.r, k.g, k.b);
+            if (k.aquatic) dl->AddRectFilled({p.x - 1, p.y - 1}, {p.x + 1, p.y + 1}, C(k.r, k.g, k.b, 110)); // fish: faint, they are background life
+            else if (c.kind == K_DRAGON) dl->AddTriangleFilled({p.x - 4, p.y + 3}, {p.x + 4, p.y + 3}, {p.x, p.y - 4}, C(k.r, k.g, k.b));
+            else if (isMonster(c.kind)) dl->AddNgonFilled(p, 3.f, C(k.r, k.g, k.b), 4);
+            else dl->AddRectFilled({p.x - 1.5f, p.y - 1.5f}, {p.x + 1.5f, p.y + 1.5f}, c.sail ? C(250, 250, 250) : col);
+            continue;
+        }
+        if (c.sail && w.at(c.x, c.y) <= T_WATER) { // a little boat under a settler at sea
+            dl->PathArcTo({p.x, p.y + rad * 0.5f}, rad * 1.7f, 0, PI, 10), dl->PathFillConvex(C(122, 82, 50));
+            dl->AddLine({p.x - rad * 1.7f, p.y + rad * 0.5f}, {p.x + rad * 1.7f, p.y + rad * 0.5f}, C(60, 40, 26), std::max(1.f, rad * 0.2f));
+            dl->AddTriangleFilled({p.x + rad * 0.9f, p.y - rad * 2.6f}, {p.x + rad * 0.9f, p.y + rad * 0.3f}, {p.x + rad * 2.3f, p.y + rad * 0.2f}, C(240, 234, 214));
+        }
+        const bool folk = isFolk(c.kind);
+        uint8_t& crowd = shadows[size_t(std::clamp(int(c.y * 2), 0, w.H * 2 - 1)) * size_t(w.W) * 2 + size_t(std::clamp(int(c.x * 2), 0, w.W * 2 - 1))];
+        const bool walking = std::hypot(c.tx - c.x, c.ty - c.y) > 0.1f && !c.frozen;
+        const unsigned tool = folk && c.age >= k.adultAge && c.job == J_FOOD ? 1u : c.job == J_WOOD ? 2u : c.job == J_STONE ? 3u : 0u;
+        unsigned flags = (crowd++ >= 2 ? CF_NOSHADOW : 0) | (folk && c.kills >= 15 ? CF_HERO : 0) | (folk && c.job == J_SOLDIER ? CF_SOLDIER : 0) | (realm && realm->king == c.id ? CF_KING : 0) |
+                         (zoom >= 8 ? unsigned(c.carry) << CF_CARRY_SHIFT : 0) | (walking ? CF_MOVING : 0) | (folk && zoom >= 8 ? tool << CF_TOOL_SHIFT : 0) | (folk && realm ? unsigned(realm->age & 3) << CF_TIER_SHIFT : 0u) | (folk ? unsigned(c.calling & 7) << CF_CALL_SHIFT : 0u);
+        ImU32 trim = realm ? C(realm->r, realm->g, realm->b) : c.kind == K_UNDEAD ? C(70, 84, 70) : C(214, 214, 214);
+        float tn[3] = {nt[0], nt[1], nt[2]};
+        if (c.sub && c.sub <= w.subspecies.size()) { // a strain: tinted by its own colour
+            const Subspecies& sp = w.subspecies[c.sub - 1];
+            tn[0] *= float(sp.r) / 255.f, tn[1] *= float(sp.g) / 255.f, tn[2] *= float(sp.b) / 255.f;
+        }
+        drawCreature(dl, p, rad, c.kind, C(k.r, k.g, k.b), trim, c.tx < c.x ? -1.f : 1.f, time, flags, tn, c.id);
+        if (zoom >= 9) drawStatusIcons(dl, p, rad, c, time);
+        if (c.sick) dl->AddCircleFilled({p.x - rad, p.y - rad}, std::max(2.5f, rad * 0.4f), IM_COL32(120, 230, 60, 255));
+        if (c.mad) dl->AddCircle(p, rad * 1.3f + 3, IM_COL32(200, 70, 240, 255), 0, 2.f);
+        const float mh = w.maxHp(c);
+        if (zoom >= 12 && c.hp < mh * 0.99f) {
+            float bw = rad * 1.2f, by = p.y - rad * 2.1f - 5;
+            dl->AddRectFilled({p.x - bw, by}, {p.x + bw, by + 3}, IM_COL32(0, 0, 0, 160));
+            dl->AddRectFilled({p.x - bw, by}, {p.x - bw + 2 * bw * clamp01(c.hp / mh), by + 3}, IM_COL32(110, 220, 110, 255));
+        }
+    }
+    if (sel) {
+        if (follow) camX = sel->x, camY = sel->y;
+        ImVec2 p = toScreen(sel->x, sel->y);
+        dl->AddCircle(p, std::max(9.f, w.kinds[sel->kind].size * zoom * 1.7f + 4), IM_COL32(255, 255, 255, 255), 0, 2.f);
+    } else
+        selected = 0, follow = false;
+
+    for (const Hazard& h : w.hazards) { // rain cloud: streaks under a bank of grey puffs
+        if (h.type != H_RAIN && h.type < H_SNOWC) continue;
+        const ImVec2 p = toScreen(h.x, h.y);
+        const float R = h.r * zoom;
+        if (p.x < -2 * R || p.y < -2 * R || p.x > disp.x + 2 * R || p.y > disp.y + 2 * R) continue;
+        const float fade = clamp01(h.life / 120.f);
+        static const ImU32 dropCol[5] = {IM_COL32(150, 190, 255, 170), IM_COL32(246, 250, 255, 220), IM_COL32(150, 230, 90, 190), IM_COL32(255, 140, 50, 220), IM_COL32(255, 170, 220, 200)};
+        static const float puff[5][3] = {{196, 202, 214}, {232, 238, 248}, {150, 188, 120}, {104, 58, 52}, {226, 196, 240}};
+        const int kindIdx = h.type == H_RAIN ? 0 : h.type - H_SNOWC + 1;
+        if (zoom >= 3)
+            for (int s = 0; s < 40; ++s) {
+                const float fall = tileNoise(s, 11) + time * (h.type == H_SNOWC ? 0.6f : 1.6f);
+                const ImVec2 q(p.x + (tileNoise(s, 4) - 0.5f) * 1.8f * R + (h.type == H_SNOWC ? std::sin(time + s) * zoom * 0.3f : 0.f), p.y + (tileNoise(s, 8) - 0.5f) * 1.6f * R + (fall - std::floor(fall)) * zoom * 2);
+                const ImU32 dc = (dropCol[kindIdx] & ~IM_COL32_A_MASK) | (ImU32(int(float((dropCol[kindIdx] >> IM_COL32_A_SHIFT) & 255) * fade)) << IM_COL32_A_SHIFT);
+                if (h.type == H_SNOWC || h.type == H_LIFEC) dl->AddCircleFilled(q, std::max(1.5f, zoom * 0.1f), dc, 6);
+                else dl->AddLine({q.x + zoom * 0.2f, q.y - zoom * 0.8f}, q, dc, 1.5f);
+            }
+        for (int s = 0; s < 9; ++s) {
+            const float a = s * 0.7f, rr = R * (0.25f + 0.5f * tileNoise(s, 21));
+            dl->AddCircleFilled({p.x + std::cos(a) * rr + std::sin(time * 0.3f + s) * 4, p.y + std::sin(a) * rr * 0.6f - R * 0.2f}, R * (0.38f + 0.2f * tileNoise(s, 31)),
+                                IM_COL32(int(puff[kindIdx][0] * nt[0]), int(puff[kindIdx][1] * nt[1]), int(puff[kindIdx][2] * nt[2]), int(120 * fade)), 16);
+        }
+    }
+    for (const Hazard& h : w.hazards) { // ward: a shimmering dome with runes circling its rim
+        if (h.type != H_WARD) continue;
+        const ImVec2 p = toScreen(h.x, h.y);
+        const float R = h.r * zoom, fade = clamp01(h.life / 180.f);
+        if (p.x < -R || p.y < -R || p.x > disp.x + R || p.y > disp.y + R) continue;
+        dl->AddCircleFilled(p, R, IM_COL32(150, 190, 255, int(26 * fade)), 40);
+        dl->AddCircle(p, R, IM_COL32(190, 220, 255, int(170 * fade)), 40, 2.f);
+        dl->AddCircle(p, R * (0.94f - 0.04f * std::sin(time * 2.f)), IM_COL32(190, 220, 255, int(60 * fade)), 40, 1.5f);
+        for (int s = 0; s < 8; ++s) {
+            const float a = time * 0.5f + s * TAU / 8.f;
+            dl->AddNgonFilled({p.x + std::cos(a) * R, p.y + std::sin(a) * R}, std::max(2.5f, zoom * 0.18f), IM_COL32(220, 240, 255, int(220 * fade)), 4);
+        }
+    }
+    for (const Hazard& h : w.hazards) { // locusts: a dark, seething cloud of specks
+        if (h.type != H_LOCUST) continue;
+        const ImVec2 p = toScreen(h.x, h.y);
+        const float R = (h.r + 1) * zoom;
+        for (int s = 0; s < 90; ++s) {
+            const float a = tileNoise(s, 13) * TAU + time * (0.6f + tileNoise(s, 17)), rr = R * std::sqrt(tileNoise(s, 19)) * (0.8f + 0.2f * std::sin(time * 3.f + s));
+            dl->AddCircleFilled({p.x + std::cos(a) * rr, p.y + std::sin(a) * rr}, std::max(1.2f, zoom * 0.09f), IM_COL32(40, 46, 20, 220), 6);
+        }
+    }
+    for (const Hazard& h : w.hazards) { // tornado: a spinning funnel
+        if (h.type != H_TORNADO) continue;
+        ImVec2 p = toScreen(h.x, h.y);
+        for (int ring = 0; ring < 4; ++ring) {
+            float rr = (h.r + 1) * zoom * (1.f - ring * 0.22f), a0 = time * (5 + ring) + ring;
+            dl->PathArcTo(p, rr, a0, a0 + 4.2f, 24);
+            dl->PathStroke(IM_COL32(225, 228, 235, 200 - ring * 30), 0, std::max(2.f, zoom * 0.25f));
+        }
+    }
+    drawFx(dl);
+    if (hover && zoom >= 5 && !ImGui::GetIO().WantCaptureMouse) {
+        const KindDef& hk = w.kinds[hover->kind];
+        ImVec2 p = toScreen(hover->x, hover->y);
+        shadowText(ImGui::GetFont(), ImGui::GetFontSize() * 0.85f, {p.x, p.y - hk.size * zoom * 2.2f - ImGui::GetFontSize()}, IM_COL32(255, 240, 200, 255),
+                   isFolk(hover->kind) ? World::nameOf(*hover).c_str() : hk.name);
+    }
+    // Ambience: flocks of birds by day, drifting snow in winter. Pure decoration, computed from the clock.
+    if (zoom >= 4 && nightAmt < 0.5f)
+        for (int f = 0; f < 6; ++f) {
+            const float sp = 1.2f + f * 0.25f, ang = f * 1.1f;
+            float bx = std::fmod(tileNoise(f, 3) * w.W + std::cos(ang) * time * sp, float(w.W)), by = std::fmod(tileNoise(f, 9) * w.H + std::sin(ang) * time * sp, float(w.H));
+            if (bx < 0) bx += w.W;
+            if (by < 0) by += w.H;
+            for (int b = 0; b < 5; ++b) {
+                ImVec2 p = toScreen(bx + (b - 2) * 1.1f * std::sin(ang) - std::abs(b - 2) * 0.9f * std::cos(ang), by - (b - 2) * 1.1f * std::cos(ang) - std::abs(b - 2) * 0.9f * std::sin(ang));
+                if (p.x < 0 || p.y < 0 || p.x > disp.x || p.y > disp.y) continue;
+                const float s = std::max(3.f, zoom * 0.35f), flap = std::sin(time * 9.f + b + f) * s * 0.5f;
+                dl->AddLine({p.x - s, p.y - flap}, p, IM_COL32(30, 30, 40, 210), 1.6f), dl->AddLine(p, {p.x + s, p.y - flap}, IM_COL32(30, 30, 40, 210), 1.6f);
+            }
+        }
+    if (winter > 0.15f)
+        for (int s = 0; s < 140; ++s) {
+            const float fall = tileNoise(s, 5) + time * (0.05f + 0.05f * tileNoise(s, 7));
+            const ImVec2 p(tileNoise(s, 1) * disp.x + std::sin(time * 0.8f + s) * 18, (fall - std::floor(fall)) * disp.y);
+            dl->AddCircleFilled(p, 1.2f + 1.6f * tileNoise(s, 2), IM_COL32(255, 255, 255, int(190 * winter)), 6);
+        }
+
+    // Names: realms when zoomed out (at their oldest village), villages when zoomed in.
+    std::vector<bool> named(w.kingdoms.size() + 1, false);
+    for (const Village& v : w.villages) {
+        if (!v.alive || v.planned) continue;
+        const Kingdom& k = w.kingdoms[v.kingdom - 1];
+        ImVec2 p = toScreen(v.x + 0.5f, v.y + 1.6f);
+        if (zoom >= 5) shadowText(ImGui::GetFont(), ImGui::GetFontSize() * 0.9f, p, IM_COL32(255, 255, 255, 255), v.name.c_str());
+        else if (!named[k.id]) shadowText(bold, ImGui::GetFontSize(), p, IM_COL32(k.r, k.g, k.b, 255), k.name.c_str());
+        named[k.id] = true;
+    }
+
+    ImGuiIO& io = ImGui::GetIO();
+    if (!io.WantCaptureMouse && tool.type != TL_INSPECT) { // brush outline
+        ImVec2 t = toTile(io.MousePos);
+        float r = std::max(0.5f, float(brush));
+        if (tool.type == TL_POWER) {
+            int p = tool.arg;
+            r = p == P_LIGHTNING || p == P_DISCORD || p == P_HARMONY ? 1.f : p == P_METEOR ? std::max(3, brush) + 2.f : p == P_BOMB ? std::max(2, brush) + 0.f
+                : p == P_QUAKE ? std::max(6, brush * 2) + 0.f : p == P_VOLCANO ? std::max(4, brush) + 0.f : r;
+        }
+        dl->AddCircle(toScreen(std::floor(t.x) + 0.5f, std::floor(t.y) + 0.5f), (r + 0.5f) * zoom, IM_COL32(255, 255, 255, 220), 0, 1.5f);
+    }
+}
+
+bool App::toolButton(const Tool& t) {
+    const ImVec2 size(92 * scale, 62 * scale);
+    ImGui::PushID(&t);
+    bool clicked = ImGui::InvisibleButton("##tool", size);
+    bool hovered = ImGui::IsItemHovered();
+    bool active = tool.type == t.type && tool.arg == t.arg;
+    ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(a, b, active ? IM_COL32(74, 64, 40, 255) : hovered ? IM_COL32(62, 72, 94, 255) : IM_COL32(40, 46, 60, 255), 8 * scale);
+    if (active) dl->AddRect(a, b, kAccent, 8 * scale, 0, 2.f);
+    ImVec2 mid((a.x + b.x) * 0.5f, a.y + 22 * scale);
+    if (t.type == TL_TERRAIN) {
+        const TileDef& d = kTiles[t.arg];
+        dl->AddRectFilled({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(d.r, d.g, d.b, 255), 4 * scale);
+        dl->AddRect({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(0, 0, 0, 90), 4 * scale);
+    } else if (t.type == TL_SPAWN) {
+        const KindDef& d = kKinds[t.arg];
+        static const float day[3] = {1, 1, 1};
+        const bool tall = isFolk(t.arg) || t.arg == K_UNDEAD || t.arg == K_TROLL; // upright figures sit lower
+        drawCreature(dl, {mid.x, mid.y + (tall ? 4 : 2) * scale}, (tall ? 8.5f : t.arg == K_DRAGON ? 9 : 7 + d.size * 6) * scale, t.arg, IM_COL32(d.r, d.g, d.b, 255),
+                     t.arg == K_UNDEAD ? IM_COL32(70, 84, 70, 255) : kAccent, 1, 0, 0, day);
+    } else {
+        ImVec2 ts = ImGui::CalcTextSize(t.icon);
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.5f, {mid.x - ts.x * 0.75f, mid.y - ts.y * 0.75f}, kAccent, t.icon);
+    }
+    ImVec2 ts = ImGui::CalcTextSize(t.name);
+    dl->AddText({(a.x + b.x - ts.x) * 0.5f, b.y - ts.y - 5 * scale}, ImGui::GetColorU32(ImGuiCol_Text), t.name);
+    if (hovered) ImGui::SetTooltip("%s", t.help);
+    ImGui::PopID();
+    if (clicked) tool = active ? kInspect : t; // clicking the active tool puts it away
+    return clicked;
+}
+
+// A small on/off button for one trait: green when it helps, red when it hurts.
+bool App::traitChip(int bit, bool on) {
+    const TraitDef& t = kTraits[bit];
+    ImGui::PushID(bit);
+    ImGui::PushStyleColor(ImGuiCol_Button, !on ? IM_COL32(40, 46, 60, 255) : t.good ? IM_COL32(52, 112, 64, 255) : IM_COL32(132, 56, 52, 255));
+    ImGui::PushStyleColor(ImGuiCol_Text, on ? IM_COL32(255, 255, 255, 255) : IM_COL32(150, 158, 172, 255));
+    bool clicked = ImGui::Button(t.name, {74 * scale, 0});
+    ImGui::PopStyleColor(2);
+    ImGui::SetItemTooltip("%s", t.help);
+    ImGui::PopID();
+    return clicked;
+}
+
+
+void App::drawMenu() {
+    ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 disp = io.DisplaySize;
+    ImDrawList* bg = ImGui::GetBackgroundDrawList();
+    bg->AddRectFilledMultiColor({0, 0}, disp, IM_COL32(8, 10, 18, 235), IM_COL32(8, 10, 18, 120), IM_COL32(8, 10, 18, 40), IM_COL32(8, 10, 18, 200));
+    const float panelW = std::min(disp.x * 0.9f, 460.f * scale);
+    ImGui::SetNextWindowPos({std::max(24.f * scale, disp.x * 0.07f), disp.y * 0.5f}, 0, {0, 0.5f});
+    ImGui::SetNextWindowSize({panelW, 0});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(0, 0, 0, 0));
+    ImGui::Begin("menu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
+    ImGui::PopStyleColor(2);
+    ImGui::PushFont(bold);
+    ImGui::SetWindowFontScale(3.4f);
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kAccent), "DEMIURGE");
+    ImGui::SetWindowFontScale(1.f);
+    ImGui::PopFont();
+    ImGui::PushTextWrapPos(panelW);
+    ImGui::TextDisabled("A god sandbox. Shape the land, breed new peoples, rewrite their genes, and watch their kingdoms rise and fall.");
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy({0, 18 * scale});
+    const ImVec2 big(-FLT_MIN, 46 * scale);
+    auto accent = [&](bool on) { if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(150, 108, 38, 255)), ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(184, 134, 50, 255)); };
+    auto unaccent = [&](bool on) { if (on) ImGui::PopStyleColor(2); };
+    const bool esc = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    auto resume = [&] { menu = false, paused = wasPaused; };
+    if (menuPage == 0) {
+        if (inGame) {
+            accent(true);
+            if (ImGui::Button(ICON_PLAY "   Resume", big) || esc) resume();
+            unaccent(true);
+        }
+        accent(!inGame);
+        if (ImGui::Button(ICON_GLOBE "   New world", big)) menuPage = 1;
+        unaccent(!inGame);
+        bool anySave = false;
+        for (int i = 0; i < 3; ++i) anySave |= std::filesystem::exists(slotPath(i));
+        ImGui::BeginDisabled(!anySave);
+        if (ImGui::Button(ICON_OPEN "   Load world", big)) menuPage = 2;
+        ImGui::EndDisabled();
+        if (inGame && ImGui::Button(ICON_SAVE "   Save world", big)) saveWorld();
+        if (ImGui::Button(ICON_TIMES "   Quit", big)) running = false;
+        ImGui::Dummy({0, 14 * scale});
+        ImGui::TextDisabled("Space pause   1-4 speed   wheel zoom   right-drag or WASD pan   F10 menu");
+    } else if (menuPage == 1) {
+        ImGui::PushFont(bold), ImGui::Text("New world"), ImGui::PopFont();
+        static const char* shapes[] = {"Continents", "Islands", "One great land", "Lakeland"};
+        static const char* shapeHelp[] = {"Several landmasses with seas between them", "Scattered island chains: boats needed", "One huge continent, room for empires to collide", "Land riddled with lakes and rivers"};
+        for (int i = 0; i < 4; ++i) {
+            const bool on = w.gen.shape == i;
+            accent(on);
+            if (ImGui::Button(shapes[i], {panelW * 0.48f - 4 * scale, 40 * scale})) w.gen.shape = i;
+            unaccent(on);
+            ImGui::SetItemTooltip("%s", shapeHelp[i]);
+            if (i % 2 == 0) ImGui::SameLine();
+        }
+        static const char* sizes[] = {"Small", "Medium", "Large", "Huge"};
+        static const int dims[][2] = {{320, 200}, {512, 320}, {800, 500}, {1280, 800}};
+        ImGui::TextDisabled("Size");
+        for (int i = 0; i < 4; ++i) {
+            if (i) ImGui::SameLine();
+            const bool on = newSize == i;
+            accent(on);
+            if (ImGui::Button(sizes[i], {panelW * 0.22f, 34 * scale})) newSize = i;
+            unaccent(on);
+            ImGui::SetItemTooltip("%d x %d tiles", dims[i][0], dims[i][1]);
+        }
+        ImGui::SetNextItemWidth(panelW * 0.5f);
+        ImGui::SliderFloat("Sea", &w.gen.sea, -1, 1, "%+.1f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetNextItemWidth(panelW * 0.5f);
+        ImGui::SliderFloat("Forest", &w.gen.forest, -1, 1, "%+.1f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetNextItemWidth(panelW * 0.5f);
+        ImGui::SliderFloat("Heat", &w.gen.heat, -1, 1, "%+.1f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetNextItemWidth(panelW * 0.3f);
+        ImGui::InputInt("Seed (0 = random)", &newSeed, 0);
+        ImGui::Dummy({0, 8 * scale});
+        accent(true);
+        if (ImGui::Button(ICON_GLOBE "   Create world", big)) {
+            const uint64_t seed = newSeed > 0 ? uint64_t(newSeed) : uint64_t(SDL_GetTicksNS() % 1000000 + 1);
+            newWorld(dims[newSize][0], dims[newSize][1], seed);
+            tool = kInspect;
+            startGame();
+        }
+        unaccent(true);
+        if (ImGui::Button("Back", {-FLT_MIN, 34 * scale}) || esc) menuPage = 0;
+    } else {
+        ImGui::PushFont(bold), ImGui::Text("Load world"), ImGui::PopFont();
+        for (int i = 0; i < 3; ++i) {
+            const std::string path = slotPath(i);
+            std::error_code ec;
+            const bool has = std::filesystem::exists(path, ec);
+            char label[96] = "Slot %d   (empty)";
+            if (has) {
+                const auto t = std::filesystem::last_write_time(path, ec);
+                const auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(t - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now());
+                const std::time_t tt = std::chrono::system_clock::to_time_t(sys);
+                char when[32] = "";
+                std::strftime(when, sizeof when, "%d %b %H:%M", std::localtime(&tt));
+                std::snprintf(label, sizeof label, "Slot %%d   saved %s", when);
+            }
+            char buf[128];
+            std::snprintf(buf, sizeof buf, label, i + 1);
+            ImGui::BeginDisabled(!has);
+            if (ImGui::Button(buf, big)) {
+                setSlot(i);
+                if (w.load(savePath)) worldChanged(), startGame();
+                else toast = "That save could not be read (wrong version?)", toastUntil = ImGui::GetTime() + 4;
+            }
+            ImGui::EndDisabled();
+        }
+        if (ImGui::Button("Back", {-FLT_MIN, 34 * scale}) || esc) menuPage = 0;
+    }
+    if (!toast.empty() && ImGui::GetTime() < toastUntil) ImGui::TextColored({1, 0.7f, 0.4f, 1}, "%s", toast.c_str());
+    ImGui::End();
+}
+
+void App::drawUi() {
+    if (hideUi) { drawEvents(); return; }
+    ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 disp = io.DisplaySize;
+    const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar;
+    const float pad = 10 * scale;
+
+    // --- top bar: time, speed, headcount -------------------------------------------------------
+    ImGui::SetNextWindowPos({pad, pad});
+    ImGui::SetNextWindowSize({disp.x - 2 * pad, 0});
+    ImGui::Begin("top", nullptr, fixed);
+    ImGui::AlignTextToFramePadding();
+    ImGui::PushFont(bold);
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kAccent), "DEMIURGE");
+    ImGui::SameLine(0, 18 * scale);
+    static const char* seasons[] = {"Spring", "Summer", "Autumn", "Winter"};
+    ImGui::Text("Year %lld, %s", (long long)(w.tick / YEAR) + 1, seasons[int(w.season() * 4) & 3]);
+    ImGui::PopFont();
+    if (night() > 0.5f) ImGui::SameLine(), ImGui::TextDisabled("night");
+    ImGui::SameLine(0, 18 * scale);
+    if (ImGui::Button(ICON_COG "  Menu")) menu = true, menuPage = 0, wasPaused = paused, paused = true;
+    ImGui::SetItemTooltip("Main menu (F10)");
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_BALANCE "  Laws")) showLaws = !showLaws;
+    ImGui::SetItemTooltip("World laws (L): every rule of the simulation as a switch");
+    ImGui::SameLine();
+    if (ImGui::Button(paused ? ICON_PLAY "  Resume" : ICON_PAUSE "  Pause")) paused = !paused;
+    static const char* speeds[] = {"1x", "3x", "10x", "40x"};
+    for (int i = 0; i < 4; ++i) {
+        ImGui::SameLine();
+        bool on = speed == i && !paused;
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(120, 92, 40, 255));
+        if (ImGui::Button(speeds[i])) speed = i, paused = false;
+        if (on) ImGui::PopStyleColor();
+    }
+    ImGui::SameLine(0, 22 * scale);
+    int animals = 0, people = 0, nVillages = 0, nRealms = 0;
+    for (int k = 0; k < K_COUNT; ++k) (isFolk(k) ? people : animals) += w.pop[k];
+    for (auto& v : w.villages) nVillages += v.alive && !v.planned;
+    for (auto& k : w.kingdoms) nRealms += k.alive;
+    ImGui::Text(ICON_PAW "  Animals %d", animals);
+    if (ImGui::IsItemHovered() && ImGui::BeginTooltip()) {
+        for (int k = 0; k < K_HUMAN; ++k)
+            if (w.pop[k] || !isMonster(k)) ImGui::Text("%s  %d", kKinds[k].name, w.pop[k]);
+        ImGui::EndTooltip();
+    }
+    ImGui::SameLine(0, 18 * scale);
+    ImGui::Text(ICON_USERS "  People %d", people);
+    if (ImGui::IsItemHovered() && ImGui::BeginTooltip()) {
+        for (int k = K_HUMAN; k < K_COUNT; ++k) ImGui::Text("%s  %d", kKinds[k].name, w.pop[k]);
+        ImGui::EndTooltip();
+    }
+    ImGui::SameLine(0, 18 * scale);
+    ImGui::Text(ICON_FLAG "  Villages %d   Realms %d", nVillages, nRealms);
+    ImGui::SameLine();
+    ImVec2 mt = toTile(io.MousePos);
+    char right[96] = "";
+    if (w.in(int(std::floor(mt.x)), int(std::floor(mt.y))) && !io.WantCaptureMouse)
+        std::snprintf(right, sizeof right, "%s  (%d, %d)", kTiles[w.at(mt.x, mt.y)].name, int(mt.x), int(mt.y));
+    char perf[64];
+    std::snprintf(perf, sizeof perf, "   %.0f fps", io.Framerate);
+    std::strncat(right, perf, sizeof right - std::strlen(right) - 1);
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::CalcTextSize(right).x - 14 * scale));
+    ImGui::TextDisabled("%s", right);
+    ImGui::End();
+
+    // --- bottom palette: every god tool, with a name on it --------------------------------------
+    const float pw = std::min(disp.x - 2 * pad, 1040 * scale);
+    ImGui::SetNextWindowPos({(disp.x - pw) * 0.5f, disp.y - pad}, 0, {0, 1});
+    ImGui::SetNextWindowSize({pw, 0});
+    ImGui::Begin("palette", nullptr, fixed);
+    for (int i = 0; i <= TAB_WORLD; ++i) {
+        if (i) ImGui::SameLine();
+        bool on = tab == i;
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(120, 92, 40, 255));
+        if (ImGui::Button(kTabNames[i])) tab = i;
+        if (on) ImGui::PopStyleColor();
+    }
+    ImGui::SameLine(0, 14 * scale);
+    ImGui::SetNextItemWidth(110 * scale);
+    ImGui::SliderInt("Brush", &brush, 0, 30);
+    ImGui::SameLine(0, 14 * scale);
+    ImGui::TextDisabled("Tool: %s", tool.name);
+    ImGui::Separator();
+    if (tab < TAB_GENES) {
+        toolButton(kInspect);
+        ImGui::SameLine();
+        toolButton(kPan);
+        for (const Tool& t : kTabs[tab]) {
+            ImGui::SameLine();
+            if (ImGui::GetCursorPosX() + 92 * scale > pw) ImGui::NewLine();
+            toolButton(t);
+        }
+        if (tool.type == TL_POWER && (tool.arg == P_GIFT || tool.arg == P_STRIP)) { // which traits the brush hands out
+            ImGui::TextDisabled(tool.arg == P_GIFT ? "Traits to give:" : "Traits to take:");
+            for (int b = 0; b < TR_COUNT; ++b) {
+                ImGui::SameLine();
+                if (ImGui::GetCursorPosX() + 90 * scale > pw) ImGui::NewLine();
+                if (traitChip(b, giftMask >> b & 1)) giftMask = giftMask >> b & 1 ? uint16_t(giftMask & ~(1u << b)) : addTraits(giftMask, uint16_t(1u << b));
+            }
+        }
+    } else if (tab == TAB_GENES) {
+        ImGui::TextDisabled("Rewrite a whole kind at once. Every creature of that kind changes right away, and the genes are saved with the world.");
+        for (int k = 0; k < K_COUNT; ++k) {
+            if (k) ImGui::SameLine();
+            bool on = geneKind == k;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(120, 92, 40, 255));
+            if (ImGui::Button(kKinds[k].name)) geneKind = k;
+            if (on) ImGui::PopStyleColor();
+        }
+        KindDef& g = w.kinds[geneKind];
+        const float sw = 190 * scale;
+        auto gene = [&](const char* label, float* v, float lo, float hi, const char* fmt, const char* help, bool newRow) {
+            if (!newRow) ImGui::SameLine(0, 22 * scale);
+            ImGui::SetNextItemWidth(sw);
+            ImGui::SliderFloat(label, v, lo, hi, fmt, ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("%s", help);
+        };
+        gene("Body size", &g.size, 0.15f, 1.5f, "%.2f", "How big it is drawn, in tiles.", true);
+        gene("Speed", &g.speed, 0.02f, 0.4f, "%.2f", "Tiles walked per tick.", false);
+        gene("Health", &g.maxHp, 1, 1000, "%.0f", "How much damage it takes to kill.", false);
+        gene("Lifespan", &g.maxAge, 1, 500, "%.0f years", "Old age comes at around this many years.", true);
+        gene("Attack", &g.attack, 0, 100, "%.0f", "Damage per blow or bite.", false);
+        gene("Sight", &g.sight, 1, 30, "%.0f tiles", "How far it notices food, mates and enemies.", false);
+        if (isFolk(geneKind)) gene("War-hunger", &w.aggression[geneKind - K_HUMAN], 0, 0.5f, "%.2f", "Chance, every half year, that one of their realms starts a war.", true);
+        ImGui::SameLine(0, 22 * scale);
+        if (ImGui::Button(ICON_REFRESH "  Reset all genes")) w.resetGenes();
+        ImGui::SetNextItemWidth(sw);
+        ImGui::SliderFloat("Mutation rate", &w.mutationRate, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Chance that a newborn's traits mutate. Not saved with the world.");
+    } else {
+        ImGui::BeginGroup();
+        ImGui::TextDisabled("Laws of nature");
+        ImGui::Checkbox("Hunger", &w.rules.hunger);
+        ImGui::SameLine();
+        ImGui::Checkbox("Breeding", &w.rules.breeding);
+        ImGui::SameLine();
+        ImGui::Checkbox("Old age", &w.rules.aging);
+        ImGui::SameLine();
+        ImGui::Checkbox("Fire spreads", &w.rules.fireSpread);
+        ImGui::SameLine();
+        ImGui::Checkbox("Plants grow", &w.rules.growth);
+        ImGui::SameLine();
+        ImGui::Checkbox("Wars", &w.rules.war);
+        ImGui::SameLine();
+        ImGui::Checkbox("Settlers", &w.rules.settling);
+        ImGui::SameLine();
+        ImGui::Checkbox("Lightning storms", &w.rules.storms);
+        ImGui::SameLine();
+        ImGui::Checkbox("Random disasters", &w.rules.disasters);
+        ImGui::Checkbox("Rebellions", &w.rules.rebellions);
+        ImGui::SameLine();
+        ImGui::Checkbox("Alliances", &w.rules.alliances);
+        ImGui::EndGroup();
+        ImGui::TextDisabled("View");
+        ImGui::SameLine();
+        ImGui::Checkbox("Realm colours", &showRealms);
+        ImGui::SameLine();
+        ImGui::Checkbox("Day and night", &dayNight);
+        ImGui::SetItemTooltip("Shown at 1x and 3x speed only; faster than that it would flicker.");
+        ImGui::SameLine();
+        ImGui::Checkbox("Cloud shadows", &clouds);
+        ImGui::SameLine();
+        ImGui::Checkbox("Spectate", &spectate);
+        ImGui::SetItemTooltip("The camera travels to wherever something just happened. Pan or scroll to take it back.");
+        ImGui::SetNextItemWidth(110 * scale);
+        { float m = uiMul; if (ImGui::SliderFloat("UI size", &m, 0.7f, 1.8f, "%.1fx")) setUiSize(m); }
+        ImGui::SetItemTooltip("Ctrl+ and Ctrl- change it too.");
+        ImGui::SameLine();
+        ImGui::Checkbox("Realms panel", &panelRealms);
+        ImGui::SameLine();
+        ImGui::Checkbox("History panel", &panelHistory);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(130 * scale);
+        static const char* overlays[] = {"No overlay", "Elevation", "Vegetation"};
+        ImGui::Combo("Map overlay", &overlay, overlays, 3);
+        ImGui::SameLine();
+        ImGui::TextDisabled("H hides the interface");
+        ImGui::SetNextItemWidth(110 * scale);
+        ImGui::SliderFloat("Volume", &audio.volume, 0.f, 1.f, "%.2f");
+        ImGui::SameLine();
+        ImGui::Checkbox("Mute (M)", &audio.muted);
+        ImGui::SameLine();
+        ImGui::TextDisabled(audio.ok() ? "Sound is synthesised: no audio files." : "No audio device.");
+        ImGui::TextDisabled("New world");
+        ImGui::SetNextItemWidth(130 * scale);
+        ImGui::InputInt("Seed", &newSeed, 0);
+        ImGui::SameLine();
+        static const char* sizes[] = {"Small 320x200", "Medium 512x320", "Large 800x500", "Huge 1280x800"};
+        static const int dims[][2] = {{320, 200}, {512, 320}, {800, 500}, {1280, 800}};
+        ImGui::SetNextItemWidth(170 * scale);
+        ImGui::Combo("Size", &newSize, sizes, 4);
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_RANDOM "  Random seed")) newSeed = int(SDL_GetTicksNS() % 1000000);
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_GLOBE "  Create world")) newWorld(dims[newSize][0], dims[newSize][1], uint64_t(std::max(1, newSeed)));
+        static const char* shapes[] = {"Continents", "Islands", "One great land", "Lakeland"};
+        ImGui::SetNextItemWidth(150 * scale);
+        ImGui::Combo("Shape", &w.gen.shape, shapes, 4);
+        auto dial = [&](const char* label, float* v, const char* help) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(110 * scale);
+            ImGui::SliderFloat(label, v, -1, 1, "%+.1f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("%s", help);
+        };
+        dial("Sea", &w.gen.sea, "Higher: more water. Applies to the next world you create.");
+        dial("Forest", &w.gen.forest, "Higher: more forest and swamp, less open grass.");
+        dial("Heat", &w.gen.heat, "Higher: more desert. Lower: more tundra and snow.");
+        ImGui::SameLine(0, 24 * scale);
+        static const char* slots[] = {"Slot 1", "Slot 2", "Slot 3"};
+        ImGui::SetNextItemWidth(90 * scale);
+        if (ImGui::Combo("##slot", &slot, slots, 3)) setSlot(slot);
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_SAVE "  Save")) saveWorld();
+        ImGui::SetItemTooltip("Ctrl+S. Saves to %s", savePath.c_str());
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_OPEN "  Load")) loadWorld(savePath);
+        ImGui::SetItemTooltip("Ctrl+L. Replaces the current world with the saved one.");
+        ImGui::TextDisabled("Space pause   1-4 speed   [ ] brush   wheel zoom   right-drag or WASD pan   F fit map   Tab next tab   F12 screenshot   Ctrl+Z undo land   Ctrl+K find a tool   Esc inspect");
+    }
+    ImGui::End();
+
+    if (wantTree && !w.lineage.empty()) { // screenshots: open the tree of the youngest person who has a grandparent on record, else the latest birth
+        uint32_t pick = w.lineage.back().id;
+        for (size_t i = w.lineage.size(); i-- > 0;)
+            if (const Lineage* m = w.parentsOf(w.lineage[i].mother); m && w.parentsOf(m->mother)) { pick = w.lineage[i].id; break; }
+        selected = treeId = pick, showTree = true, wantTree = false;
+    }
+    // --- inspector: whoever is selected ----------------------------------------------------------
+    float sideY = 70 * scale;
+    for (Creature& c : w.cr) {
+        if (c.id != selected) continue;
+        const KindDef& k = w.kinds[c.kind];
+        ImGui::SetNextWindowPos({disp.x - pad, sideY}, 0, {1, 0});
+        ImGui::SetNextWindowSize({270 * scale, 0});
+        ImGui::Begin("inspect", nullptr, fixed);
+        const Kingdom* realm = w.kingdom(w.kingdomOf(c));
+        { // a portrait: the same painted sprite, standing on a soft patch of its own colour
+            const float ph = 84 * scale;
+            const ImVec2 o = ImGui::GetCursorScreenPos();
+            const float cw = ImGui::GetContentRegionAvail().x;
+            ImGui::Dummy({cw, ph});
+            ImDrawList* wl = ImGui::GetWindowDrawList();
+            wl->AddRectFilled(o, {o.x + cw, o.y + ph}, IM_COL32(30, 36, 48, 255), 8 * scale);
+            wl->AddEllipseFilled({o.x + cw * 0.5f, o.y + ph * 0.8f}, {ph * 0.55f, ph * 0.13f}, IM_COL32(realm ? realm->r : 90, realm ? realm->g : 120, realm ? realm->b : 90, 90), 0, 28);
+            static const float day[3] = {1, 1, 1};
+            const float rs = (13.f + 16.f * k.size) * scale;
+            drawCreature(wl, {o.x + cw * 0.5f, o.y + ph * 0.58f}, rs, c.kind, IM_COL32(k.r, k.g, k.b, 255), realm ? IM_COL32(realm->r, realm->g, realm->b, 255) : IM_COL32(214, 214, 214, 255), 1.f, float(ImGui::GetTime()),
+                         CF_NOSHADOW | (realm && realm->king == c.id ? unsigned(CF_KING) : 0u) | (c.kills >= 15 && isFolk(c.kind) ? unsigned(CF_HERO) : 0u) | (isFolk(c.kind) ? unsigned(c.calling & 7) << CF_CALL_SHIFT : 0u), day, c.id);
+        }
+        ImGui::PushFont(bold);
+        if (realm && realm->king == c.id) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kAccent), ICON_TROPHY "  %s", realm->kingName.c_str());
+        else if (isFolk(c.kind)) ImGui::Text("%s the %s", World::nameOf(c).c_str(), k.name);
+        else if (c.sub && c.sub <= w.subspecies.size()) ImGui::Text("%s #%u", w.subspecies[c.sub - 1].name.c_str(), c.id);
+        else ImGui::Text("%s #%u", k.name, c.id);
+        ImGui::PopFont();
+        if (c.sub && c.sub <= w.subspecies.size())
+            for (int g = 0; g < GENES; ++g)
+                if (w.subspecies[c.sub - 1].genes >> g & 1) ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.7f, 1.f), ICON_LEAF "  %s", kGeneNames[g]), ImGui::SetItemTooltip("%s", kGeneHelp[g]);
+        ImGui::TextDisabled("%s, %.1f years old", c.age < k.adultAge ? "Young" : "Adult", c.age);
+        if (c.kills) ImGui::SameLine(), ImGui::TextDisabled("  %d kill%s", c.kills, c.kills == 1 ? "" : "s");
+        if (isFolk(c.kind)) ImGui::TextDisabled("Diplomacy %d", int(c.dip));
+        if (c.calling) ImGui::TextColored(ImVec4(0.75f, 0.6f, 1.f, 1.f), ICON_STAR "  %s", kCallingNames[c.calling]), ImGui::SetItemTooltip("%s", kCallingHelp[c.calling]);
+        if (c.fam && c.fam <= w.families.size()) ImGui::TextDisabled("House %s%s", w.families[c.fam - 1].name.c_str(), w.families[c.fam - 1].clan ? " (clan)" : "");
+        if (c.relic && c.relic <= w.relics.size()) ImGui::TextColored(ImVec4(0.99f, 0.82f, 0.25f, 1), ICON_STAR "  Wields %s", w.relics[c.relic - 1].c_str());
+        for (int sidx = 0; sidx < ST_COUNT; ++sidx)
+            if (c.st[sidx]) {
+                ImGui::TextColored(ImVec4(1.f, 0.82f, 0.4f, 1.f), "%s", kStatusNames[sidx]);
+                ImGui::SetItemTooltip("%s", kStatusHelp[sidx]);
+                ImGui::SameLine();
+                ImGui::TextDisabled("%ds", int(c.st[sidx] / 30));
+            }
+        ImGui::Text("Health");
+        ImGui::ProgressBar(clamp01(c.hp / w.maxHp(c)), {-1, 0});
+        if (k.diet != D_NONE) {
+            ImGui::Text("Fed");
+            ImGui::ProgressBar(clamp01(c.food), {-1, 0});
+            ImGui::Text("Mood");
+            ImGui::ProgressBar(clamp01(c.joy / 100.f), {-1, 0}, c.joy < 30 ? "miserable" : c.joy < 55 ? "uneasy" : c.joy < 80 ? "content" : "joyful");
+        }
+        if (isFolk(c.kind)) {
+            static const char* jobs[] = {"Resting at home", "Gathering food", "Felling trees", "Quarrying stone", "Walking home", "Marching to war"};
+            const Village* v = w.village(c.village);
+            ImGui::Text("%s", c.age < k.adultAge ? "Child" : jobs[c.job]);
+            if (v) {
+                ImGui::TextDisabled("of %s, %s", v->name.c_str(), w.kingdoms[v->kingdom - 1].name.c_str());
+                if (ImGui::Button(ICON_FLAG "  Show village")) selectedVillage = v->id, selected = 0;
+                ImGui::SameLine();
+                if (ImGui::Button(ICON_LIST "  Family tree")) showTree = true, treeId = c.id;
+            } else
+                ImGui::TextDisabled("Homeless, looking for a place to settle");
+        } else
+            ImGui::TextDisabled("%s", c.kind == K_UNDEAD ? "Hunts the living" : k.diet == D_GRAZER ? "Eats plants" : k.diet == D_PREDATOR ? "Hunts other animals" : k.diet == D_OMNIVORE ? "Eats plants and animals" : "Lives in water");
+        ImGui::Separator();
+        ImGui::TextDisabled("Traits (click to give or take)");
+        for (int b = 0; b < TR_COUNT; ++b) {
+            if (b % 3) ImGui::SameLine();
+            if (traitChip(b, c.traits >> b & 1)) c.traits = c.traits >> b & 1 ? uint16_t(c.traits & ~(1u << b)) : addTraits(c.traits, uint16_t(1u << b));
+        }
+        if (ImGui::Checkbox("Follow with the camera", &follow) && follow) zoom = std::max(zoom, 10.f);
+        auto fav = std::find_if(favs.begin(), favs.end(), [&](const Fav& f) { return f.id == c.id; });
+        bool starred = fav != favs.end();
+        if (ImGui::Checkbox(ICON_STAR "  Favourite", &starred)) {
+            if (starred) favs.push_back({c.id, isFolk(c.kind) ? World::nameOf(c) + " the " + k.name : std::string(k.name) + " #" + std::to_string(c.id)});
+            else favs.erase(fav);
+        }
+        ImGui::SetItemTooltip("Keeps them in the list under the minimap and tells you when they die.");
+        sideY += ImGui::GetWindowHeight() + pad;
+        ImGui::End();
+        break;
+    }
+    if (const Village* v = selected ? nullptr : w.village(selectedVillage)) {
+        const Kingdom& k = w.kingdoms[v->kingdom - 1];
+        ImGui::SetNextWindowPos({disp.x - pad, sideY}, 0, {1, 0});
+        ImGui::SetNextWindowSize({270 * scale, 0});
+        ImGui::Begin("village", nullptr, fixed);
+        ImGui::PushFont(bold);
+        ImGui::Text("%s", v->name.c_str());
+        ImGui::PopFont();
+        ImGui::TextColored(ImVec4(k.r / 255.f, k.g / 255.f, k.b / 255.f, 1), "%s", k.name.c_str());
+        static const char* tiers[] = {"village", "town", "city"};
+        ImGui::TextDisabled("%s %s, founded year %lld", kKinds[v->kind].name, tiers[v->tier], (long long)(v->founded / YEAR) + 1);
+        ImGui::Separator();
+        ImGui::Text("People %d  (%d adults)", v->pop, v->adults);
+        ImGui::Text("Houses %d   Farms %d", v->houses, v->farms);
+        ImGui::Text("Food %.0f   Wood %.0f   Stone %.0f", v->food, v->wood, v->stone);
+        ImGui::Text("Armoury: %s  (%.0f)", v->gear() == 2 ? "forged arms" : v->gear() == 1 ? "iron kit" : "rough tools", v->arms);
+        ImGui::SetItemTooltip("Towns and mining villages forge arms from stone and wood. Better arms make soldiers hit harder and take less damage; war wears them out.");
+        ImGui::Text("Loyalty");
+        ImGui::ProgressBar(clamp01(v->loyalty / 100.f), {-1, 0}, v->loyalty < 25.f ? "restless" : v->loyalty < 50.f ? "uneasy" : "loyal");
+        ImGui::SetItemTooltip("Villages whose loyalty falls below about 25 may break away (needs the diplomacy and rebellions laws).");
+        if (const Village* t = w.village(v->attack)) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), ICON_WARNING "  Marching on %s", t->name.c_str());
+        if (v->capture > 0) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), ICON_WARNING "  Enemy soldiers at the hall");
+        sideY += ImGui::GetWindowHeight() + pad;
+        ImGui::End();
+    }
+
+    // --- realms: who rules what, and who is fighting whom ---------------------------------------
+    int alive = 0;
+    for (auto& k : w.kingdoms) alive += k.alive;
+    if (alive && panelRealms) {
+        ImGui::SetNextWindowPos({disp.x - pad, sideY}, 0, {1, 0});
+        ImGui::SetNextWindowSize({270 * scale, 0});
+        ImGui::SetNextWindowSizeConstraints({0, 0}, {FLT_MAX, std::max(120.f, disp.y - sideY - 210 * scale)});
+        ImGui::Begin("realms", nullptr, fixed & ~ImGuiWindowFlags_NoScrollbar);
+        ImGui::TextDisabled(ICON_FLAG "  REALMS");
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_SITEMAP " Relations")) showRelations = !showRelations;
+        for (const Kingdom& k : w.kingdoms) {
+            if (!k.alive) continue;
+            int pop = 0, vil = 0;
+            const Village* seat = nullptr;
+            for (auto& v : w.villages)
+                if (v.alive && !v.planned && v.kingdom == k.id) pop += v.pop, ++vil, seat = seat ? seat : &v;
+            ImVec2 p = ImGui::GetCursorScreenPos();
+            ImGui::GetWindowDrawList()->AddRectFilled({p.x, p.y + 3 * scale}, {p.x + 12 * scale, p.y + 17 * scale}, IM_COL32(k.r, k.g, k.b, 255), 3);
+            ImGui::Dummy({14 * scale, 0});
+            ImGui::SameLine();
+            ImGui::PushID(k.id);
+            if (ImGui::Selectable(k.name.c_str(), selectedKingdom == k.id) && seat) camX = seat->x, camY = seat->y, selectedVillage = seat->id, selectedKingdom = k.id, selected = 0, follow = false;
+            ImGui::PopID();
+            ImGui::TextDisabled("      %d people in %d village%s", pop, vil, vil == 1 ? "" : "s");
+            ImGui::TextDisabled("      " ICON_STAR "  %s", kCreedNames[k.creed % CREEDS]);
+            ImGui::SetItemTooltip("%s", kCreedHelp[k.creed % CREEDS]);
+            ImGui::TextDisabled("      " ICON_FLAG "  Town plan: %s", kPlanNames[k.plan % PLANS]);
+            for (int cb = 0; cb < CUSTOMS; ++cb)
+                if (k.customs >> cb & 1) ImGui::TextDisabled("      " ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
+            if (k.king) {
+                ImGui::TextDisabled("      " ICON_TROPHY "  %s", k.kingName.c_str());
+                if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (ImGui::IsItemClicked()) selected = k.king, follow = true, zoom = std::max(zoom, 10.f);
+            }
+            for (uint16_t o : k.wars) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "      at war with %s", w.kingdoms[o - 1].name.c_str());
+            for (uint16_t o : k.allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "      allied with %s", w.kingdoms[o - 1].name.c_str());
+            if (k.overlord) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.4f, 1), "      pays tribute to %s", w.kingdoms[k.overlord - 1].name.c_str());
+        }
+        ImGui::End();
+    }
+
+    // --- minimap: the whole world, the part on screen boxed; click or drag to go there ------------
+    {
+        if (w.tick / (YEAR / 4) != lastSample) { // one sample a season for the graph
+            lastSample = w.tick / (YEAR / 4);
+            if (histPeople.size() >= 400) histPeople.erase(histPeople.begin()), histAnimals.erase(histAnimals.begin()), histMonsters.erase(histMonsters.begin());
+            int monsters = 0;
+            for (int k = 0; k < K_HUMAN; ++k) monsters += isMonster(k) ? w.pop[k] : 0;
+            histPeople.push_back(float(people)), histAnimals.push_back(float(animals - monsters - w.pop[K_FISH])), histMonsters.push_back(float(monsters));
+        }
+        const float mw = 230 * scale, mh = mw * w.H / w.W;
+        ImGui::SetNextWindowPos({pad, 70 * scale});
+        ImGui::SetNextWindowSize({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0});
+        ImGui::Begin("minimap", nullptr, fixed);
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("##map", {mw, mh});
+        if (ImGui::IsItemActive()) camX = (io.MousePos.x - a.x) / mw * w.W, camY = (io.MousePos.y - a.y) / mh * w.H, follow = false;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddImage(ImTextureID(mapTex), a, {a.x + mw, a.y + mh}, {0, 1}, {1, 0}); // drawn bottom-up by the shader
+        const ImVec2 lo = toTile({0, 0}), hi = toTile(disp);
+        dl->PushClipRect(a, {a.x + mw, a.y + mh}, true);
+        dl->AddRect({a.x + lo.x / w.W * mw, a.y + lo.y / w.H * mh}, {a.x + hi.x / w.W * mw, a.y + hi.y / w.H * mh}, IM_COL32(255, 255, 255, 230), 0, 0, 1.5f);
+        dl->PopClipRect();
+        ImGui::Checkbox(ICON_LINECHART "  Population graph", &showStats);
+        ImGui::Checkbox(ICON_TROPHY "  World records", &showRecords);
+        ImGui::Checkbox(ICON_LIST "  Bestiary", &showBestiary);
+        ImGui::Checkbox(ICON_STAR "  Achievements", &showAch);
+        ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
+        if (showStats) {
+            auto plot = [&](const char* label, const std::vector<float>& h, ImU32 col) {
+                ImGui::PushStyleColor(ImGuiCol_PlotLines, col);
+                char now[32];
+                std::snprintf(now, sizeof now, "%s %.0f", label, h.empty() ? 0.f : h.back());
+                ImGui::PlotLines("##p", h.data(), int(h.size()), 0, now, 0, FLT_MAX, {mw, 46 * scale});
+                ImGui::PopStyleColor();
+            };
+            ImGui::PushID(1), plot("People", histPeople, IM_COL32(236, 176, 72, 255)), ImGui::PopID();
+            ImGui::PushID(2), plot("Land animals", histAnimals, IM_COL32(120, 200, 120, 255)), ImGui::PopID();
+            ImGui::PushID(3), plot("Monsters", histMonsters, IM_COL32(230, 90, 90, 255)), ImGui::PopID();
+        }
+        for (size_t i = 0; i < favs.size();) { // favourites: click to find them; the dead are announced and dropped
+            const Creature* alive = nullptr;
+            for (const Creature& c : w.cr)
+                if (c.id == favs[i].id) { alive = &c; break; }
+            if (!alive) {
+                toast = favs[i].name + " has died", toastUntil = ImGui::GetTime() + 5;
+                favs.erase(favs.begin() + i);
+                continue;
+            }
+            ImGui::PushID(int(favs[i].id));
+            if (ImGui::Selectable((std::string(ICON_STAR "  ") + favs[i].name).c_str(), selected == favs[i].id)) selected = favs[i].id, follow = true, zoom = std::max(zoom, 10.f);
+            ImGui::PopID();
+            ++i;
+        }
+        const float leftY = 70 * scale + ImGui::GetWindowHeight() + pad;
+        ImGui::End();
+
+        // --- realm details: opened from the Realms list ------------------------------------------
+        if (Kingdom* k = w.kingdom(selectedKingdom)) {
+            ImGui::SetNextWindowPos({pad, leftY});
+            ImGui::SetNextWindowSize({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0});
+            ImGui::Begin("realm", nullptr, fixed);
+            if (nameFor != k->id) nameFor = k->id, std::snprintf(nameBuf, sizeof nameBuf, "%s", k->name.c_str());
+            float col[3] = {k->r / 255.f, k->g / 255.f, k->b / 255.f};
+            if (ImGui::ColorEdit3("##colour", col, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) k->r = uint8_t(col[0] * 255), k->g = uint8_t(col[1] * 255), k->b = uint8_t(col[2] * 255);
+            ImGui::SetItemTooltip("Pick this realm's colour.");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::InputText("##name", nameBuf, sizeof nameBuf) && nameBuf[0]) k->name = nameBuf;
+            ImGui::SetItemTooltip("Type to rename this realm.");
+            ImGui::TextDisabled("%s realm, %lld years old", kKinds[k->kind].name, (long long)((w.tick - k->founded) / YEAR));
+            ImGui::Text("%s", kAgeNames[k->age]);
+            ImGui::SameLine(0, 14 * scale);
+            ImGui::Text(ICON_STAR "  %s", k->faith && k->faith <= w.religions.size() ? w.religions[k->faith - 1].name.c_str() : kCreedNames[k->creed % CREEDS]);
+            ImGui::SetItemTooltip("%s", kCreedHelp[k->creed % CREEDS]);
+            ImGui::TextDisabled(ICON_FLAG "  Town plan: %s", kPlanNames[k->plan % PLANS]);
+            for (int cb = 0; cb < CUSTOMS; ++cb)
+                if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
+            ImGui::SetItemTooltip("Realms learn as their people live. Each new age makes their fighters hit a quarter harder.");
+            if (k->king && ImGui::Selectable((std::string(ICON_TROPHY "  ") + k->kingName).c_str(), false)) selected = k->king, follow = true, zoom = std::max(zoom, 10.f);
+            if (k->wars.empty()) ImGui::TextDisabled("At peace");
+            for (uint16_t o : k->wars) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "At war with %s", w.kingdoms[o - 1].name.c_str());
+            for (uint16_t o : k->allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "Allied with %s", w.kingdoms[o - 1].name.c_str());
+            if (k->overlord) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.4f, 1), "Pays tribute to %s", w.kingdoms[k->overlord - 1].name.c_str());
+            {
+                int army = 0, vil[3] = {0, 0, 0};
+                float food = 0, wood = 0, stone = 0;
+                for (const Village& v : w.villages)
+                    if (v.alive && !v.planned && v.kingdom == k->id) ++vil[v.tier], food += v.food, wood += v.wood, stone += v.stone;
+                for (const Creature& c : w.cr)
+                    if (!c.dead && c.job == J_SOLDIER && isFolk(c.kind) && w.kingdomOf(c) == k->id) ++army;
+                ImGui::TextDisabled("%d cit%s, %d town%s, %d village%s", vil[2], vil[2] == 1 ? "y" : "ies", vil[1], vil[1] == 1 ? "" : "s", vil[0], vil[0] == 1 ? "" : "s");
+                ImGui::Text(ICON_BOMB "  Army %d", army);
+                ImGui::SameLine(0, 14 * scale);
+                ImGui::TextDisabled("food %.0f  wood %.0f  stone %.0f", food, wood, stone);
+            }
+            ImGui::Separator();
+            ImGui::BeginChild("villages", {0, 132 * scale});
+            for (const Village& v : w.villages) {
+                if (!v.alive || v.planned || v.kingdom != k->id) continue;
+                char line[96];
+                std::snprintf(line, sizeof line, "%s  %s  %d", v.tier == 2 ? ICON_STAR : v.tier == 1 ? ICON_FLAG : " ", v.name.c_str(), v.pop);
+                ImGui::PushID(v.id);
+                if (ImGui::Selectable(line, selectedVillage == v.id)) selectedVillage = v.id, selected = 0, follow = false, camX = v.x, camY = v.y;
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+            if (ImGui::Button(ICON_TIMES "  Close")) selectedKingdom = 0;
+            ImGui::End();
+        } else
+            selectedKingdom = 0;
+    }
+
+    // --- records: the oldest, the deadliest, the biggest ----------------------------------------
+    if (showTree) { // ancestors above, descendants below; click a living relative to go to them
+        ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.4f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({360 * scale, 420 * scale}, ImGuiCond_Appearing);
+        if (ImGui::Begin(ICON_LIST "  Family tree", &showTree, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+            const Creature* root = nullptr;
+            for (const Creature& c : w.cr)
+                if (c.id == treeId) root = &c;
+            const int kind = root ? root->kind : K_HUMAN;
+            auto person = [&](uint32_t id, const char* role) {
+                const Creature* who = nullptr;
+                for (const Creature& c : w.cr)
+                    if (c.id == id && !c.dead) who = &c;
+                const std::string label = std::string(role) + World::nameFor(id, kind) + (who ? "" : "  (gone)");
+                if (who) {
+                    if (ImGui::Selectable(label.c_str())) selected = id, camX = who->x, camY = who->y, follow = false;
+                } else
+                    ImGui::TextDisabled("%s", label.c_str());
+            };
+            std::function<void(uint32_t, int)> up = [&](uint32_t id, int depth) {
+                const Lineage* l = w.parentsOf(id);
+                if (!l) return;
+                ImGui::Indent(14 * scale);
+                for (uint32_t p : {l->mother, l->father})
+                    if (p) {
+                        person(p, depth == 0 ? "Parent  " : depth == 1 ? "Grandparent  " : "Forebear  ");
+                        if (depth < 3) up(p, depth + 1);
+                    }
+                ImGui::Unindent(14 * scale);
+            };
+            std::function<void(uint32_t, int)> down = [&](uint32_t id, int depth) {
+                int shown = 0;
+                ImGui::Indent(14 * scale);
+                for (const Lineage& l : w.lineage)
+                    if (l.mother == id || l.father == id) {
+                        if (++shown > 12) { ImGui::TextDisabled("and more"); break; }
+                        person(l.id, depth == 0 ? "Child  " : "Grandchild  ");
+                        if (depth == 0) down(l.id, 1);
+                    }
+                ImGui::Unindent(14 * scale);
+            };
+            ImGui::TextDisabled("Ancestors");
+            up(treeId, 0);
+            if (!w.parentsOf(treeId)) ImGui::TextDisabled("  A founder: no known parents.");
+            ImGui::Separator();
+            ImGui::PushFont(bold);
+            ImGui::Text("%s the %s", World::nameFor(treeId, kind).c_str(), kKinds[kind].name);
+            ImGui::PopFont();
+            ImGui::Separator();
+            ImGui::TextDisabled("Descendants");
+            down(treeId, 0);
+        }
+        ImGui::End();
+    }
+    if (showBestiary) { // every kind that has ever lived in this world, with its stats; the rest are still mysteries
+        ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({640 * scale, 520 * scale}, ImGuiCond_Appearing);
+        int found = 0;
+        for (int k = 0; k < K_COUNT; ++k) found += int(w.seenKinds >> k & 1);
+        if (ImGui::Begin((std::string(ICON_LIST "  Bestiary  ") + std::to_string(found) + "/" + std::to_string(int(K_COUNT))).c_str(), &showBestiary, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+            const float cw = 140 * scale, ch = 128 * scale;
+            const int cols = std::max(1, int(ImGui::GetContentRegionAvail().x / (cw + 8 * scale)));
+            for (int kind = 0; kind < K_COUNT; ++kind) {
+                if (kind % cols) ImGui::SameLine();
+                const bool seen = w.seenKinds >> kind & 1;
+                const KindDef& kd = w.kinds[kind];
+                ImGui::BeginChild(("bst" + std::to_string(kind)).c_str(), {cw, ch}, ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
+                const ImVec2 o = ImGui::GetCursorScreenPos();
+                ImDrawList* cl = ImGui::GetWindowDrawList();
+                ImGui::Dummy({cw - 16 * scale, 64 * scale});
+                if (seen) {
+                    static const float day[3] = {1, 1, 1};
+                    const float rs = std::min(11.f + 14.f * kd.size, 26.f) * scale;
+                    drawCreature(cl, {o.x + (cw - 16 * scale) * 0.5f, o.y + 38 * scale}, rs, kind, IM_COL32(kd.r, kd.g, kd.b, 255), IM_COL32(214, 214, 214, 255), 1.f, float(ImGui::GetTime()), CF_NOSHADOW, day, 7u);
+                    ImGui::Text("%s", kd.name);
+                    ImGui::TextDisabled("HP %.0f  Bite %.0f", kd.maxHp, kd.attack);
+                    ImGui::TextDisabled("%d alive", w.pop[kind]);
+                } else {
+                    cl->AddText({o.x + (cw - 16 * scale) * 0.5f - 6 * scale, o.y + 22 * scale}, IM_COL32(120, 126, 140, 255), "?");
+                    ImGui::TextDisabled("Undiscovered");
+                    ImGui::TextDisabled("Spawn or breed one");
+                }
+                ImGui::EndChild();
+            }
+        }
+        ImGui::End();
+    }
+    if (showRecords) {
+        ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.4f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({520 * scale, 0}, ImGuiCond_Appearing);
+        if (ImGui::Begin(ICON_TROPHY "  World records", &showRecords, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
+            const Creature *oldest = nullptr, *deadliest = nullptr, *elder = nullptr;
+            for (const Creature& c : w.cr) {
+                if (!oldest || c.age > oldest->age) oldest = &c;
+                if (isFolk(c.kind) && (!elder || c.age > elder->age)) elder = &c;
+                if (c.kills && (!deadliest || c.kills > deadliest->kills)) deadliest = &c;
+            }
+            auto who = [&](const Creature& c) { return isFolk(c.kind) ? World::nameOf(c) + " the " + kKinds[c.kind].name : std::string(kKinds[c.kind].name); };
+            auto row = [&](const char* label, const Creature* c, const std::string& detail) {
+                ImGui::TextDisabled("%s", label);
+                ImGui::SameLine(170 * scale);
+                if (!c) return ImGui::TextDisabled("nobody yet");
+                ImGui::PushID(label);
+                if (ImGui::Selectable((who(*c) + ", " + detail).c_str(), false)) selected = c->id, follow = true, zoom = std::max(zoom, 10.f);
+                ImGui::PopID();
+            };
+            char buf[64];
+            std::snprintf(buf, sizeof buf, "%.0f years", oldest ? oldest->age : 0.f), row("Oldest creature", oldest, buf);
+            std::snprintf(buf, sizeof buf, "%.0f years", elder ? elder->age : 0.f), row("Oldest person", elder, buf);
+            std::snprintf(buf, sizeof buf, "%d kills", deadliest ? deadliest->kills : 0), row("Deadliest", deadliest, buf);
+            const Village* big = nullptr;
+            for (const Village& v : w.villages)
+                if (v.alive && !v.planned && (!big || v.pop > big->pop)) big = &v;
+            const Kingdom *wide = nullptr, *old = nullptr;
+            for (const Kingdom& k : w.kingdoms) {
+                if (!k.alive) continue;
+                if (!wide || k.pop > wide->pop) wide = &k;
+                if (!old || k.founded < old->founded) old = &k;
+            }
+            ImGui::TextDisabled("Largest settlement");
+            ImGui::SameLine(170 * scale);
+            if (!big) ImGui::TextDisabled("none yet");
+            else if (ImGui::Selectable((big->name + ", " + std::to_string(big->pop) + " people").c_str(), false)) selectedVillage = big->id, selected = 0, follow = false, camX = big->x, camY = big->y;
+            ImGui::TextDisabled("Largest realm");
+            ImGui::SameLine(170 * scale);
+            ImGui::Text("%s", wide ? (wide->name + ", " + std::to_string(wide->pop) + " people").c_str() : "none yet");
+            ImGui::TextDisabled("Oldest realm");
+            ImGui::SameLine(170 * scale);
+            ImGui::Text("%s", old ? (old->name + ", " + std::to_string((w.tick - old->founded) / YEAR) + " years").c_str() : "none yet");
+            ImGui::Separator();
+            if (ImGui::BeginTable("counts", 4, ImGuiTableFlags_SizingStretchProp)) {
+                ImGui::TableSetupColumn("Kind"), ImGui::TableSetupColumn("Alive"), ImGui::TableSetupColumn("Born"), ImGui::TableSetupColumn("Died");
+                ImGui::TableHeadersRow();
+                for (int k = 0; k < K_COUNT; ++k) {
+                    if (!w.pop[k] && !w.deaths[k]) continue;
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn(), ImGui::Text("%s", kKinds[k].name);
+                    ImGui::TableNextColumn(), ImGui::Text("%d", w.pop[k]);
+                    ImGui::TableNextColumn(), ImGui::Text("%ld", w.births[k]);
+                    ImGui::TableNextColumn(), ImGui::Text("%ld", w.deaths[k]);
+                }
+                ImGui::EndTable();
+            }
+        }
+        ImGui::End();
+    }
+
+    // --- chronicle: everything that has happened, newest first ---------------------------------
+    if (showChronicle) {
+        ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({560 * scale, disp.y * 0.6f}, ImGuiCond_Appearing);
+        if (ImGui::Begin(ICON_HISTORY "  Chronicle", &showChronicle, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+            for (size_t i = w.log.size(); i-- > 0;) {
+                const LogEntry& e = w.log[i];
+                ImGui::PushID(int(i));
+                ImGui::TextDisabled("Year %lld", (long long)(e.tick / YEAR) + 1);
+                ImGui::SameLine(90 * scale);
+                ImGui::TextWrapped("%s", e.text.c_str());
+                if (ImGui::IsItemHovered() && (e.x != 0 || e.y != 0)) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) camX = e.x, camY = e.y, zoom = std::max(zoom, 6.f), follow = false;
+                }
+                ImGui::PopID();
+            }
+        }
+        ImGui::End();
+    }
+
+    if (people == 0 && nVillages == 0 && ImGui::GetTime() >= toastUntil) { // an empty world: say how to begin
+        ImGui::SetNextWindowPos({disp.x * 0.5f, 78 * scale}, 0, {0.5f, 0});
+        ImGui::Begin("hint", nullptr, fixed | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
+        ImGui::TextUnformatted(ICON_USERS "  Open the Peoples tab and drop a few people on land to start a civilisation.");
+        ImGui::End();
+    }
+    if (ImGui::GetTime() < toastUntil) {
+        ImGui::SetNextWindowPos({disp.x * 0.5f, 78 * scale}, 0, {0.5f, 0});
+        ImGui::Begin("toast", nullptr, fixed | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
+        ImGui::TextUnformatted(toast.c_str());
+        ImGui::End();
+    }
+
+    // --- history: the last things that happened, click to go there ------------------------------
+    if (!w.log.empty() && panelHistory) {
+        ImGui::SetNextWindowPos({pad, disp.y - pad}, 0, {0, 1});
+        ImGui::SetNextWindowSize({std::max(260 * scale, (disp.x - pw) * 0.5f - 2 * pad), 0});
+        ImGui::Begin("history", nullptr, fixed);
+        ImGui::TextDisabled(ICON_HISTORY "  HISTORY");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Open chronicle")) showChronicle = !showChronicle;
+        for (size_t i = w.log.size() > 7 ? w.log.size() - 7 : 0; i < w.log.size(); ++i) {
+            const LogEntry& e = w.log[i];
+            ImGui::PushID(int(i));
+            ImGui::TextWrapped("Year %lld: %s", (long long)(e.tick / YEAR) + 1, e.text.c_str());
+            if (ImGui::IsItemHovered() && (e.x != 0 || e.y != 0)) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) camX = e.x, camY = e.y, zoom = std::max(zoom, 6.f);
+            }
+            ImGui::PopID();
+        }
+        ImGui::End();
+    }
+    drawEvents();
+    drawSearch();
+    drawRelations();
+    drawAchievements();
+    drawLaws();
+    drawAffairs();
+}
+
+// Who is at war or allied with whom, as a ring of realms joined by red (war) and green (alliance) lines.
+void App::drawRelations() {
+    if (!showRelations) return;
+    std::vector<const Kingdom*> ks;
+    for (const Kingdom& k : w.kingdoms)
+        if (k.alive) ks.push_back(&k);
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({disp.x - 300 * scale, 90 * scale}, ImGuiCond_Appearing, {1, 0});
+    ImGui::SetNextWindowSize({340 * scale, 380 * scale}, ImGuiCond_Appearing);
+    bool open = true;
+    ImGui::Begin("Relations", &open, ImGuiWindowFlags_NoSavedSettings);
+    if (ks.size() < 2) ImGui::TextDisabled("Two realms are needed.");
+    const ImVec2 o = ImGui::GetCursorScreenPos(), sz = ImGui::GetContentRegionAvail();
+    const ImVec2 c(o.x + sz.x * 0.5f, o.y + sz.y * 0.5f);
+    const float R = std::max(40.f, std::min(sz.x, sz.y) * 0.36f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    auto pos = [&](size_t i) { const float a = float(i) / std::max<size_t>(1, ks.size()) * TAU - PI * 0.5f; return ImVec2(c.x + std::cos(a) * R, c.y + std::sin(a) * R); };
+    for (size_t i = 0; i < ks.size(); ++i)
+        for (size_t j = i + 1; j < ks.size(); ++j) {
+            if (w.atWar(ks[i]->id, ks[j]->id)) dl->AddLine(pos(i), pos(j), IM_COL32(240, 90, 80, 230), 2.5f * scale);
+            else if (w.allied(ks[i]->id, ks[j]->id)) dl->AddLine(pos(i), pos(j), IM_COL32(110, 210, 120, 230), 2.5f * scale);
+        }
+    for (size_t i = 0; i < ks.size(); ++i) {
+        const ImVec2 p = pos(i);
+        const float rr = (7.f + std::min(14.f, std::sqrt(float(ks[i]->pop)) * 0.6f)) * scale;
+        dl->AddCircleFilled(p, rr + 2, IM_COL32(20, 22, 30, 255), 20), dl->AddCircleFilled(p, rr, IM_COL32(ks[i]->r, ks[i]->g, ks[i]->b, 255), 20);
+        const ImVec2 ts = ImGui::CalcTextSize(ks[i]->name.c_str());
+        dl->AddText({p.x - ts.x * 0.5f, p.y + rr + 2}, IM_COL32(230, 232, 240, 255), ks[i]->name.c_str());
+        if (ImGui::IsMouseHoveringRect({p.x - rr, p.y - rr}, {p.x + rr, p.y + rr}) && ImGui::IsMouseClicked(0)) selectedKingdom = ks[i]->id;
+    }
+    ImGui::Dummy(sz);
+    ImGui::End();
+    showRelations = open;
+}
+
+struct Achievement { const char* id; const char* name; const char* how; };
+static const Achievement kAchievements[] = {
+    {"people", "First steps", "A people founds a village"},
+    {"city", "The first city", "A village grows into a city"},
+    {"war", "The first war", "Two realms go to war"},
+    {"alliance", "Friends in high places", "Two realms swear an alliance"},
+    {"marriage", "A royal wedding", "Peace is sealed with a marriage"},
+    {"hero", "A hero is born", "A villager takes fifteen kills"},
+    {"slayer", "Monster slayer", "Villagers slay a dragon, troll or serpent"},
+    {"wonder", "Wonder of the world", "A realm raises a wonder"},
+    {"steel", "The Steel Age", "A realm reaches the Steel Age"},
+    {"crowns", "Many crowns", "Five realms at once"},
+    {"thousand", "A thousand souls", "1,000 people alive at once"},
+    {"six", "Every people", "All eight peoples alive in one world"},
+    {"golem", "Guardian", "A golem stands in the world"},
+    {"century", "A hundred years", "Reach year 100"},
+    {"sorcerer", "The arcane arts", "A scholar takes up a calling and puts on the pointed hat"},
+    {"statue", "In stone", "A village raises a statue to a fallen hero"},
+    {"bestiary", "Naturalist", "Discover 25 kinds of creature in one world"},
+    {"morph", "Change of shape", "An old animal changes into a troll, golem, dragon or sea serpent"},
+    {"outlaw", "Gone bad", "A villager takes to the hills as an outlaw"},
+    {"lineage", "Four generations", "A villager has great-grandparents on record"},
+    {"menagerie", "Every beast", "Discover every kind of creature in one world"},
+};
+
+void App::checkAchievements() {
+    std::set<std::string> now;
+    int people = 0, realms = 0, kinds = 0;
+    for (int k = K_HUMAN; k < K_COUNT; ++k) people += w.pop[k], kinds += w.pop[k] > 0 && k != K_UNDEAD;
+    bool city = false, war = false, alliance = false, steel = false;
+    for (auto& v : w.villages) city |= v.alive && !v.planned && v.tier == 2;
+    for (auto& k : w.kingdoms)
+        if (k.alive) ++realms, war |= !k.wars.empty(), alliance |= !k.allies.empty(), steel |= k.age >= 3;
+    bool wonder = false, hero = false;
+    for (uint8_t b : w.bld) wonder |= b == B_WONDER;
+    for (auto& c : w.cr) hero |= isFolk(c.kind) && c.kills >= 15 && !c.dead;
+    if (people) now.insert("people");
+    if (city) now.insert("city");
+    if (war) now.insert("war");
+    if (alliance) now.insert("alliance");
+    if (hero) now.insert("hero");
+    if (wonder) now.insert("wonder");
+    if (steel) now.insert("steel");
+    if (realms >= 5) now.insert("crowns");
+    if (people >= 1000) now.insert("thousand");
+    if (kinds >= K_COUNT - K_HUMAN) now.insert("six");
+    if (w.pop[K_GOLEM]) now.insert("golem");
+    if (w.tick >= 100 * YEAR) now.insert("century");
+    {
+        int found = 0;
+        for (int k = 0; k < K_COUNT; ++k) found += int(w.seenKinds >> k & 1);
+        if (found >= 25) now.insert("bestiary");
+        if (found >= K_COUNT) now.insert("menagerie");
+        bool sorc = false, outlaw = false;
+        for (auto& c : w.cr) sorc |= c.calling != 0, outlaw |= c.st[ST_OUTLAW] != 0;
+        if (sorc) now.insert("sorcerer");
+        if (outlaw) now.insert("outlaw");
+        bool statue = false;
+        for (uint8_t b : w.bld) statue |= b == B_STATUE;
+        if (statue) now.insert("statue");
+        for (size_t i = w.lineage.size(); i-- > 0 && i + 400 > w.lineage.size();) // only the latest births are checked
+            if (const Lineage* p = w.parentsOf(w.lineage[i].mother))
+                if (const Lineage* g = w.parentsOf(p->mother))
+                    if (w.parentsOf(g->mother)) { now.insert("lineage"); break; }
+    }
+    for (size_t i = w.log.size() > 60 ? w.log.size() - 60 : 0; i < w.log.size(); ++i) {
+        if (w.log[i].text.find("royal marriage") != std::string::npos) now.insert("marriage");
+        if (w.log[i].text.find("slew a") != std::string::npos) now.insert("slayer");
+        if (w.log[i].text.find("twisted into a troll") != std::string::npos || w.log[i].text.find("hardened into a golem") != std::string::npos ||
+            w.log[i].text.find("became a dragon") != std::string::npos || w.log[i].text.find("into a sea serpent") != std::string::npos) now.insert("morph");
+    }
+    for (const std::string& id : now) {
+        if (!ach.insert(id).second) continue;
+        for (const Achievement& a : kAchievements)
+            if (id == a.id) {
+                events.push_back({std::string("Achievement: ") + a.name, ICON_TROPHY, IM_COL32(252, 208, 62, 255), 0, 0, ImGui::GetTime()});
+                audio.play(Audio::FANFARE, 0.5f);
+            }
+        std::ofstream(saveBase + "achievements.txt", std::ios::app) << id << "\n";
+    }
+}
+
+void App::drawAchievements() {
+    if (!showAch) return;
+    ImGui::SetNextWindowSize({360 * scale, 0}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.4f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+    bool open = true;
+    ImGui::Begin("Achievements", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+    int got = 0;
+    for (const Achievement& a : kAchievements) got += ach.count(a.id) > 0;
+    ImGui::TextDisabled("%d of %zu unlocked", got, std::size(kAchievements));
+    ImGui::Separator();
+    for (const Achievement& a : kAchievements) {
+        const bool has = ach.count(a.id) > 0;
+        ImGui::TextColored(has ? ImVec4(0.99f, 0.82f, 0.25f, 1) : ImVec4(0.5f, 0.52f, 0.58f, 1), "%s  %s", has ? ICON_TROPHY : ICON_STAR, a.name);
+        ImGui::SameLine(0, 10 * scale);
+        ImGui::TextDisabled("%s", a.how);
+    }
+    ImGui::End();
+    showAch = open;
+}
+
+// The world-laws window: every rule of the simulation as a switch, in categories, with a filter and three bulk buttons.
+void App::drawLaws() {
+    if (!showLaws) return;
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowSize({640 * scale, 600 * scale}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.46f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+    bool open = true;
+    ImGui::Begin(ICON_BALANCE "  World laws", &open, ImGuiWindowFlags_NoSavedSettings);
+    int on = 0;
+    for (int i = 0; i < kLawCount; ++i) on += w.rules.*(kLaws[i].flag);
+    ImGui::TextDisabled("%d of %d laws on. Changes apply at once and are saved with the world.", on, kLawCount);
+    if (ImGui::Button("Enable all")) for (int i = 0; i < kLawCount; ++i) w.rules.*(kLaws[i].flag) = true;
+    ImGui::SameLine();
+    if (ImGui::Button("Disable all")) for (int i = 0; i < kLawCount; ++i) w.rules.*(kLaws[i].flag) = false;
+    ImGui::SameLine();
+    if (ImGui::Button("Defaults")) w.rules = Rules{};
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##lawfilter", "Filter laws...", lawFilter, sizeof lawFilter);
+    ImGui::Separator();
+    ImGui::BeginChild("lawlist", {0, 0});
+    // The two laws with a number: how many people the world may hold, and how Gaia treats disasters.
+    ImGui::TextDisabled("WORLD SIZE AND GAIA");
+    bool capped = w.rules.maxPeople > 0;
+    if (ImGui::Checkbox("Population cap", &capped)) w.rules.maxPeople = capped ? std::max(w.rules.maxPeople, 200) : 0;
+    ImGui::SetItemTooltip("Villages stop having children, and migrants stop arriving, once this many people are alive.");
+    if (capped) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(220 * scale);
+        ImGui::SliderInt("##maxpeople", &w.rules.maxPeople, 20, 5000, "max %d people", ImGuiSliderFlags_Logarithmic);
+    }
+    ImGui::SetNextItemWidth(300 * scale);
+    static const char* gaia[] = {"Protected: disasters spare the land", "Normal", "Amplified: disasters hit harder"};
+    ImGui::Combo("Gaia's covenant", &w.rules.gaia, gaia, 3);
+    ImGui::SetItemTooltip("Damage to the world from explosions, fires, quakes and other disasters: spared, normal, or amplified.");
+    std::string filter = lawFilter;
+    for (auto& ch : filter) ch = char(tolower(ch));
+    const char* cat = nullptr;
+    bool table = false;
+    for (int i = 0; i < kLawCount; ++i) {
+        const LawDef& l = kLaws[i];
+        if (!filter.empty()) {
+            std::string hay = std::string(l.name) + " " + l.help + " " + l.category;
+            for (auto& ch : hay) ch = char(tolower(ch));
+            if (hay.find(filter) == std::string::npos) continue;
+        }
+        if (!cat || std::strcmp(cat, l.category) != 0) {
+            if (table) ImGui::EndTable();
+            cat = l.category;
+            ImGui::Spacing();
+            ImGui::TextDisabled("%s", cat);
+            table = ImGui::BeginTable(("##cat" + std::to_string(i)).c_str(), 2);
+        }
+        if (!table) continue;
+        ImGui::TableNextColumn();
+        ImGui::PushID(i);
+        ImGui::Checkbox(l.name, &(w.rules.*(l.flag)));
+        ImGui::PopID();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", l.help);
+    }
+    if (table) ImGui::EndTable();
+    ImGui::EndChild();
+    ImGui::End();
+    showLaws = open;
+}
+
+// Wars, clans, faiths and libraries: the records the simulation keeps, in four tabs. Click a row to fly there.
+void App::drawAffairs() {
+    if (!showAffairs) return;
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowSize({620 * scale, 460 * scale}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+    bool open = true;
+    ImGui::Begin(ICON_FLAG "  Wars, clans and faiths", &open, ImGuiWindowFlags_NoSavedSettings);
+    if (ImGui::BeginTabBar("##affairs")) {
+        if (ImGui::BeginTabItem("Wars")) {
+            ImGui::BeginChild("wars");
+            if (w.wars.empty()) ImGui::TextDisabled("No wars yet.");
+            for (size_t i = w.wars.size(); i-- > 0;) {
+                const War& x = w.wars[i];
+                if (x.a == 0 || x.a > w.kingdoms.size() || x.b == 0 || x.b > w.kingdoms.size()) continue;
+                const Kingdom &ka = w.kingdoms[x.a - 1], &kb = w.kingdoms[x.b - 1];
+                const bool live = x.end < 0;
+                ImGui::PushID(int(i));
+                ImGui::TextColored(live ? ImVec4(1, 0.5f, 0.4f, 1) : ImVec4(0.6f, 0.62f, 0.68f, 1), "%s %s", live ? ICON_BOMB : ICON_CHECK, x.name.c_str());
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s  vs  %s", ka.name.c_str(), kb.name.c_str());
+                ImGui::Text("   year %lld to %s, lost %d vs %d", (long long)(x.start / YEAR) + 1, live ? "now" : std::to_string((long long)(x.end / YEAR) + 1).c_str(), x.lossA, x.lossB);
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Clans")) {
+            ImGui::BeginChild("clans");
+            int shown = 0;
+            for (const Family& f : w.families)
+                if (f.members >= 4) {
+                    ++shown;
+                    ImGui::TextColored(f.clan ? ImVec4(0.99f, 0.82f, 0.25f, 1) : ImVec4(0.8f, 0.82f, 0.88f, 1), "%s House %s", f.clan ? ICON_TROPHY : " ", f.name.c_str());
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("%s, %d living%s", kKinds[f.kind].name, f.members, f.clan ? " (a clan: hits a tenth harder)" : "");
+                }
+            if (!shown) ImGui::TextDisabled("Families appear as people are born. Ten living members make a clan.");
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Faiths")) {
+            ImGui::BeginChild("faiths");
+            for (const Religion& r : w.religions)
+                if (r.followers > 0) {
+                    ImGui::Text(ICON_STAR "  %s", r.name.c_str());
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("%d followers", r.followers);
+                    ImGui::TextDisabled("      %s: %s", kCreedNames[r.creed % CREEDS], kCreedHelp[r.creed % CREEDS]);
+                }
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Libraries")) {
+            ImGui::BeginChild("libs");
+            int total = 0;
+            for (const Village& v : w.villages)
+                if (v.alive && v.books > 0) {
+                    total += v.books;
+                    ImGui::PushID(v.id);
+                    if (ImGui::Selectable((std::string(ICON_LIST "  ") + v.name + "  (" + std::to_string(v.books) + " books)").c_str())) camX = float(v.x), camY = float(v.y), follow = gliding = false;
+                    ImGui::PopID();
+                }
+            if (!total) ImGui::TextDisabled("Towns raise libraries; scholars write books that keep a realm learning.");
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+    ImGui::End();
+    showAffairs = open;
+}
+
+// Big moments pop up as small banners under the top bar; click one to fly there.
+void App::drawEvents() {
+    const double now = ImGui::GetTime();
+    std::vector<const LogEntry*> fresh;
+    for (size_t i = w.log.size(); i > 0 && fresh.size() < 16; --i) {
+        const LogEntry& e = w.log[i - 1];
+        if (e.tick == evTick && e.text == evText) break;
+        fresh.push_back(&e);
+    }
+    if (!w.log.empty()) evTick = w.log.back().tick, evText = w.log.back().text;
+    for (size_t i = fresh.size(); i-- > 0;) {
+        const LogEntry& e = *fresh[i];
+        auto has = [&](const char* t) { return e.text.find(t) != std::string::npos; };
+        const char* icon = nullptr;
+        ImU32 col = kAccent;
+        bool major = false;
+        if (has("declared war") || has("driven to war")) icon = ICON_BOMB, col = IM_COL32(240, 100, 90, 255), major = true;
+        else if (has("broke away")) icon = ICON_FLAG, col = IM_COL32(240, 150, 70, 255), major = true;
+        else if (has("grew into a city")) icon = ICON_STAR, col = IM_COL32(252, 208, 62, 255), major = true;
+        else if (has("grew into")) icon = ICON_STAR, col = IM_COL32(252, 208, 62, 255);
+        else if (has("joined the war")) icon = ICON_BOMB, col = IM_COL32(230, 120, 100, 255);
+        else if (has("War began")) icon = ICON_BOMB, col = IM_COL32(240, 100, 90, 255), major = true;
+        else if (has("grown into a clan") || has("takes up")) icon = ICON_TROPHY, col = IM_COL32(252, 208, 62, 255);
+        else if (has("betrayed") || has("Assassins") || has("rat king")) icon = ICON_SKULL, col = IM_COL32(220, 90, 110, 255), major = true;
+        else if (has("monolith")) icon = ICON_MAGIC, col = IM_COL32(130, 230, 255, 255);
+        else if (has("descends on")) icon = ICON_WARNING, col = IM_COL32(240, 120, 70, 255), major = true;
+        else if (has("held its")) icon = ICON_STAR, col = IM_COL32(190, 150, 240, 255);
+        else if (has("royal marriage")) icon = ICON_HEART, col = IM_COL32(240, 140, 190, 255);
+        else if (has("made peace") || has("swore an alliance")) icon = ICON_CHECK, col = IM_COL32(120, 210, 130, 255);
+        else if (has("now rules")) icon = ICON_TROPHY, col = IM_COL32(252, 208, 62, 255);
+        else if (has("lies abandoned") || has("destroyed") || has("fell")) icon = ICON_TIMES, col = IM_COL32(170, 170, 180, 255);
+        else if (has("raised a wonder")) icon = ICON_STAR, col = IM_COL32(252, 208, 62, 255), major = true;
+        else if (has("adopted the")) icon = ICON_MAGIC, col = IM_COL32(190, 150, 240, 255);
+        else if (has("Caravans")) icon = ICON_GIFT, col = IM_COL32(150, 200, 150, 255);
+        else if (has("crossed the sea")) icon = ICON_SHARE, col = IM_COL32(110, 190, 230, 255);
+        if (!icon || ((speed >= 2 && !paused) && !major)) continue; // fast forward: only the headlines
+        events.push_back({e.text, icon, col, e.x, e.y, now});
+        if (has("declared war") || has("driven to war")) audio.play(Audio::HORN, 0.7f);
+        else if (has("grew into a city") || has("raised a wonder")) audio.play(Audio::FANFARE, 0.6f);
+        else if (has("made peace") || has("swore an alliance")) audio.play(Audio::CHIME, 0.4f);
+    }
+    std::erase_if(events, [&](const EventToast& t) { return now - t.t0 > 8; });
+    if (events.size() > 4) events.erase(events.begin(), events.end() - 4);
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    int slotY = 0;
+    for (size_t i = events.size(); i-- > 0;) { // newest at the top
+        const EventToast& t = events[i];
+        const float age = float(now - t.t0), a = std::min({1.f, age / 0.25f, (8.f - age) / 1.f});
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, std::max(0.f, a));
+        ImGui::SetNextWindowPos({disp.x * 0.5f, 74 * scale + slotY * 40 * scale}, 0, {0.5f, 0});
+        ImGui::Begin(("##event" + std::to_string(slotY)).c_str(), nullptr,
+                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
+                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+        dl->AddRectFilled(wp, {wp.x + 4 * scale, wp.y + ws.y}, t.col, 4 * scale, ImDrawFlags_RoundCornersLeft);
+        ImGui::PushStyleColor(ImGuiCol_Text, t.col);
+        ImGui::TextUnformatted(t.icon);
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        ImGui::TextUnformatted(t.text.c_str());
+        if (ImGui::IsWindowHovered() && (t.x != 0 || t.y != 0)) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) glideX = t.x, glideY = t.y, gliding = true, follow = false;
+        }
+        ImGui::End();
+        ImGui::PopStyleVar();
+        ++slotY;
+    }
+}
+
+// Ctrl+K or "/": type a few letters, get any tool or power under the brush.
+void App::drawSearch() {
+    if (!searching) return;
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.22f}, 0, {0.5f, 0});
+    ImGui::SetNextWindowSize({480 * scale, 0});
+    ImGui::Begin("##search", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
+    if (focusSearch) ImGui::SetKeyboardFocusHere(), focusSearch = false;
+    ImGui::SetNextItemWidth(-1);
+    const bool enter = ImGui::InputTextWithHint("##q", "Find a tool, power or creature...", searchBuf, sizeof searchBuf, ImGuiInputTextFlags_EnterReturnsTrue);
+    auto lower = [](std::string t) { for (auto& ch : t) ch = char(tolower(ch)); return t; };
+    const std::string q = lower(searchBuf);
+    int shown = 0;
+    const Tool* pick = nullptr;
+    int pickTab = 0;
+    for (int pass = 0; pass < 2; ++pass) // names that match first, then descriptions
+      for (int i = 0; i < TAB_GENES && shown < 9; ++i)
+        for (const Tool& t : kTabs[i]) {
+            if (shown >= 9) break;
+            const bool inName = q.empty() || lower(t.name).find(q) != std::string::npos;
+            if (pass == 0 ? !inName : (inName || lower(t.help).find(q) == std::string::npos)) continue;
+            const bool first = shown++ == 0;
+            ImGui::PushID(&t);
+            char line[160];
+            std::snprintf(line, sizeof line, "%s   %s", t.name, kTabNames[i] + (std::strchr(kTabNames[i], ' ') ? std::strchr(kTabNames[i], ' ') - kTabNames[i] + 2 : 0));
+            if (ImGui::Selectable(line, first)) pick = &t, pickTab = i;
+            if (enter && first) pick = &t, pickTab = i;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", t.help);
+            ImGui::PopID();
+        }
+    if (!shown) ImGui::TextDisabled("Nothing matches.");
+    if (pick) tool = *pick, tab = pickTab, searching = false;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) searching = false;
+    ImGui::End();
+}
+
+void App::frame(float dt) {
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    ImGui::NewFrame();
+    if (menu && !inGame) { // the backdrop world drifts by on its own
+        menuClock += dt;
+        zoom = 5.5f;
+        camX = w.W * (0.5f + 0.28f * std::sin(menuClock * 0.045f)), camY = w.H * (0.5f + 0.22f * std::sin(menuClock * 0.031f + 1.f));
+    }
+    if (!menu && inGameOrScript() && ImGui::GetTime() - achCheck > 1.0) achCheck = ImGui::GetTime(), checkAchievements();
+    audio.setAmbience((menu ? 0.35f : 0.12f + 0.7f * clamp01((zoom - 2.f) / 12.f)) * (paused ? 0.4f : 1.f));
+    if (!menu && ImGui::IsKeyPressed(ImGuiKey_F10, false)) menu = true, menuPage = 0, wasPaused = paused, paused = true;
+    if (!menu) input();
+    if (!paused && opt.screenshot.empty()) {
+        static const double rate[] = {30, 90, 300, 1200};
+        acc = std::min(acc + rate[speed] * dt, rate[speed] * 0.25); // never queue more than a quarter second
+        Uint64 t0 = SDL_GetTicksNS();
+        int done = 0;
+        while (acc >= 1 && SDL_GetTicksNS() - t0 < 12'000'000) w.step(), acc -= 1, ++done;
+        tps = tps * 0.9 + (done / std::max(1e-4f, dt)) * 0.1;
+    }
+    if (spectate && !w.log.empty() && (w.log.size() != seenLog || w.log.back().tick != seenLogTick)) { // something new happened
+        seenLog = w.log.size(), seenLogTick = w.log.back().tick;
+        const LogEntry& e = w.log.back();
+        if ((e.x != 0 || e.y != 0) && ImGui::GetTime() - lastJump > 6) glideX = e.x, glideY = e.y, gliding = true, follow = false, lastJump = ImGui::GetTime();
+    }
+    if (gliding) {
+        const float k = std::min(1.f, dt * 2.5f);
+        camX += (glideX - camX) * k, camY += (glideY - camY) * k, zoom += (std::max(zoom, 9.f) - zoom) * k;
+        if (std::hypot(glideX - camX, glideY - camY) < 0.3f) gliding = false;
+    }
+    drawWorld();
+    if (menu) drawMenu();
+    else drawUi();
+    ImGui::Render();
+    int fw, fh;
+    SDL_GetWindowSizeInPixels(win, &fw, &fh);
+    uploadWorld();
+    glDisable(GL_SCISSOR_TEST), glDisable(GL_BLEND), glDisable(GL_DEPTH_TEST), glDisable(GL_CULL_FACE);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, mapW, mapH);
+    renderMap(mapW, mapH, w.W * 0.5f, w.H * 0.5f, float(mapW) / w.W, true);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, fw, fh);
+    renderMap(fw, fh, camX, camY, zoom * fw / ImGui::GetIO().DisplaySize.x, false);
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    if (wantShot) { // F12: the picture goes next to the save files
+        wantShot = false;
+        const std::string file = saveBase + "demiurge-year" + std::to_string(w.tick / YEAR + 1) + "-" + std::to_string(SDL_GetTicks()) + ".png";
+        toast = savePng(file, fw, fh) ? "Saved " + file : "Could not save the screenshot", toastUntil = ImGui::GetTime() + 4;
+    }
+}
+
+static bool savePng(const std::string& path, int w, int h) {
+    std::vector<uint8_t> px(size_t(w) * h * 4);
+    glReadBuffer(GL_BACK);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    SDL_Surface* s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+    if (!s) return false;
+    for (int y = 0; y < h; ++y) {
+        uint8_t* row = static_cast<uint8_t*>(s->pixels) + size_t(y) * s->pitch;
+        std::memcpy(row, px.data() + size_t(h - 1 - y) * w * 4, size_t(w) * 4);
+        for (int x = 0; x < w; ++x) row[x * 4 + 3] = 255;
+    }
+    bool ok = SDL_SavePNG(s, path.c_str());
+    SDL_DestroySurface(s);
+    return ok;
+}
+
+int runApp(const Options& o) {
+    App app;
+    if (!app.init(o)) return 1;
+    Uint64 last = SDL_GetTicksNS();
+    for (int frames = 0; app.running; ++frames) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            ImGui_ImplSDL3_ProcessEvent(&e);
+            if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) app.running = false;
+        }
+        Uint64 now = SDL_GetTicksNS();
+        app.frame(float(now - last) * 1e-9f);
+        last = now;
+        if (!o.screenshot.empty() && frames >= o.frames) {
+            int fw, fh;
+            SDL_GetWindowSizeInPixels(app.win, &fw, &fh);
+            bool ok = savePng(o.screenshot, fw, fh);
+            std::printf("%s %s\n", ok ? "saved" : "FAILED to save", o.screenshot.c_str());
+            return ok ? 0 : 1;
+        }
+        SDL_GL_SwapWindow(app.win);
+    }
+    app.audio.shutdown();
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
+    SDL_GL_DestroyContext(app.gl);
+    SDL_DestroyWindow(app.win);
+    SDL_Quit();
+    return 0;
+}
+
+} // namespace dm

@@ -1,0 +1,72 @@
+# Demiurge improvement plan
+
+Goal: the WorldBox genre's depth, done better, with original names, art and creatures. Ponytail is off for visuals, UI and features. Each phase ends with `--selftest`, a headless determinism check and a screenshot read.
+
+## 0. Launch and hygiene
+- [x] `run.sh`, rofi entries (`demiurge.desktop`, `-nvidia`), same as Primordia and Tavernfall
+- [x] App icon `assets/demiurge.png`
+- [x] Fix: two realms sharing one name (village names now unique)
+- [x] Main menu over a live demo world (new world with shape/size/seed/dials, load slots, resume, F10 or Menu button in game)
+
+## 1. Graphics (the biggest complaint: bland)
+- [x] Ground shader: height-based hillshade from the elevation field, so hills and mountains have relief
+- [x] Soft tile-edge blending: curved coastlines, wobbling biome edges
+- [x] Water: glints, depth gradient, shoreline foam, animated waves
+- [x] Tree and building drop shadows
+- [x] Bloom around lava, fire and Glowwood (in the ground shader); vignette; colour grade; cloud shadows
+- [x] Creature sprites with facing, walk bob, shadows, realm tint, health pips, hero stars
+- [x] Particles: hall smoke, rain, snow, embers, magic sparkles
+
+## 2. UI
+- [x] Power bar with tabs, icons, tooltips and Ctrl+K search (no cooldowns: powers are free by design)
+- [x] Event toasts, search palette, panel toggles, UI size
+- [x] Realm window: creed, army, stores, tiers; relations graph
+- [x] Minimap uses the same shader: realm borders and overlays included
+- [x] Map overlays: elevation, vegetation (realm borders and names already on the map)
+
+## 3. Gameplay depth
+- [x] Gene editing: kind editor, trait gift/strip, gene bomb, mutation rate slider
+- [x] Sorcery tab: 12 powers incl. ward, charm, stasis, time warp; golem summon
+- [x] More good civilisations: Dawnkin (healers), Tidecallers (docks), creeds with bonuses; religion religion/faith, trade routes, caravans, scholars, healers, heroes
+- [~] Heroes and wonders done; quests and a full tech tree not done (ages + creeds stand in)
+- [~] Diplomacy: allied trade caravans and shared faith done; tribute and marriages not done
+
+## 4. Performance
+- [x] Profiled with gprof: a 90-village world costs about 1 ms per tick; Huge map with 23k animals draws at 119 fps
+- [x] Spatial grid existed; added a hostile-creature list so peaceful villagers skip crowd scans, half-rate fish. Sprites are culled off-screen. Instanced sprite batching not done
+- [-] Multithreading: not needed after profiling
+- [ ] Keep 60 FPS on Huge map with 20k creatures
+
+## Order
+0 → 1 (shader first) → 2 → 3 → 4, committing nothing until asked.
+
+## Sprites pass (2026-11-22)
+- [x] Every creature redrawn in `src/app/Sprites.hpp`: shading, walk cycles, tails/ears, tools by job, soldier shield and sword, per-people features, bigger on screen
+- [x] Painterly sprite atlas baked at startup from the vector art (soft lighting, grain, halo); 226 fps on a 4.8k-people world
+- [x] Scenery atlas: trees, peaks, cacti baked with the same painterly filter
+- [x] Procedural sound, terrain undo, Flood disaster, royal marriages, achievements
+- [x] Buildings painted the same way; inspector portrait; Frostborn and Sandstriders (8 peoples, save v9)
+- [ ] Next: sound polish after a listen; tribute; quests; paint mills, towers, docks, mines
+
+## Wiki-inspired pass (2026-11-22)
+Source of ideas: the public Worldbox wiki index (statuses, happiness, economy, equipment, books, clans, families, subspecies, metamorphosis, plots, religions, cultures, languages). Original implementations only.
+- [x] Foundations first: world laws (48), statuses (9), mood, loyalty, diplomacy skill, subspecies
+- [x] Wars (named, casualties), families and clans, hero relics, libraries and books, named faiths, records window
+- [x] Graphics from wiki inspiration: phenotypes, markings, 7 new species, hair styles, hats and armour
+- [x] Livestock (sheep, chickens), cats, crocodiles; tribute and vassal realms; hero quests
+- [x] Raccoon (forest), seal (tundra, wolf prey), ostrich (grassland); save v16
+- [x] Metamorphosis law (off by default): old bear→troll, turtle→golem, croc→dragon, fish→sea serpent; save v17
+- [x] Armoury: towns and mining villages forge arms from stone+wood (`Village::arms`, `gear()` 0-2); soldiers hit +20%/level and take -12%/level; war wears arms out; save v18
+- [x] Family tree: births record parents (`World::lineage`, save v19); inspector button opens ancestors and descendants, click a living relative to go to them; `--tree` screenshots it
+- [x] Hairstyles for every people: `restyle()` in pixel_art.py writes `<people>_s1/_s2` (long hair + mohawk, or beard + braids for the hooded peoples); variant v wears style v%3
+- [x] Customs (culture traits): each realm has 1-2 of 13 (Serenity, Festive Spirit, Statue Lovers added later; Close Quarters, Wide Hearths, Tower Lovers, Diplomat's/Elder's Seat, Young Blood, Expansionists, Attentive Readers, Iron Discipline, Stonewrights); shown in the realm panel; breakaways inherit; save v20
+- [x] Sorcerers (`Creature::calling`): library towns produce Lightweavers (heal), Emberists (burn monsters), Wildkeepers (grow forest), Seers (learning); pointed hat in the colour of the art; save v21
+- [x] Hero statues: when a relic-bearing hero dies, their village raises a `B_STATUE`; each statue (up to 5) adds loyalty
+- [x] Bestiary window (`World::seenKinds`, `--bestiary` screenshots): every kind that has lived in the world, with stats; the rest are "Undiscovered"; save v22
+- [x] Town plans (`Kingdom::plan`, `fitsPlan` in Civ.cpp): free-growing, grid, rows, rings, cross, diagonals; houses, mills, towers, libraries follow the plan; shown in the realm panel; save v23
+- [x] Outlaws law (off by default): unhappy or hungry villages lose adults to banditry (`ST_OUTLAW`); outlaws steal food from the nearest hall, villagers hunt them; save v24. Sorcerers now act in one global pass (`sorcerersAct`)
+- [x] Weather clouds (Disasters tab): snow (tundra then snow), acid, hell (fire), life (heal, green, new animals); `H_SNOWC..H_LIFEC` hazards, script verbs `snowcloud/acidcloud/hellcloud/lifecloud x y r`
+- [x] Three more inheritable traits (16 total): Regenerating, Venomous (poisons what it bites), Lucky (survives one lethal blow); selftest covers Lucky
+- [x] Seven new achievements (sorcerer, statue, naturalist, morph, outlaw, four generations, every beast)
+- [x] Strain genes (`Subspecies::genes`, `GN_*`): high fecundity, long lifespan, accelerated healing, Fenix born (rise again), butterfly metamorphosis, small population cap; inspector lists them; save v25
+- [ ] Next: more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)

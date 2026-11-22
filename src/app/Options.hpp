@@ -1,0 +1,30 @@
+#pragma once
+#include <cstdint>
+#include <string>
+
+namespace dm {
+
+struct World;
+
+struct Options {
+    bool headless = false, selftest = false, help = false, wildlife = true;
+    bool inspect = false, tree = false, bestiary = false; // tree: screenshots: open the family tree of the most recent birth
+    // screenshots: select the creature nearest to --at
+    int64_t ticks = 9000;
+    uint64_t seed = 0; // 0 = random
+    int worldW = 512, worldH = 320;
+    std::string script;     // god actions to run right after the world is made
+    std::string load, save; // world file to start from / write at the end of a headless run
+    std::string screenshot; // render N frames, save a PNG, quit
+    bool seedSet = false, relations = false; int overlay = 0; // screenshots: open the relations graph, pick a map overlay
+    bool search = false, hideUi = false, achievements = false, laws = false; // search: open the tool search (for screenshots)
+    int menu = -1; // -1 = show the main menu only for a plain interactive start, 0 = never, 1 = always
+    int frames = 30, warmup = 0, tab = -1;
+    float zoom = 0, atX = -1, atY = -1;
+    int width = 1600, height = 960;
+};
+
+void runScript(World& w, const std::string& script);
+int runApp(const Options& opt);
+
+} // namespace dm
