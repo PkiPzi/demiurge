@@ -22,6 +22,7 @@
 #include "app/Sprites.hpp"
 #include "app/Options.hpp"
 #include "imgui.h"
+#include "app/CultureUi.hpp"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "sim/World.hpp"
@@ -121,6 +122,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_GEYSER, "Geyser", ICON_TINT, "A vent that spouts water for a few years: douses fires and mends whoever stands near."},
      {TL_POWER, P_ACIDGEYSER, "Acid geyser", ICON_TINT, "A vent that spews acid: poisons the living and strips the ground bare."},
      {TL_POWER, P_BLESS, "Blessing", ICON_HEART, "Heals and feeds everyone, cures plague and madness, fills village stores."},
+     {TL_POWER, P_PROPHET, "Prophet", ICON_STAR, "A prophet rises in the village under the brush and founds a new faith (a schism of its old one); neighbours of the old faith follow."},
+     {TL_POWER, P_FESTIVAL, "Festival", ICON_GIFT, "The villages under the brush hold their culture's festival now: a feast, games or lanterns, and merrier, more loyal people."},
+     {TL_POWER, P_TOME, "Tome", ICON_LIST, "A rare book falls from the heavens into the nearest library: a topic of knowledge and a burst of learning."},
+     {TL_POWER, P_BABEL, "Babel", ICON_RANDOM, "Confounds the tongue of the village under the brush and its neighbours: they become a new culture with a new language."},
      {TL_POWER, P_PLAGUE, "Plague", ICON_BUG, "Infects creatures. It spreads among their own sort; survivors become immune."},
      {TL_POWER, P_MADNESS, "Madness", ICON_MAGIC, "Victims attack whoever is nearest, friend or foe."},
      {TL_POWER, P_DROUGHT, "Drought", ICON_SUN, "Withers plants. Held long enough, grass turns to desert and forest to grass."},
@@ -203,7 +208,8 @@ struct App {
     std::string savePath, toast;
     double toastUntil = 0;
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
-    bool showBestiary = false, showRoster = false, showPlots = false;
+    bool showBestiary = false, showRoster = false, showPlots = false, showFaiths = false;
+    int faithTab = -1;
     int rosterRealm = 0;
     bool showRecords = false, spectate = false, wantShot = false, gliding = false;
     float glideX = 0, glideY = 0;
@@ -425,7 +431,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
-    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots;
+    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFaiths = opt.faiths, faithTab = opt.faiths ? opt.faithTab : -1;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
     return true;
@@ -707,6 +713,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_BONFIRE: nm = (int(time * 6.f + n * 9.f) & 1) ? "b_bonfire_1" : "b_bonfire"; break;
                         case B_SPIRE: nm = "b_spire"; break;
                         case B_BATTERY: nm = "b_battery"; break;
+                        case B_SHRINE: nm = "b_shrine"; break;
                         default: break;
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {
@@ -1812,6 +1819,8 @@ void App::drawUi() {
         ImGui::TextDisabled("Mined: gold %d  silver %d  mythril %d  adamantine %d", v->metal[0], v->metal[1], v->metal[2], v->metal[3]);
         ImGui::SetItemTooltip("Rare metals in store (%.0f) raise the odds of fine, rare, epic and legendary kit as it is forged. Mines turn up deposits in the hills; you can scatter more with the Gold, Silver, Mythril and Adamantine powers.", v->rare);
         ImGui::SetItemTooltip("Towns and mining villages forge arms from stone and wood. Better arms make soldiers hit harder and take less damage; war wears them out.");
+        if (v->culture && v->culture <= w.cultures.size()) ImGui::TextDisabled(ICON_FLAG "  %s culture%s", w.cultures[v->culture - 1].name.c_str(), v->festival ? "  (festival)" : "");
+        if (v->faith && v->faith <= w.religions.size()) ImGui::TextDisabled(ICON_STAR "  %s", w.religions[v->faith - 1].name.c_str());
         ImGui::Text("Loyalty");
         ImGui::ProgressBar(clamp01(v->loyalty / 100.f), {-1, 0}, v->loyalty < 25.f ? "restless" : v->loyalty < 50.f ? "uneasy" : "loyal");
         ImGui::SetItemTooltip("Villages whose loyalty falls below about 25 may break away (needs the diplomacy and rebellions laws).");
@@ -1893,6 +1902,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_SITEMAP "  Plots", &showPlots);
         ImGui::Checkbox(ICON_STAR "  Achievements", &showAch);
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
+        ImGui::Checkbox(ICON_STAR "  Faiths and cultures", &showFaiths);
         if (showStats) {
             auto plot = [&](const char* label, const std::vector<float>& h, ImU32 col) {
                 ImGui::PushStyleColor(ImGuiCol_PlotLines, col);
@@ -1942,6 +1952,7 @@ void App::drawUi() {
             ImGui::Text(ICON_STAR "  %s", k->faith && k->faith <= w.religions.size() ? w.religions[k->faith - 1].name.c_str() : kCreedNames[k->creed % CREEDS]);
             ImGui::SetItemTooltip("%s", kCreedHelp[k->creed % CREEDS]);
             ImGui::TextDisabled(ICON_FLAG "  Town plan: %s", kPlanNames[k->plan % PLANS]);
+            if (const uint16_t rc = w.realmCulture(k->id)) ImGui::TextDisabled(ICON_USERS "  %s culture", w.cultures[rc - 1].name.c_str());
             ImGui::TextDisabled(ICON_COG "  Technology: %s  (%.0f)", kTechNames[std::min<int>(k->tech, 4)], k->techPts), ImGui::TextDisabled(ICON_MAGIC "  Sorcery: %s  (%.0f)", kArcanaNames[std::min<int>(k->arcana, 4)], k->arcPts);
             ImGui::TextDisabled("Leans toward %s", k->focus == 1 ? "technology" : k->focus == 2 ? "sorcery" : "neither: balanced");
             for (int cb = 0; cb < CUSTOMS; ++cb)
@@ -2270,6 +2281,7 @@ void App::drawUi() {
     drawAchievements();
     drawLaws();
     drawAffairs();
+    if (float fx, fy; drawFaithsWindow(w, showFaiths, scale, faithTab, fx, fy)) camX = fx, camY = fy, follow = gliding = false;
 }
 
 // Who is at war or allied with whom, as a ring of realms joined by red (war) and green (alliance) lines.
@@ -2580,7 +2592,10 @@ void App::drawEvents() {
         else if (has("now rules")) icon = ICON_TROPHY, col = IM_COL32(252, 208, 62, 255);
         else if (has("lies abandoned") || has("destroyed") || has("fell")) icon = ICON_TIMES, col = IM_COL32(170, 170, 180, 255);
         else if (has("raised a wonder")) icon = ICON_STAR, col = IM_COL32(252, 208, 62, 255), major = true;
-        else if (has("adopted the")) icon = ICON_MAGIC, col = IM_COL32(190, 150, 240, 255);
+        else if (has("adopted the") || has("turned to the")) icon = ICON_MAGIC, col = IM_COL32(190, 150, 240, 255);
+        else if (has("schism") || has("prophet")) icon = ICON_STAR, col = IM_COL32(190, 150, 240, 255), major = true;
+        else if (has("celebrated") || has("festival")) icon = ICON_GIFT, col = IM_COL32(240, 190, 120, 255);
+        else if (has("burned, and") || has("seized the books")) icon = ICON_FIRE, col = IM_COL32(240, 130, 70, 255);
         else if (has("Caravans")) icon = ICON_GIFT, col = IM_COL32(150, 200, 150, 255);
         else if (has("crossed the sea")) icon = ICON_SHARE, col = IM_COL32(110, 190, 230, 255);
         if (!icon || ((speed >= 2 && !paused) && !major)) continue; // fast forward: only the headlines

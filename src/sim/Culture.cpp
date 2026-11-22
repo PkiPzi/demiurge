@@ -102,14 +102,19 @@ int World::buildingsOf(const Village& v, Bld b) const {
 }
 
 uint16_t World::realmCulture(uint16_t kid) const {
-    uint16_t best = 0;
-    int bp = 0;
+    std::pair<uint16_t, int> sum[8]; // a realm rarely holds more than a few cultures; the rest are ignored
+    int n = 0;
     for (const Village& v : villages) {
         if (!v.alive || v.planned || v.kingdom != kid || !v.culture) continue;
-        int p = 0;
-        for (const Village& u : villages) p += u.alive && !u.planned && u.kingdom == kid && u.culture == v.culture ? u.pop + 1 : 0;
-        if (p > bp) bp = p, best = v.culture;
+        int i = 0;
+        while (i < n && sum[i].first != v.culture) ++i;
+        if (i == n && n < 8) sum[n++] = {v.culture, 0};
+        if (i < n) sum[i].second += v.pop + 1;
     }
+    uint16_t best = 0;
+    int bp = 0;
+    for (int i = 0; i < n; ++i)
+        if (sum[i].second > bp) bp = sum[i].second, best = sum[i].first;
     return best;
 }
 
@@ -137,13 +142,12 @@ void World::cultureInit(Village& v) {
 void World::writeBook(Village& v, int topic) {
     if (books.size() >= 480) { // the shelves of the world are full: the oldest lost or burned volume makes way
         auto it = std::find_if(books.begin(), books.end(), [](const Book& b) { return b.state != BS_SHELVED; });
-        if (it == books.end()) return;
-        books.erase(it);
+        books.erase(it == books.end() ? books.begin() : it); // else the oldest volume crumbles with age
     }
     Kingdom& realm = kingdoms[v.kingdom - 1];
     const Religion* fa = v.faith && v.faith <= religions.size() ? &religions[v.faith - 1] : nullptr;
     if (topic < 0) {
-        float w[BK_COUNT] = {1.f + (v.farms >= 4), 1.f + 2.f * !realm.wars.empty(), 1, 1.f + float(v.docks), 1.f + 2.f * (realm.focus == 1), 1.f + 2.f * (realm.focus == 2), 1.5f, 1.f + (fa && (fa->traits & FT_TEXTS) ? 2.f : 0.f)};
+        float w[BK_COUNT] = {1.f + (v.farms >= 4), 1.f + 2.f * !realm.wars.empty(), 1, 1.f + float(v.docks), 1.f + 2.f * (realm.focus == 1), 1.f + 2.f * (realm.focus == 2), 1.5f, 1.f + (fa && (fa->traits & FT_TEXTS) ? 1.f : 0.f)};
         float sum = 0;
         for (float x : w) sum += x;
         float roll = rng.range(0.f, sum);
@@ -237,7 +241,7 @@ void World::holyDayFor(Village& v, const Religion& r) {
     if (r.traits & FT_RAIN && hazards.size() < 80) hazards.push_back({H_RAIN, float(v.x), float(v.y), rng.range(-0.05f, 0.05f), rng.range(-0.05f, 0.05f), 1200, 8});
     if (r.traits & FT_TEXTS) {
         realm.lore += (60.f + 4.f * float(v.books)) * m;
-        if (buildingsOf(v, B_LIBRARY) && rng.chance(0.5f)) writeBook(v, BK_FAITH);
+        if (buildingsOf(v, B_LIBRARY) && rng.chance(0.25f)) writeBook(v, BK_FAITH);
     }
     forNear(float(v.x), float(v.y), 12.f, [&](Creature& o) {
         if (o.dead || o.village != v.id) return;
@@ -398,7 +402,7 @@ void World::cultureStep() {
             for (auto& e : cs) if (e.first == v.culture) ownC = e.second;
             for (auto& e : fs) if (e.first == v.faith) ownF = e.second;
             Conv c{i, v.culture, v.faith};
-            if (bc != v.culture && vc > ownC * 1.15f && rng.chance(ct & CT_HOSPITABLE ? 0.6f : 0.4f)) c.culture = bc;
+            if (bc != v.culture && vc > ownC * 1.3f && rng.chance(ct & CT_HOSPITABLE ? 0.4f : 0.25f)) c.culture = bc;
             if (bf != v.faith && vf > ownF * 1.2f && rng.chance(0.3f)) c.faith = bf;
             if (c.culture != v.culture || c.faith != v.faith) conv.push_back(c);
         }

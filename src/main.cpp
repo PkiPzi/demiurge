@@ -96,14 +96,29 @@ static void report(const World& w) {
             if (k.alive) std::printf("\n  REALM %s focus=%d tech=%d(%.0f) arcana=%d(%.0f)", k.name.c_str(), k.focus, k.tech, k.techPts, k.arcana, k.arcPts);
     }
     {
-        static const char* bn[] = {"", "hall", "house", "farm", "ruin", "mill", "tower", "dock", "mine", "wonder", "monolith", "library", "statue", "temple", "barracks", "market", "well", "dummy", "stockpile", "bonfire", "spire", "battery"};
+        static const char* bn[] = {"", "hall", "house", "farm", "ruin", "mill", "tower", "dock", "mine", "wonder", "monolith", "library", "statue", "temple", "barracks", "market", "well", "dummy", "stockpile", "bonfire", "spire", "battery", "shrine"};
         int counts[sizeof bn / sizeof bn[0]] = {};
         for (uint8_t b : w.bld) ++counts[std::min<size_t>(b, sizeof bn / sizeof bn[0] - 1)];
+        for (size_t i = 0; i < w.bld.size(); ++i)
+            if (w.bld[i] == B_SHRINE) { std::printf("\n  SHRINE first at %d,%d", int(i) % w.W, int(i) / w.W); break; }
         std::printf("\n  BLDS ");
         for (size_t i = 1; i < sizeof bn / sizeof bn[0]; ++i) std::printf("%s=%d ", bn[i], counts[i]);
     }
     int gearN[3] = {};
     for (auto& v : w.villages) gearN[v.alive && !v.planned ? v.gear() : 0] += v.alive && !v.planned;
+    {
+        int live = 0, faiths = 0, bk[4] = {}, topics[BK_COUNT] = {}, mixed = 0;
+        for (auto& c : w.cultures) live += c.villages > 0;
+        for (auto& r : w.religions) faiths += r.followers > 0;
+        for (auto& b : w.books) ++bk[b.state], topics[b.topic] += b.state == BS_SHELVED;
+        for (auto& k : w.kingdoms) {
+            uint16_t first = 0;
+            for (auto& v : w.villages)
+                if (v.alive && !v.planned && v.kingdom == k.id) { if (first && v.culture != first) { ++mixed; break; } first = v.culture; }
+        }
+        std::printf("\n  CULT cultures=%zu(live %d) faiths=%zu(live %d) mixed-culture realms=%d  books shelved/road/lost/burned %d/%d/%d/%d  by topic", w.cultures.size(), live, w.religions.size(), faiths, mixed, bk[0], bk[1], bk[2], bk[3]);
+        for (int t = 0; t < BK_COUNT; ++t) std::printf(" %d", topics[t]);
+    }
     std::printf("\n  ARMS villages by gear 0/1/2: %d/%d/%d", gearN[0], gearN[1], gearN[2]);
     std::printf("\n  LAND ");
     for (int t = 0; t < T_COUNT; ++t) std::printf("%s=%.1f%% ", kTiles[t].name, 100.0 * tiles[t] / w.tile.size());
@@ -244,6 +259,57 @@ static int selfTest() {
         for (auto& v : s.villages) landed |= v.alive && !v.planned && v.x > 70;
     }
     CHECK(landed);
+    { // cultures, tongues, faiths, festivals and books
+        CHECK(!c.cultures.empty() && !c.religions.empty() && c.villages[0].culture && c.villages[0].faith);
+        World b;
+        b.generate(64, 64, 9, false);
+        b.paint(32, 32, 20, T_GRASS);
+        for (int i = 0; i < 8; ++i) b.spawn(K_HUMAN, 30.f + i % 3, 31.f + i / 3);
+        for (int i = 0; i < 4000 && b.villages.empty(); ++i) b.step();
+        CHECK(!b.villages.empty() && b.villages[0].culture && b.villages[0].faith);
+        Village& v = b.villages[0];
+        { // a tongue drifts, but the people born before keep their names
+            Culture& cu = b.cultures[v.culture - 1];
+            const std::string before = b.nameFor(b.nextId, K_HUMAN, v.culture);
+            Tongue t = cu.eras.back();
+            for (auto& sy : t.syl) sy[0] = 'q';
+            cu.eras.push_back(t), cu.eraFrom.push_back(b.nextId + 1000);
+            CHECK(b.nameFor(b.nextId, K_HUMAN, v.culture) == before && b.nameFor(b.nextId + 2000, K_HUMAN, v.culture)[0] == 'Q');
+        }
+        Village* u = b.foundVillage(K_HUMAN, 44, 40, v.kingdom, false);
+        CHECK(u && u->culture == v.culture);
+        b.bld[v.blds[0]] = B_LIBRARY, b.bld[u->blds[0]] = B_LIBRARY;
+        b.writeBook(v, BK_TECH);
+        CHECK(b.books.size() == 1 && v.books == 1 && b.books[0].state == BS_SHELVED);
+        b.shareBooks(v, *u); // a caravan carries a copy; it reaches the other library on the next quarter day
+        CHECK(b.books.size() == 2 && b.books[1].state == BS_CARRIED);
+        b.tick = (b.tick / YEAR + 2) * YEAR + YEAR / 2;
+        b.cultureStep();
+        CHECK(b.books[1].state != BS_CARRIED);
+        b.loseBooks(v, true); // fire takes the library
+        CHECK(b.books[0].state == BS_BURNED && v.books == 0);
+        { // a faith's holy day casts its blessing
+            const float food = v.food;
+            v.pop = 10;
+            b.religions[v.faith - 1].traits = FT_HARVEST;
+            b.holyDayFor(v, b.religions[v.faith - 1]);
+            CHECK(v.food > food);
+            const uint16_t nf = b.newReligion(0, v.faith); // a schism keeps blessings
+            CHECK(b.religions[nf - 1].parent == v.faith && b.religions[nf - 1].traits);
+        }
+        { // two cultures under one crown chafe
+            const uint16_t other = b.newCulture(K_HUMAN, v.culture);
+            for (auto& cu : b.cultures) cu.traits = 0;
+            u->culture = other, u->loyalty = 70.f;
+            b.cultureVillageStep(*u);
+            CHECK(u->loyalty < 70.f);
+        }
+        const uint16_t oldFaith = v.faith, oldCulture = v.culture;
+        b.power(P_PROPHET, v.x, v.y, 3);
+        CHECK(v.faith != oldFaith && b.religions[v.faith - 1].parent == oldFaith);
+        b.power(P_BABEL, v.x, v.y, 3);
+        CHECK(v.culture != oldCulture && b.cultures[v.culture - 1].parent == oldCulture);
+    }
     // Save and load: the loaded world is the same world and keeps evolving identically.
     const std::string file = "/tmp/demiurge-selftest.dmg";
     CHECK(c.save(file));
@@ -362,6 +428,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--bestiary") o.bestiary = true;
         else if (a == "--roster") o.roster = true;
         else if (a == "--plots") o.plots = true;
+        else if (a == "--faiths") o.faiths = true, o.faithTab = atoi(val());
         else if (a == "--ticks") o.ticks = atoll(val());
         else if (a == "--seed") o.seed = strtoull(val(), nullptr, 10), o.seedSet = true;
         else if (a == "--menu") o.menu = 1;
