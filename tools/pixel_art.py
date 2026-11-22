@@ -706,6 +706,8 @@ for n in PEOPLE:
 
 NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'serpent', 'troll', 'golem', 'frog', 'snake', 'turtle', 'penguin', 'crab', 'butterfly', 'undead', 'sheep', 'chicken', 'cat', 'croc', 'raccoon', 'seal', 'ostrich', 'crabzilla', 'hyena', 'bee', 'ufo', 'necromancer', 'snowman', 'evilmage', 'whitemage', 'plaguedoctor'] + PEOPLE
 STYLED = [n + '_s%d' % st for n in PEOPLE for st in (1, 2)]
+import pixel_arcane
+ART.update(pixel_arcane.CART); PAL.update(pixel_arcane.CPAL); NAMES += pixel_arcane.CNAMES
 import pixel_buildings
 BNAMES = pixel_buildings.register(ART, PAL)
 import pixel_icons

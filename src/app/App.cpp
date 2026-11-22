@@ -85,6 +85,9 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_BEE, "Bee", 0, "Harmless. The land greens faster wherever it hovers."},
      {TL_SPAWN, K_UFO, "UFO", 0, "A flying saucer that snatches the nearest person and sets them down far away. Villagers shoot it on sight."},
      {TL_SPAWN, K_EVILMAGE, "Evil mage", 0, "Hurls fireballs at any person within sight. Villagers hunt it."},
+     {TL_SPAWN, K_FIREEL, "Fire elemental", 0, "A free guardian of living flame: burns monsters, never hurts people. Summoning circles bind them to a realm."},
+     {TL_SPAWN, K_STORMEL, "Storm elemental", 0, "A flying guardian that hurls chain lightning at monsters. Bound ones fight their realm's enemies."},
+     {TL_SPAWN, K_SPECTRE, "Spectre", 0, "A spectral warrior that fades within two years. Realms raise whole hosts of them in a great ritual."},
      {TL_SPAWN, K_WHITEMAGE, "White mage", 0, "A wandering healer: everyone nearby, of any kind, is mended."},
      {TL_SPAWN, K_PLAGUEDOCTOR, "Plague doctor", 0, "Cures sickness in everyone near, and mends them a little."},
      {TL_SPAWN, K_NECROMANCER, "Necromancer", 0, "A lone sorcerer who raises the fallen from their graves to serve. Villagers hunt it."},
@@ -165,6 +168,8 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_STASIS, "Stasis", ICON_CLOCK, "Freezes everyone under the brush for a hundred seconds: no hunger, no ageing, no blows."},
      {TL_POWER, P_WARD, "Ward", ICON_CROSSHAIRS, "A standing dome for two minutes: monsters are shoved out and singed, fires die, villagers heal."},
      {TL_POWER, P_CHARM, "Charm", ICON_HEART, "Monsters, wolves and bears under the brush turn Gentle: they stop fighting and hunting."},
+     {TL_POWER, P_RUNESTORM, "Rune storm", ICON_MAGIC, "Graves a random rune (flame, frost, vampiric or ward) on the weapon and armour of everyone under the brush; monsters are scorched and cursed."},
+     {TL_POWER, P_CIRCLE, "Summon circle", ICON_MAGIC, "Raises a ring of runes that binds an elemental or golem guardian. In a village it joins the realm and keeps summoning."},
      {TL_POWER, P_TIMEWARP, "Time warp", ICON_FORWARD, "A year passes under the brush: the young grow up, the old die, forests spread."}},
 };
 static const char* kTabNames[] = {ICON_GLOBE "  Terrain", ICON_PAW "  Creatures", ICON_USERS "  Peoples", ICON_BOLT "  Powers", ICON_BOMB "  Disasters", ICON_MAGIC "  Sorcery", ICON_FLASK "  Genes", ICON_COG "  World"};
@@ -707,6 +712,9 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_BONFIRE: nm = (int(time * 6.f + n * 9.f) & 1) ? "b_bonfire_1" : "b_bonfire"; break;
                         case B_SPIRE: nm = "b_spire"; break;
                         case B_BATTERY: nm = "b_battery"; break;
+                        case B_CIRCLE: nm = (int(time * 2.f + n * 5.f) & 1) ? "b_circle_1" : "b_circle"; break;
+                        case B_FORGE: nm = "b_forge"; break;
+                        case B_ARCHIVE: nm = "b_archive"; break;
                         default: break;
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {
@@ -722,10 +730,10 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         if (litB) {
                             dl->AddCircleFilled({c.x, foot.y - z * 0.25f}, z * 0.45f, IM_COL32(255, 200, 100, 22), 14);
                         }
-                        if (b == B_BONFIRE || b == B_SPIRE || b == B_MONOLITH || b == B_WONDER) { // things that glow
+                        if (b == B_BONFIRE || b == B_SPIRE || b == B_MONOLITH || b == B_WONDER || b == B_CIRCLE || b == B_FORGE) { // things that glow
                             const float pulse = 0.5f + 0.5f * std::sin(time * 2.f + n * 6.f);
-                            const ImU32 gl = b == B_BONFIRE ? IM_COL32(255, 170, 70, 0) : b == B_WONDER ? IM_COL32(255, 220, 90, 0) : IM_COL32(120, 232, 255, 0);
-                            const float gy = b == B_BONFIRE ? foot.y - z * 0.25f : b == B_WONDER ? foot.y - z * 2.0f : b == B_SPIRE ? foot.y - z * 1.7f : foot.y - z * 0.9f;
+                            const ImU32 gl = b == B_BONFIRE || b == B_FORGE ? IM_COL32(255, 170, 70, 0) : b == B_CIRCLE ? IM_COL32(170, 120, 255, 0) : b == B_WONDER ? IM_COL32(255, 220, 90, 0) : IM_COL32(120, 232, 255, 0);
+                            const float gy = b == B_BONFIRE ? foot.y - z * 0.25f : b == B_WONDER ? foot.y - z * 2.0f : b == B_SPIRE ? foot.y - z * 1.7f : b == B_CIRCLE ? foot.y - z * 0.4f : b == B_FORGE ? foot.y - z * 0.5f : foot.y - z * 0.9f;
                             const int alpha = int((b == B_BONFIRE ? 50 + 40 * nightAmt : 25 + 40 * pulse) * (b == B_BONFIRE ? 1.f : 1.f));
                             dl->AddCircleFilled({c.x, gy}, z * (0.5f + 0.25f * pulse), (gl & 0x00FFFFFF) | (ImU32(alpha) << IM_COL32_A_SHIFT), 16);
                         }
@@ -899,6 +907,7 @@ void App::playFx(const Fx& f) {
         case FX_RAIN: case FX_ACID: audio.play(Audio::WHOOSH, near * 0.5f); break;
         case FX_DUST: audio.play(Audio::RUMBLE, near * 0.6f); break;
         case FX_HIT: audio.play(Audio::HIT, near * 0.35f); break;
+        case FX_MEND: case FX_WARD: case FX_SIGIL: case FX_FROST: audio.play(Audio::CHIME, near * 0.3f); break;
         default: break;
     }
 }
@@ -945,6 +954,45 @@ void App::drawFx(ImDrawList* dl) {
                     const float ang = s * 2.4f, rr = R * tileNoise(seed, s);
                     const ImVec2 q(p.x + std::cos(ang) * rr, p.y + std::sin(ang) * rr - k * z * 2.f);
                     dl->AddNgonFilled(q, 2.f + 3.f * (1 - k), IM_COL32(255, 226, 110, int(255 * (1 - k))), 4);
+                }
+                break;
+            }
+            case FX_MEND: { // green crosses drifting up
+                const float k = clamp01(a / 0.8f);
+                for (int s = 0; s < 6; ++s) {
+                    const float rr = std::max(R, z) * tileNoise(seed, s), ang = s * 1.9f;
+                    const ImVec2 q(p.x + std::cos(ang) * rr * 0.6f, p.y + std::sin(ang) * rr * 0.3f - k * z * 1.6f);
+                    const float h = std::max(2.f, z * 0.18f) * (1 - 0.4f * k);
+                    const ImU32 col = IM_COL32(120, 255, 150, int(255 * (1 - k)));
+                    dl->AddRectFilled({q.x - h, q.y - h * 0.35f}, {q.x + h, q.y + h * 0.35f}, col), dl->AddRectFilled({q.x - h * 0.35f, q.y - h}, {q.x + h * 0.35f, q.y + h}, col);
+                }
+                break;
+            }
+            case FX_WARD: { // a shield of hexagons flashing out around the caster
+                const float k = clamp01(a / 0.8f);
+                dl->AddNgonFilled(p, R * (0.6f + 0.4f * k), IM_COL32(150, 210, 255, int(40 * (1 - k))), 6);
+                dl->AddNgon(p, R * (0.6f + 0.4f * k), IM_COL32(190, 230, 255, int(230 * (1 - k))), 6, 3.f);
+                dl->AddNgon(p, R * 0.8f * (0.6f + 0.4f * k), IM_COL32(190, 230, 255, int(140 * (1 - k))), 6, 2.f);
+                break;
+            }
+            case FX_SIGIL: { // a rune circle that spins and spreads
+                const float k = clamp01(a / 0.8f), rr = std::max(R, z * 1.2f) * (0.5f + 0.5f * k);
+                const int al = int(230 * (1 - k));
+                dl->AddCircle(p, rr, IM_COL32(190, 130, 255, al), 40, 3.f), dl->AddCircle(p, rr * 0.72f, IM_COL32(120, 230, 255, al), 40, 2.f);
+                for (int s = 0; s < 8; ++s) {
+                    const float ang = s * TAU / 8.f + a * 2.5f;
+                    const ImVec2 q(p.x + std::cos(ang) * rr * 0.86f, p.y + std::sin(ang) * rr * 0.86f);
+                    dl->AddNgonFilled(q, std::max(2.f, z * 0.2f), IM_COL32(255, 240, 160, al), 4);
+                    dl->AddLine(p, {p.x + std::cos(ang + 2.5f) * rr * 0.72f, p.y + std::sin(ang + 2.5f) * rr * 0.72f}, IM_COL32(190, 130, 255, al / 2), 1.5f);
+                }
+                break;
+            }
+            case FX_FROST: { // ice shards bursting out
+                const float k = clamp01(a / 0.5f);
+                for (int s = 0; s < 7; ++s) {
+                    const float ang = s * 0.9f + tileNoise(seed, s), len = std::max(R, z * 0.8f) * (0.3f + k), w2 = std::max(2.f, z * 0.12f);
+                    const ImVec2 tip(p.x + std::cos(ang) * len, p.y + std::sin(ang) * len), side(-std::sin(ang) * w2, std::cos(ang) * w2);
+                    dl->AddTriangleFilled({p.x + side.x, p.y + side.y}, {p.x - side.x, p.y - side.y}, tip, IM_COL32(170, 230, 255, int(230 * (1 - k))));
                 }
                 break;
             }
@@ -1725,10 +1773,10 @@ void App::drawUi() {
             };
             skill("Intellect", c.intel), skill("Warfare", c.warfare), skill("Stewardship", c.steward), skill("Diplomacy", c.dip);
             ImGui::SetItemTooltip("Intellect drives research, warfare hardens a fighter, stewardship helps a ruler, diplomacy talks, trades and holds a crown. Drag to edit.");
-            ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false).c_str() : "No weapon");
-            if (c.weapon) ImGui::SetItemTooltip("%s %s, %s quality. Hits x%.2f, reach %.1f tiles.", kDoctrineNames[itemDoctrine(c.weapon)], "weapon", kQualityNames[std::min<int>(c.wq, Q_COUNT - 1)], weaponPower(c.weapon, c.wq), weaponRange(c.weapon));
-            ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true).c_str() : "No armour");
-            if (c.armor) ImGui::SetItemTooltip("%s armour, %s quality. Turns aside %.0f%% of the damage.", kDoctrineNames[itemDoctrine(c.armor)], kQualityNames[std::min<int>(c.aq, Q_COUNT - 1)], armorGuard(c.armor, c.aq) * 100.f);
+            ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false, c.rune).c_str() : "No weapon");
+            if (c.weapon) ImGui::SetItemTooltip("%s %s, %s quality. Hits x%.2f, reach %.1f tiles.%s%s", kDoctrineNames[itemDoctrine(c.weapon)], "weapon", kQualityNames[std::min<int>(c.wq, Q_COUNT - 1)], weaponPower(c.weapon, c.wq), weaponRange(c.weapon), c.rune ? "\n" : "", c.rune ? kRuneWeaponHelp[c.rune] : "");
+            ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true, c.arune).c_str() : "No armour");
+            if (c.armor) ImGui::SetItemTooltip("%s armour, %s quality. Turns aside %.0f%% of the damage.%s%s", kDoctrineNames[itemDoctrine(c.armor)], kQualityNames[std::min<int>(c.aq, Q_COUNT - 1)], armorGuard(c.armor, c.aq) * 100.f, c.arune ? "\n" : "", c.arune ? kRuneArmorHelp[c.arune] : "");
             if (ImGui::TreeNode("Edit kit")) {
                 static const char* items[] = {"Nothing", "Club", "Bronze sword", "Iron sword", "Steel blade", "Clockwork crossbow", "Powder musket", "Rifled carbine", "Repeating rifle", "Hedge staff", "Runeblade", "Stormstaff", "Archmage's staff"};
                 static const char* armors[] = {"Nothing", "Hide jerkin", "Bronze mail", "Iron plate", "Steel harness", "Padded vest", "Plated coat", "Composite armour", "Powered frame", "Charmed cloak", "Warded robe", "Runed mantle", "Aegis vestments"};
@@ -1741,10 +1789,28 @@ void App::drawUi() {
                 if (ImGui::Combo("Armour", &ai, armors, 13)) c.armor = uint8_t(ai), c.aseed = uint16_t(c.id * 17u);
                 ImGui::SetNextItemWidth(150 * scale);
                 if (ImGui::Combo("Armour quality", &aqi, kQualityNames, Q_COUNT)) c.aq = uint8_t(aqi);
+                int wri = c.rune, ari = c.arune;
+                ImGui::SetNextItemWidth(150 * scale);
+                if (ImGui::Combo("Weapon rune", &wri, "None\0Flame\0Frost\0Vampiric\0Ward\0")) c.rune = uint8_t(wri);
+                ImGui::SetNextItemWidth(150 * scale);
+                if (ImGui::Combo("Armour rune", &ari, "None\0Flame\0Frost\0Vampiric\0Ward\0")) c.arune = uint8_t(ari);
                 ImGui::TreePop();
             }
         }
-        if (c.calling) ImGui::TextColored(ImVec4(0.75f, 0.6f, 1.f, 1.f), ICON_STAR "  %s", kCallingNames[c.calling]), ImGui::SetItemTooltip("%s", kCallingHelp[c.calling]);
+        if (c.calling) {
+            ImGui::TextColored(ImVec4(0.75f, 0.6f, 1.f, 1.f), ICON_STAR "  %s", kCallingNames[c.calling]), ImGui::SetItemTooltip("%s", kCallingHelp[c.calling]);
+            const Kingdom* rk = w.kingdom(w.kingdomOf(c));
+            for (int slot = 0; slot < 3; ++slot) { // the spells it can cast, with their cooldowns
+                const int sp = callingSpell(c.calling, slot);
+                if (sp < 0) continue;
+                const bool open = rk && rk->arcana >= kSpells[sp].arcana;
+                if (!open) ImGui::TextDisabled("   %s (needs %s)", kSpells[sp].name, kArcanaNames[kSpells[sp].arcana]);
+                else if (c.cd[slot]) ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.75f, 1.f), "   %s  %ds", kSpells[sp].name, int(c.cd[slot]) * 32 / 30);
+                else ImGui::TextColored(ImVec4(0.7f, 1.f, 0.8f, 1.f), "   %s  ready", kSpells[sp].name);
+                ImGui::SetItemTooltip("%s", kSpells[sp].help);
+            }
+        }
+        if (c.bound) ImGui::TextColored(ImVec4(0.7f, 0.6f, 1.f, 1.f), ICON_LINK "  Bound to %s", c.bound <= w.kingdoms.size() ? w.kingdoms[c.bound - 1].name.c_str() : "a realm");
         if (c.fam && c.fam <= w.families.size()) ImGui::TextDisabled("House %s%s", w.families[c.fam - 1].name.c_str(), w.families[c.fam - 1].clan ? " (clan)" : "");
         if (c.relic && c.relic <= w.relics.size()) ImGui::TextColored(ImVec4(0.99f, 0.82f, 0.25f, 1), ICON_STAR "  Wields %s", w.relics[c.relic - 1].c_str());
         for (int sidx = 0; sidx < ST_COUNT; ++sidx)
@@ -2108,8 +2174,8 @@ void App::drawUi() {
                     ImGui::TableNextColumn(), ImGui::Text("%d", c.steward);
                     ImGui::TableNextColumn(), ImGui::Text("%d", c.dip);
                     ImGui::TableNextColumn(), ImGui::Text("%d", c.kills);
-                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], "%s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false).c_str() : "-");
-                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], "%s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true).c_str() : "-");
+                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], "%s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false, c.rune).c_str() : "-");
+                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], "%s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true, c.arune).c_str() : "-");
                     ImGui::TableNextColumn(), ImGui::Text("%d", rank(c));
                 }
                 ImGui::EndTable();
