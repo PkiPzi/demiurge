@@ -639,8 +639,8 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
         dl->AddCircleFilled(P(-bw - 0.1f, 0.35f), s * 0.12f, C(210, 210, 216), 8);
     }
     if (calling) { // a sorcerer's pointed hat, in the colour of its art, with a glint at the tip
-        static const int col[5][3] = {{0, 0, 0}, {236, 224, 150}, {226, 82, 52}, {70, 170, 80}, {140, 90, 210}};
-        const ImU32 hatc = C(col[calling % 5][0], col[calling % 5][1], col[calling % 5][2]);
+        static const int col[7][3] = {{0, 0, 0}, {236, 224, 150}, {226, 82, 52}, {70, 170, 80}, {140, 90, 210}, {90, 150, 240}, {190, 196, 210}};
+        const ImU32 hatc = C(col[calling % 7][0], col[calling % 7][1], col[calling % 7][2]);
         dl->AddEllipseFilled(P(0.0f, -1.08f), {s * 0.72f, s * 0.16f}, edge(hatc), 0, 16);
         dl->AddEllipseFilled(P(0.0f, -1.1f), {s * 0.68f, s * 0.13f}, hatc, 0, 16);
         const ImVec2 a = P(-0.34f, -1.12f), b = P(0.34f, -1.12f), t = P(0.12f * f, -2.0f);

@@ -86,11 +86,24 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_BEE, "Bee", 0, "Harmless. The land greens faster wherever it hovers."},
      {TL_SPAWN, K_UFO, "UFO", 0, "A flying saucer that snatches the nearest person and sets them down far away. Villagers shoot it on sight."},
      {TL_SPAWN, K_EVILMAGE, "Evil mage", 0, "Hurls fireballs at any person within sight. Villagers hunt it."},
+     {TL_SPAWN, K_FIREEL, "Fire elemental", 0, "A free guardian of living flame: burns monsters, never hurts people. Summoning circles bind them to a realm."},
+     {TL_SPAWN, K_STORMEL, "Storm elemental", 0, "A flying guardian that hurls chain lightning at monsters. Bound ones fight their realm's enemies."},
+     {TL_SPAWN, K_SPECTRE, "Spectre", 0, "A spectral warrior that fades within two years. Realms raise whole hosts of them in a great ritual."},
      {TL_SPAWN, K_WHITEMAGE, "White mage", 0, "A wandering healer: everyone nearby, of any kind, is mended."},
      {TL_SPAWN, K_PLAGUEDOCTOR, "Plague doctor", 0, "Cures sickness in everyone near, and mends them a little."},
      {TL_SPAWN, K_NECROMANCER, "Necromancer", 0, "A lone sorcerer who raises the fallen from their graves to serve. Villagers hunt it."},
      {TL_SPAWN, K_SNOWMAN, "Snowman", 0, "Harmless and cheerful. Melts away if it wanders out of the cold lands."},
      {TL_SPAWN, K_CRABZILLA, "Crabzilla", 0, "A colossal crab. Slow, nearly unkillable, and it tramples buildings and swallows anyone in reach."},
+     {TL_SPAWN, K_ANT, "Ant", 0, "Forages for its colony's mound, which grows into a great hill and breeds more ants. Frogs, raccoons and bears eat them."},
+     {TL_SPAWN, K_ANTSOLDIER, "Ant soldier", 0, "Guards its mound: every soldier near it swarms anything that comes close, with a stinging bite."},
+     {TL_SPAWN, K_BROODMASS, "Brood mass", 0, "A giant tumour that never moves. It turns the ground to mycelium, breeds mutants and, when old, buds new growths."},
+     {TL_SPAWN, K_MUTANT, "Mutant", 0, "A hunting horror spawned by a brood mass. What it kills is often remade as another mutant."},
+     {TL_SPAWN, K_ACIDBLOB, "Acid blob", 0, "A slow slime that dissolves the ground it crawls over, buildings included, and splits in two. Water dilutes it."},
+     {TL_SPAWN, K_DRAGONEGG, "Dragon egg", 0, "Hatches into a drake after three years (half that on a nest), and the drake grows into a dragon."},
+     {TL_SPAWN, K_DRAKE, "Drake", 0, "A young dragon that cannot fly yet. Hunts and burns what it bites; in six years it grows wings."},
+     {TL_SPAWN, K_LEVIATHAN, "Leviathan", 0, "A colossal beast of the deep ocean. Sinks settlers' boats, drags docks under, and takes anyone on the beach. Place it on deep water."},
+     {TL_SPAWN, K_APE, "Giant ape", 0, "A forest titan. Hunts big game and people, and pounds the ground to stun everything around it."},
+     {TL_SPAWN, K_BANDITLORD, "Bandit lord", 0, "Camps near a settlement, shakes it down for food and gathers a gang of outlaws. Villagers fight them on sight."},
      {TL_SPAWN, K_GOLEM, "Golem", 0, "A stone guardian. Slow and nearly unkillable; smashes dragons, trolls, undead, serpents and wolves, and never harms people."},
      {TL_GRAB, 0, "Hand", ICON_MOVE, "Pick a creature up, carry it, and drop it anywhere. Anywhere."}},
     {{TL_SPAWN, K_HUMAN, "Humans", 0, "Balanced farmers and builders. Drop a few on land and they found a village."},
@@ -129,6 +142,7 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_ACID, "Acid rain", ICON_FLASK, "Strips plants and farms bare and burns whoever stands in it."},
      {TL_POWER, P_SMITE, "Smite", ICON_TIMES, "Every creature under the brush dies."}},
     {{TL_POWER, P_METEOR, "Meteor", ICON_STAR, "Leaves a lava crater ringed by fire."},
+     {TL_POWER, P_CRASH, "Crash site", ICON_ROCKET, "A UFO plunges to earth and leaves a wreck. Villages nearby salvage it for alien technology: plasma pistols, deflector vests, phase armour."},
      {TL_POWER, P_BOMB, "Bomb", ICON_BOMB, "Flattens buildings and scorches the ground."},
      {TL_POWER, P_QUAKE, "Earthquake", ICON_ARROWS_H, "Topples buildings over a wide area and opens a lava fissure."},
      {TL_POWER, P_VOLCANO, "Volcano", ICON_WARNING, "Raises a mountain that pours lava for a while."},
@@ -168,6 +182,8 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_STASIS, "Stasis", ICON_CLOCK, "Freezes everyone under the brush for a hundred seconds: no hunger, no ageing, no blows."},
      {TL_POWER, P_WARD, "Ward", ICON_CROSSHAIRS, "A standing dome for two minutes: monsters are shoved out and singed, fires die, villagers heal."},
      {TL_POWER, P_CHARM, "Charm", ICON_HEART, "Monsters, wolves and bears under the brush turn Gentle: they stop fighting and hunting."},
+     {TL_POWER, P_RUNESTORM, "Rune storm", ICON_MAGIC, "Graves a random rune (flame, frost, vampiric or ward) on the weapon and armour of everyone under the brush; monsters are scorched and cursed."},
+     {TL_POWER, P_CIRCLE, "Summon circle", ICON_MAGIC, "Raises a ring of runes that binds an elemental or golem guardian. In a village it joins the realm and keeps summoning."},
      {TL_POWER, P_TIMEWARP, "Time warp", ICON_FORWARD, "A year passes under the brush: the young grow up, the old die, forests spread."}},
 };
 static const char* kTabNames[] = {ICON_GLOBE "  Terrain", ICON_PAW "  Creatures", ICON_USERS "  Peoples", ICON_BOLT "  Powers", ICON_BOMB "  Disasters", ICON_MAGIC "  Sorcery", ICON_FLASK "  Genes", ICON_COG "  World"};
@@ -711,6 +727,17 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_BONFIRE: nm = (int(time * 6.f + n * 9.f) & 1) ? "b_bonfire_1" : "b_bonfire"; break;
                         case B_SPIRE: nm = "b_spire"; break;
                         case B_BATTERY: nm = "b_battery"; break;
+                        case B_CIRCLE: nm = (int(time * 2.f + n * 5.f) & 1) ? "b_circle_1" : "b_circle"; break;
+                        case B_FORGE: nm = "b_forge"; break;
+                        case B_ARCHIVE: nm = "b_archive"; break;
+                        case B_LAB: nm = "b_lab"; break;
+                        case B_POWER: nm = (int(time * 4.f + n * 5.f) & 1) ? "b_power_1" : "b_power"; break;
+                        case B_RADAR: nm = (int(time * 2.f + n * 3.f) & 1) ? "b_radar_1" : "b_radar"; break;
+                        case B_WRECK: nm = (int(time * 5.f + n * 11.f) & 1) ? "b_wreck_1" : "b_wreck"; break;
+                        case B_MOUND1: nm = "b_mound1"; break;
+                        case B_MOUND2: nm = "b_mound2"; break;
+                        case B_MOUND3: nm = "b_mound3"; break;
+                        case B_NEST: nm = "b_nest"; break;
                         default: break;
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {
@@ -722,14 +749,14 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         pb.draw(dl, nm, foot, z, nightTint, realmCol);
                         if (b == B_HALL && pv && pv->tier) // towns and cities raise stone towers beside the hall
                             for (int side = pv->tier == 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f, foot.y}, z, nightTint, realmCol);
-                        const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f));
+                        const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f) || b == B_LAB || b == B_POWER);
                         if (litB) {
                             dl->AddCircleFilled({c.x, foot.y - z * 0.25f}, z * 0.45f, IM_COL32(255, 200, 100, 22), 14);
                         }
-                        if (b == B_BONFIRE || b == B_SPIRE || b == B_MONOLITH || b == B_WONDER) { // things that glow
+                        if (b == B_BONFIRE || b == B_SPIRE || b == B_MONOLITH || b == B_WONDER || b == B_CIRCLE || b == B_FORGE) { // things that glow
                             const float pulse = 0.5f + 0.5f * std::sin(time * 2.f + n * 6.f);
-                            const ImU32 gl = b == B_BONFIRE ? IM_COL32(255, 170, 70, 0) : b == B_WONDER ? IM_COL32(255, 220, 90, 0) : IM_COL32(120, 232, 255, 0);
-                            const float gy = b == B_BONFIRE ? foot.y - z * 0.25f : b == B_WONDER ? foot.y - z * 2.0f : b == B_SPIRE ? foot.y - z * 1.7f : foot.y - z * 0.9f;
+                            const ImU32 gl = b == B_BONFIRE || b == B_FORGE ? IM_COL32(255, 170, 70, 0) : b == B_CIRCLE ? IM_COL32(170, 120, 255, 0) : b == B_WONDER ? IM_COL32(255, 220, 90, 0) : IM_COL32(120, 232, 255, 0);
+                            const float gy = b == B_BONFIRE ? foot.y - z * 0.25f : b == B_WONDER ? foot.y - z * 2.0f : b == B_SPIRE ? foot.y - z * 1.7f : b == B_CIRCLE ? foot.y - z * 0.4f : b == B_FORGE ? foot.y - z * 0.5f : foot.y - z * 0.9f;
                             const int alpha = int((b == B_BONFIRE ? 50 + 40 * nightAmt : 25 + 40 * pulse) * (b == B_BONFIRE ? 1.f : 1.f));
                             dl->AddCircleFilled({c.x, gy}, z * (0.5f + 0.25f * pulse), (gl & 0x00FFFFFF) | (ImU32(alpha) << IM_COL32_A_SHIFT), 16);
                         }
@@ -738,6 +765,13 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                                 float ph = time * 0.25f + s / 3.f + n;
                                 ph -= std::floor(ph);
                                 dl->AddCircleFilled({c.x + z * 0.35f + std::sin(ph * 6.f + s) * z * 0.15f, foot.y - z * 1.3f - ph * z * 1.4f}, z * (0.08f + 0.14f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))), 8);
+                            }
+                        if ((b == B_POWER || b == B_WRECK) && z >= 8) // chimney smoke from the power plant, a dark wisp from the wreck
+                            for (int s = 0; s < (b == B_POWER ? 4 : 2); ++s) {
+                                float ph = time * 0.3f + s / 2.f + n;
+                                ph -= std::floor(ph);
+                                const float px = b == B_POWER ? (s & 1 ? 0.28f : -0.47f) : 0.05f, top = b == B_POWER ? 1.2f : 0.6f;
+                                dl->AddCircleFilled({c.x + z * px + std::sin(ph * 5.f + s) * z * 0.08f, foot.y - z * top - ph * z * 1.1f}, z * (0.06f + 0.11f * ph), b == B_POWER ? IM_COL32(70, 70, 80, int(120 * (1 - ph))) : IM_COL32(40, 40, 46, int(140 * (1 - ph))), 8);
                             }
                         continue;
                     }
@@ -903,6 +937,7 @@ void App::playFx(const Fx& f) {
         case FX_RAIN: case FX_ACID: audio.play(Audio::WHOOSH, near * 0.5f); break;
         case FX_DUST: audio.play(Audio::RUMBLE, near * 0.6f); break;
         case FX_HIT: audio.play(Audio::HIT, near * 0.35f); break;
+        case FX_MEND: case FX_WARD: case FX_SIGIL: case FX_FROST: audio.play(Audio::CHIME, near * 0.3f); break;
         default: break;
     }
 }
@@ -949,6 +984,45 @@ void App::drawFx(ImDrawList* dl) {
                     const float ang = s * 2.4f, rr = R * tileNoise(seed, s);
                     const ImVec2 q(p.x + std::cos(ang) * rr, p.y + std::sin(ang) * rr - k * z * 2.f);
                     dl->AddNgonFilled(q, 2.f + 3.f * (1 - k), IM_COL32(255, 226, 110, int(255 * (1 - k))), 4);
+                }
+                break;
+            }
+            case FX_MEND: { // green crosses drifting up
+                const float k = clamp01(a / 0.8f);
+                for (int s = 0; s < 6; ++s) {
+                    const float rr = std::max(R, z) * tileNoise(seed, s), ang = s * 1.9f;
+                    const ImVec2 q(p.x + std::cos(ang) * rr * 0.6f, p.y + std::sin(ang) * rr * 0.3f - k * z * 1.6f);
+                    const float h = std::max(2.f, z * 0.18f) * (1 - 0.4f * k);
+                    const ImU32 col = IM_COL32(120, 255, 150, int(255 * (1 - k)));
+                    dl->AddRectFilled({q.x - h, q.y - h * 0.35f}, {q.x + h, q.y + h * 0.35f}, col), dl->AddRectFilled({q.x - h * 0.35f, q.y - h}, {q.x + h * 0.35f, q.y + h}, col);
+                }
+                break;
+            }
+            case FX_WARD: { // a shield of hexagons flashing out around the caster
+                const float k = clamp01(a / 0.8f);
+                dl->AddNgonFilled(p, R * (0.6f + 0.4f * k), IM_COL32(150, 210, 255, int(40 * (1 - k))), 6);
+                dl->AddNgon(p, R * (0.6f + 0.4f * k), IM_COL32(190, 230, 255, int(230 * (1 - k))), 6, 3.f);
+                dl->AddNgon(p, R * 0.8f * (0.6f + 0.4f * k), IM_COL32(190, 230, 255, int(140 * (1 - k))), 6, 2.f);
+                break;
+            }
+            case FX_SIGIL: { // a rune circle that spins and spreads
+                const float k = clamp01(a / 0.8f), rr = std::max(R, z * 1.2f) * (0.5f + 0.5f * k);
+                const int al = int(230 * (1 - k));
+                dl->AddCircle(p, rr, IM_COL32(190, 130, 255, al), 40, 3.f), dl->AddCircle(p, rr * 0.72f, IM_COL32(120, 230, 255, al), 40, 2.f);
+                for (int s = 0; s < 8; ++s) {
+                    const float ang = s * TAU / 8.f + a * 2.5f;
+                    const ImVec2 q(p.x + std::cos(ang) * rr * 0.86f, p.y + std::sin(ang) * rr * 0.86f);
+                    dl->AddNgonFilled(q, std::max(2.f, z * 0.2f), IM_COL32(255, 240, 160, al), 4);
+                    dl->AddLine(p, {p.x + std::cos(ang + 2.5f) * rr * 0.72f, p.y + std::sin(ang + 2.5f) * rr * 0.72f}, IM_COL32(190, 130, 255, al / 2), 1.5f);
+                }
+                break;
+            }
+            case FX_FROST: { // ice shards bursting out
+                const float k = clamp01(a / 0.5f);
+                for (int s = 0; s < 7; ++s) {
+                    const float ang = s * 0.9f + tileNoise(seed, s), len = std::max(R, z * 0.8f) * (0.3f + k), w2 = std::max(2.f, z * 0.12f);
+                    const ImVec2 tip(p.x + std::cos(ang) * len, p.y + std::sin(ang) * len), side(-std::sin(ang) * w2, std::cos(ang) * w2);
+                    dl->AddTriangleFilled({p.x + side.x, p.y + side.y}, {p.x - side.x, p.y - side.y}, tip, IM_COL32(170, 230, 255, int(230 * (1 - k))));
                 }
                 break;
             }
@@ -1725,26 +1799,44 @@ void App::drawUi() {
             };
             skill("Intellect", c.intel), skill("Warfare", c.warfare), skill("Stewardship", c.steward), skill("Diplomacy", c.dip);
             ImGui::SetItemTooltip("Intellect drives research, warfare hardens a fighter, stewardship helps a ruler, diplomacy talks, trades and holds a crown. Drag to edit.");
-            ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false).c_str() : "No weapon");
-            if (c.weapon) ImGui::SetItemTooltip("%s %s, %s quality. Hits x%.2f, reach %.1f tiles.", kDoctrineNames[itemDoctrine(c.weapon)], "weapon", kQualityNames[std::min<int>(c.wq, Q_COUNT - 1)], weaponPower(c.weapon, c.wq), weaponRange(c.weapon));
-            ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true).c_str() : "No armour");
-            if (c.armor) ImGui::SetItemTooltip("%s armour, %s quality. Turns aside %.0f%% of the damage.", kDoctrineNames[itemDoctrine(c.armor)], kQualityNames[std::min<int>(c.aq, Q_COUNT - 1)], armorGuard(c.armor, c.aq) * 100.f);
+            ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false, c.rune).c_str() : "No weapon");
+            if (c.weapon) ImGui::SetItemTooltip("%s %s, %s quality. Hits x%.2f, reach %.1f tiles.%s%s", kDoctrineNames[itemDoctrine(c.weapon)], "weapon", kQualityNames[std::min<int>(c.wq, Q_COUNT - 1)], weaponPower(c.weapon, c.wq), weaponRange(c.weapon), c.rune ? "\n" : "", c.rune ? kRuneWeaponHelp[c.rune] : "");
+            ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true, c.arune).c_str() : "No armour");
+            if (c.armor) ImGui::SetItemTooltip("%s armour, %s quality. Turns aside %.0f%% of the damage.%s%s", kDoctrineNames[itemDoctrine(c.armor)], kQualityNames[std::min<int>(c.aq, Q_COUNT - 1)], armorGuard(c.armor, c.aq) * 100.f, c.arune ? "\n" : "", c.arune ? kRuneArmorHelp[c.arune] : "");
             if (ImGui::TreeNode("Edit kit")) {
-                static const char* items[] = {"Nothing", "Club", "Bronze sword", "Iron sword", "Steel blade", "Clockwork crossbow", "Powder musket", "Rifled carbine", "Repeating rifle", "Hedge staff", "Runeblade", "Stormstaff", "Archmage's staff"};
-                static const char* armors[] = {"Nothing", "Hide jerkin", "Bronze mail", "Iron plate", "Steel harness", "Padded vest", "Plated coat", "Composite armour", "Powered frame", "Charmed cloak", "Warded robe", "Runed mantle", "Aegis vestments"};
+                static const char* items[] = {"Nothing", "Club", "Bronze sword", "Iron sword", "Steel blade", "Clockwork crossbow", "Powder musket", "Rifled carbine", "Repeating rifle", "Hedge staff", "Runeblade", "Stormstaff", "Archmage's staff", "Plasma pistol", "Shock carbine", "Pulse rifle", "Disintegrator"};
+                static const char* armors[] = {"Nothing", "Hide jerkin", "Bronze mail", "Iron plate", "Steel harness", "Padded vest", "Plated coat", "Composite armour", "Powered frame", "Charmed cloak", "Warded robe", "Runed mantle", "Aegis vestments", "Deflector vest", "Shield harness", "Reflector suit", "Phase armour"};
                 int wi = c.weapon, ai = c.armor, wqi = c.wq, aqi = c.aq;
                 ImGui::SetNextItemWidth(150 * scale);
-                if (ImGui::Combo("Weapon", &wi, items, 13)) c.weapon = uint8_t(wi), c.wseed = uint16_t(c.id * 31u);
+                if (ImGui::Combo("Weapon", &wi, items, 1 + DO_COUNT * 4)) c.weapon = uint8_t(wi), c.wseed = uint16_t(c.id * 31u);
                 ImGui::SetNextItemWidth(150 * scale);
                 if (ImGui::Combo("Weapon quality", &wqi, kQualityNames, Q_COUNT)) c.wq = uint8_t(wqi);
                 ImGui::SetNextItemWidth(150 * scale);
-                if (ImGui::Combo("Armour", &ai, armors, 13)) c.armor = uint8_t(ai), c.aseed = uint16_t(c.id * 17u);
+                if (ImGui::Combo("Armour", &ai, armors, 1 + DO_COUNT * 4)) c.armor = uint8_t(ai), c.aseed = uint16_t(c.id * 17u);
                 ImGui::SetNextItemWidth(150 * scale);
                 if (ImGui::Combo("Armour quality", &aqi, kQualityNames, Q_COUNT)) c.aq = uint8_t(aqi);
+                int wri = c.rune, ari = c.arune;
+                ImGui::SetNextItemWidth(150 * scale);
+                if (ImGui::Combo("Weapon rune", &wri, "None\0Flame\0Frost\0Vampiric\0Ward\0")) c.rune = uint8_t(wri);
+                ImGui::SetNextItemWidth(150 * scale);
+                if (ImGui::Combo("Armour rune", &ari, "None\0Flame\0Frost\0Vampiric\0Ward\0")) c.arune = uint8_t(ari);
                 ImGui::TreePop();
             }
         }
-        if (c.calling) ImGui::TextColored(ImVec4(0.75f, 0.6f, 1.f, 1.f), ICON_STAR "  %s", kCallingNames[c.calling]), ImGui::SetItemTooltip("%s", kCallingHelp[c.calling]);
+        if (c.calling) {
+            ImGui::TextColored(ImVec4(0.75f, 0.6f, 1.f, 1.f), ICON_STAR "  %s", kCallingNames[c.calling]), ImGui::SetItemTooltip("%s", kCallingHelp[c.calling]);
+            const Kingdom* rk = w.kingdom(w.kingdomOf(c));
+            for (int slot = 0; slot < 3; ++slot) { // the spells it can cast, with their cooldowns
+                const int sp = callingSpell(c.calling, slot);
+                if (sp < 0) continue;
+                const bool open = rk && rk->arcana >= kSpells[sp].arcana;
+                if (!open) ImGui::TextDisabled("   %s (needs %s)", kSpells[sp].name, kArcanaNames[kSpells[sp].arcana]);
+                else if (c.cd[slot]) ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.75f, 1.f), "   %s  %ds", kSpells[sp].name, int(c.cd[slot]) * 32 / 30);
+                else ImGui::TextColored(ImVec4(0.7f, 1.f, 0.8f, 1.f), "   %s  ready", kSpells[sp].name);
+                ImGui::SetItemTooltip("%s", kSpells[sp].help);
+            }
+        }
+        if (c.bound) ImGui::TextColored(ImVec4(0.7f, 0.6f, 1.f, 1.f), ICON_LINK "  Bound to %s", c.bound <= w.kingdoms.size() ? w.kingdoms[c.bound - 1].name.c_str() : "a realm");
         if (c.fam && c.fam <= w.families.size()) ImGui::TextDisabled("House %s%s", w.families[c.fam - 1].name.c_str(), w.families[c.fam - 1].clan ? " (clan)" : "");
         if (c.relic && c.relic <= w.relics.size()) ImGui::TextColored(ImVec4(0.99f, 0.82f, 0.25f, 1), ICON_STAR "  Wields %s", w.relics[c.relic - 1].c_str());
         for (int sidx = 0; sidx < ST_COUNT; ++sidx)
@@ -1809,6 +1901,7 @@ void App::drawUi() {
         ImGui::Text("Houses %d   Farms %d", v->houses, v->farms);
         ImGui::Text("Food %.0f   Wood %.0f   Stone %.0f", v->food, v->wood, v->stone);
         ImGui::Text("Armoury: %s  (%.0f)", v->gear() == 2 ? "forged arms" : v->gear() == 1 ? "iron kit" : "rough tools", v->arms);
+        if (v->labs || v->plants || v->radars) ImGui::TextDisabled("Laboratory %d  Power plant %d  Radar %d%s", v->labs, v->plants, v->radars, v->alert ? "  (ALERT)" : "");
         ImGui::TextDisabled("Mined: gold %d  silver %d  mythril %d  adamantine %d", v->metal[0], v->metal[1], v->metal[2], v->metal[3]);
         ImGui::SetItemTooltip("Rare metals in store (%.0f) raise the odds of fine, rare, epic and legendary kit as it is forged. Mines turn up deposits in the hills; you can scatter more with the Gold, Silver, Mythril and Adamantine powers.", v->rare);
         ImGui::SetItemTooltip("Towns and mining villages forge arms from stone and wood. Better arms make soldiers hit harder and take less damage; war wears them out.");
@@ -1850,6 +1943,7 @@ void App::drawUi() {
             ImGui::SetItemTooltip("%s", kCreedHelp[k.creed % CREEDS]);
             ImGui::TextDisabled("      " ICON_FLAG "  Town plan: %s", kPlanNames[k.plan % PLANS]);
             ImGui::TextDisabled("      " ICON_COG "  Technology: %s", kTechNames[std::min<int>(k.tech, 4)]), ImGui::TextDisabled("      " ICON_MAGIC "  Sorcery: %s", kArcanaNames[std::min<int>(k.arcana, 4)]);
+            if (k.alien || k.alienPts > 0) ImGui::TextDisabled("      " ICON_ROCKET "  Alien tech: %s", kAlienNames[std::min<int>(k.alien, 4)]);
             for (int cb = 0; cb < CUSTOMS; ++cb)
                 if (k.customs >> cb & 1) ImGui::TextDisabled("      " ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
             if (k.king) {
@@ -1944,6 +2038,7 @@ void App::drawUi() {
             ImGui::SetItemTooltip("%s", kCreedHelp[k->creed % CREEDS]);
             ImGui::TextDisabled(ICON_FLAG "  Town plan: %s", kPlanNames[k->plan % PLANS]);
             ImGui::TextDisabled(ICON_COG "  Technology: %s  (%.0f)", kTechNames[std::min<int>(k->tech, 4)], k->techPts), ImGui::TextDisabled(ICON_MAGIC "  Sorcery: %s  (%.0f)", kArcanaNames[std::min<int>(k->arcana, 4)], k->arcPts);
+            ImGui::TextDisabled(ICON_ROCKET "  Alien tech: %s  (%.0f)", kAlienNames[std::min<int>(k->alien, 4)], k->alienPts), ImGui::SetItemTooltip("Salvaged from crashed UFOs. Villages near a wreck strip it for points (a laboratory and power plant speed it up); the top two tiers also need technology.");
             ImGui::TextDisabled("Leans toward %s", k->focus == 1 ? "technology" : k->focus == 2 ? "sorcery" : "neither: balanced");
             for (int cb = 0; cb < CUSTOMS; ++cb)
                 if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
@@ -2118,8 +2213,8 @@ void App::drawUi() {
                     ImGui::TableNextColumn(), ImGui::Text("%d", c.steward);
                     ImGui::TableNextColumn(), ImGui::Text("%d", c.dip);
                     ImGui::TableNextColumn(), ImGui::Text("%d", c.kills);
-                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], "%s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false).c_str() : "-");
-                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], "%s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true).c_str() : "-");
+                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], "%s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false, c.rune).c_str() : "-");
+                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], "%s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true, c.arune).c_str() : "-");
                     ImGui::TableNextColumn(), ImGui::Text("%d", rank(c));
                 }
                 ImGui::EndTable();

@@ -110,7 +110,7 @@ int sail(World& w, Boat& b) {
 void sinkBoat(World& w, Boat& b, const char* why) { // why == nullptr: the boat is simply retired
     if (b.hp <= -500.f) return;
     if (why) {
-        w.wrecks.push_back({b.x, b.y, w.tick});
+        w.flotsam.push_back({b.x, b.y, w.tick});
         w.addFx(FX_DUST, b.x, b.y, 1.5f);
         w.addFx(FX_RAIN, b.x, b.y, 1.5f);
         ++w.boatsLost;
@@ -471,7 +471,7 @@ void World::boatsStep() {
         }
     }
     if (std::any_of(boats.begin(), boats.end(), [](const Boat& b) { return b.hp <= 0; })) std::erase_if(boats, [](const Boat& b) { return b.hp <= 0; });
-    if (wrecks.size() > 300) wrecks.erase(wrecks.begin(), wrecks.begin() + 150);
+    if (flotsam.size() > 300) flotsam.erase(flotsam.begin(), flotsam.begin() + 150);
 }
 
 } // namespace dm

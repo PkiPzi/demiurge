@@ -27,13 +27,13 @@ void drawSeaLife(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
         }
     }
     if (zoom >= 4)
-        for (const Grave& g : w.wrecks) { // floating debris, fading over four years
+        for (const Grave& g : w.flotsam) { // floating debris, fading over four years
             const float age = float(w.tick - g.tick) / float(4 * YEAR);
             if (age >= 1.f) continue;
             const ImVec2 p = toScreen(g.x + std::sin(time * 0.6f + g.x) * 0.05f, g.y + std::sin(time * 0.8f + g.y) * 0.04f);
             if (!onScreen(p, 2 * zoom)) continue;
             const ImU32 col = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), int(255 * (1.f - age * age)));
-            pb.draw(dl, (int(g.x * 7 + g.y * 3) & 1) ? "b_wreck_1" : "b_wreck_0", {p.x, p.y + zoom * 0.3f}, zoom * 1.3f, col, IM_COL32_WHITE);
+            pb.draw(dl, (int(g.x * 7 + g.y * 3) & 1) ? "b_flotsam_1" : "b_flotsam_0", {p.x, p.y + zoom * 0.3f}, zoom * 1.3f, col, IM_COL32_WHITE);
         }
     for (const Boat& b : w.boats) {
         if (b.hp <= 0) continue;

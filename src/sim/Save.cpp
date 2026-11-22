@@ -8,7 +8,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 34; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 37; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -68,11 +68,11 @@ static bool archive(World& w, Archive& a) {
     });
     a.each(w.kingdoms, [&](Kingdom& k) {
         a.pod(k.id), a.pod(k.kind), a.pod(k.alive), a.pod(k.r), a.pod(k.g), a.pod(k.b);
-        a.str(k.name), a.vec(k.wars), a.pod(k.founded), a.pod(k.pop), a.pod(k.villages), a.pod(k.king), a.str(k.kingName), a.pod(k.lore), a.pod(k.age), a.vec(k.allies), a.pod(k.creed), a.pod(k.dip), a.pod(k.faith), a.pod(k.overlord), a.pod(k.customs), a.pod(k.plan), a.pod(k.tech), a.pod(k.arcana), a.pod(k.focus), a.pod(k.techPts), a.pod(k.arcPts);
+        a.str(k.name), a.vec(k.wars), a.pod(k.founded), a.pod(k.pop), a.pod(k.villages), a.pod(k.king), a.str(k.kingName), a.pod(k.lore), a.pod(k.age), a.vec(k.allies), a.pod(k.creed), a.pod(k.dip), a.pod(k.faith), a.pod(k.overlord), a.pod(k.customs), a.pod(k.plan), a.pod(k.tech), a.pod(k.arcana), a.pod(k.focus), a.pod(k.techPts), a.pod(k.arcPts), a.pod(k.alien), a.pod(k.alienPts), a.pod(k.ritualTick);
     });
     a.each(w.subspecies, [&](Subspecies& sp) { a.pod(sp.kind), a.pod(sp.r), a.pod(sp.g), a.pod(sp.b), a.pod(sp.traits), a.pod(sp.genes), a.str(sp.name); });
     a.each(w.wars, [&](War& x) { a.pod(x.a), a.pod(x.b), a.pod(x.start), a.pod(x.end), a.pod(x.lossA), a.pod(x.lossB), a.str(x.name); });
-    a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots);
+    a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots), a.vec(w.wrecks);
     a.each(w.families, [&](Family& f) { a.str(f.name), a.pod(f.kind), a.pod(f.members), a.pod(f.clan); });
     a.each(w.religions, [&](Religion& r) { a.str(r.name), a.pod(r.creed), a.pod(r.followers); });
     a.each(w.relics, [&](std::string& n) { a.str(n); });
@@ -106,11 +106,12 @@ bool World::load(const std::string& path) {
     for (uint8_t t : w.tile) ok &= t < T_COUNT;
     if (!ok) std::fprintf(stderr, "save check: bad tile\n");
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
+    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST); // building ids, then the wild block (mounds and nests)
     for (int i : w.burning) ok &= i >= 0 && size_t(i) < n;
     for (auto& c : w.cr) {
-        const bool good = c.kind < K_COUNT && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
+        const bool good = c.kind < K_COUNT && c.rune < RU_COUNT && c.arune < RU_COUNT && c.calling < CL_COUNT && c.bound <= w.kingdoms.size() && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
         if (!good && ok) std::fprintf(stderr, "save check: creature %u kind %d at %.2f,%.2f village %u follow %u\n", c.id, int(c.kind), double(c.x), double(c.y), unsigned(c.village), unsigned(c.follow));
-        ok &= good;
+        ok &= good && c.weapon <= DO_COUNT * 4 && c.armor <= DO_COUNT * 4 && c.wq < Q_COUNT && c.aq < Q_COUNT; // kit ids index the item tables
     }
     for (size_t i = 0; i < w.villages.size(); ++i) {
         const Village& v = w.villages[i];
@@ -121,7 +122,7 @@ bool World::load(const std::string& path) {
     }
     for (size_t i = 0; i < w.kingdoms.size(); ++i) {
         ok &= w.kingdoms[i].id == i + 1 && isFolk(w.kingdoms[i].kind) && w.kingdoms[i].kind < K_COUNT;
-        ok &= w.kingdoms[i].age <= 3 && w.kingdoms[i].overlord <= w.kingdoms.size();
+        ok &= w.kingdoms[i].age <= 3 && w.kingdoms[i].overlord <= w.kingdoms.size() && w.kingdoms[i].tech <= 4 && w.kingdoms[i].arcana <= 4 && w.kingdoms[i].alien <= 4;
         for (uint16_t o : w.kingdoms[i].wars) ok &= o >= 1 && o <= w.kingdoms.size();
         for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
     }
@@ -130,6 +131,8 @@ bool World::load(const std::string& path) {
               b.x >= 0 && b.y >= 0 && b.x < float(w.W) && b.y < float(w.H) && b.tx >= 0 && b.ty >= 0 && b.tx < float(w.W) && b.ty < float(w.H) && b.hp == b.hp && (b.face == 1 || b.face == -1);
         for (int i : b.path) ok &= i >= 0 && size_t(i) < n;
     }
+    for (const Heirloom& h : w.heirlooms) ok &= h.item <= DO_COUNT * 4;
+    for (const Wreck& wr : w.wrecks) ok &= wr.tile >= 0 && size_t(wr.tile) < n;
     for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;
     if (!ok) { std::fprintf(stderr, "save check: village or realm table is out of range\n"); return false; }
     w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
