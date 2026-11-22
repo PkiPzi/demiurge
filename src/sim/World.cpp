@@ -90,6 +90,8 @@ const KindDef kKinds[K_COUNT] = {
     {"Raccoon", 150, 150, 160, 0.26f, 0.12f, 20, 12, 1.5f, 3, D_OMNIVORE, false, 7, 1.f / 1100, 1000, 3, BIT(K_FROG) | BIT(K_CRAB) | BIT(K_CHICKEN), 0.4f},
     {"Seal", 120, 130, 150, 0.34f, 0.07f, 50, 25, 3.f, 0, D_GRAZER, false, 6, 1.f / 1500, 1400, 4, 0, 0.8f},
     {"Ostrich", 60, 56, 66, 0.42f, 0.14f, 70, 35, 3.f, 9, D_GRAZER, false, 9, 1.f / 1600, 1500, 3, 0, 1.f},
+    // Crabzilla: a colossal crab from the wiki's roster of boss beasts. Slow, enormous, and it tramples whatever stands in its way.
+    {"Crabzilla", 214, 70, 52, 1.7f, 0.06f, 4000, 400, 5, 55, D_PREDATOR, false, 14, 1.f / 4000, 0, 0, BIT(K_DEER) | BIT(K_BOAR) | BIT(K_SHEEP) | FOLK_MASK, 3.f},
     // Peoples: fed from their village's stores, born in villages (cool/crowd unused).
     {"Human", 236, 196, 160, 0.36f, 0.11f, 30, 45, 5, 5, D_FOLK, false, 6, 1.f / 900, 0, 0, 0, 0.6f},
     {"Mossborn", 150, 210, 140, 0.34f, 0.12f, 32, 80, 7, 6, D_FOLK, false, 7, 1.f / 1100, 0, 0, 0, 0.6f},
@@ -704,6 +706,14 @@ void World::step() {
             continue;
         }
         if (c.st[ST_SLEEP] || c.st[ST_STUN]) continue; // asleep or stunned: nothing happens
+        if (c.kind == K_CRABZILLA && ((tick + c.id) & 15) == 0) { // it tramples whatever it stands on and the tiles beside it
+            for (int oy = -1; oy <= 1; ++oy)
+                for (int ox = -1; ox <= 1; ++ox)
+                    if (in(int(c.x) + ox, int(c.y) + oy) && bld[idx(int(c.x) + ox, int(c.y) + oy)] && rng.chance(0.35f)) {
+                        const int bi = idx(int(c.x) + ox, int(c.y) + oy);
+                        if (bld[bi] != B_RUIN && bld[bi] != B_MONOLITH) bld[bi] = bld[bi] == B_FARM ? B_NONE : B_RUIN; // a monster ignores Gaia's covenant
+                    }
+        }
         if (((tick + c.id) & 7) == 0) think(c);
         if (k.diet != D_NONE || ((tick + c.id) & 1)) move(c); // fish are background life: half the steps
     }

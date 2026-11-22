@@ -466,6 +466,29 @@ WWWWBBBBBBBBBBB..
 """
 PAL['ostrich'] = {'B': (46, 44, 52), 'W': (244, 242, 236), 'K': (214, 150, 130), 'E': (22, 20, 28), 'Y': (240, 190, 90), 'L': (222, 166, 140)}
 
+HALF_CRAB = """
+.CCCCC...........
+CCRRRRC..........
+CRR..RRC...E.....
+CRR..RRC...E.....
+CCRRRRCC...K.....
+.CCRRCC..RRRRRRRR
+..CRRC.RRRRRRRRRR
+...RR.RRRRRRRRRRR
+....RRRRRRRRRRRRR
+....RRRRRRRRRWWWR
+...RRRRRRRRRRRRRR
+...RRRRRRRRRRRRRR
+..DRRRRRRRRRRRRRR
+..D.RRRRRRRRRRRRR
+.D..DDRRRRRRRRRRR
+D...D..DDRRRDDRRR
+D...D....D..D..D.
+K...K....K..K..K.
+"""
+ART['crabzilla'] = '\n'.join(r + r[::-1] for r in HALF_CRAB.strip('\n').split('\n'))
+PAL['crabzilla'] = {'R': (214, 70, 52), 'C': (244, 130, 70), 'D': (150, 40, 34), 'W': (250, 220, 190), 'E': (250, 240, 120), 'K': (60, 20, 20)}
+
 # ---- the peoples (front view, 14 x 24): M tunic on the tint layer ---------------------------------------------------------
 PEOPLE_BASE = """
 ....HHHHHH....
@@ -545,7 +568,7 @@ for n in PEOPLE:
     for st in (1, 2):
         ART[n + '_s%d' % st] = restyle(n, st); PAL[n + '_s%d' % st] = PAL[n]
 
-NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'serpent', 'troll', 'golem', 'frog', 'snake', 'turtle', 'penguin', 'crab', 'butterfly', 'undead', 'sheep', 'chicken', 'cat', 'croc', 'raccoon', 'seal', 'ostrich'] + PEOPLE
+NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'serpent', 'troll', 'golem', 'frog', 'snake', 'turtle', 'penguin', 'crab', 'butterfly', 'undead', 'sheep', 'chicken', 'cat', 'croc', 'raccoon', 'seal', 'ostrich', 'crabzilla'] + PEOPLE
 STYLED = [n + '_s%d' % st for n in PEOPLE for st in (1, 2)]
 import pixel_buildings
 BNAMES = pixel_buildings.register(ART, PAL)

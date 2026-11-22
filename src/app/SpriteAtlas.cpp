@@ -227,7 +227,7 @@ const char* spriteFile(int kind) {
         case K_RABBIT: return "rabbit"; case K_DEER: return "deer"; case K_WOLF: return "wolf"; case K_BEAR: return "bear"; case K_FISH: return "fish";
         case K_DRAGON: return "dragon"; case K_UNDEAD: return "undead"; case K_BOAR: return "boar"; case K_SERPENT: return "serpent"; case K_TROLL: return "troll";
         case K_GOLEM: return "golem"; case K_FOX: return "fox"; case K_FROG: return "frog"; case K_SNAKE: return "snake"; case K_TURTLE: return "turtle";
-        case K_PENGUIN: return "penguin"; case K_CRAB: return "crab"; case K_BUTTERFLY: return "butterfly"; case K_SHEEP: return "sheep"; case K_CHICKEN: return "chicken"; case K_CAT: return "cat"; case K_CROC: return "croc"; case K_RACCOON: return "raccoon"; case K_SEAL: return "seal"; case K_OSTRICH: return "ostrich";
+        case K_PENGUIN: return "penguin"; case K_CRAB: return "crab"; case K_BUTTERFLY: return "butterfly"; case K_SHEEP: return "sheep"; case K_CHICKEN: return "chicken"; case K_CAT: return "cat"; case K_CROC: return "croc"; case K_RACCOON: return "raccoon"; case K_SEAL: return "seal"; case K_OSTRICH: return "ostrich"; case K_CRABZILLA: return "crabzilla";
         case K_HUMAN: return "human"; case K_MOSSBORN: return "mossborn"; case K_CINDERFOLK: return "cinderfolk"; case K_DEEPWRIGHT: return "deepwright";
         case K_DAWNKIN: return "dawnkin"; case K_TIDECALLER: return "tidecaller"; case K_FROSTBORN: return "frostborn"; case K_SANDSTRIDER: return "sandstrider";
         default: return nullptr;
@@ -256,6 +256,7 @@ void paintedMetrics(int kind, float& widthS, float& feetS) {
         case K_BUTTERFLY: widthS = 2.4f, feetS = 0.3f; break;
         case K_UNDEAD: widthS = 2.8f; break;
         case K_RACCOON: widthS = 3.0f; break;
+        case K_CRABZILLA: widthS = 8.5f; break;
         case K_SEAL: widthS = 3.8f; break;
         case K_OSTRICH: widthS = 3.0f; break;
         default: widthS = 3.0f; break; // the peoples

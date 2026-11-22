@@ -81,6 +81,7 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_RACCOON, "Raccoon", 0, "Masked forager that raids frogs, crabs and hen-houses."},
      {TL_SPAWN, K_SEAL, "Seal", 0, "Lazes on the cold tundra, slow and sleek. Wolves hunt it."},
      {TL_SPAWN, K_OSTRICH, "Ostrich", 0, "Fast plains runner. Gentle until cornered, then it kicks hard."},
+     {TL_SPAWN, K_CRABZILLA, "Crabzilla", 0, "A colossal crab. Slow, nearly unkillable, and it tramples buildings and swallows anyone in reach."},
      {TL_SPAWN, K_GOLEM, "Golem", 0, "A stone guardian. Slow and nearly unkillable; smashes dragons, trolls, undead, serpents and wolves, and never harms people."},
      {TL_GRAB, 0, "Hand", ICON_MOVE, "Pick a creature up, carry it, and drop it anywhere. Anywhere."}},
     {{TL_SPAWN, K_HUMAN, "Humans", 0, "Balanced farmers and builders. Drop a few on land and they found a village."},

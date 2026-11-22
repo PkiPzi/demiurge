@@ -8,7 +8,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 26; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 27; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
