@@ -643,7 +643,7 @@ void World::diplomacy() {
         if (!k.alive) continue;
         for (size_t i = k.wars.size(); i-- > 0;) {
             uint16_t o = k.wars[i];
-            if (o > k.id && (!rules.war || rng.chance(0.10f * (0.6f + float(k.dip) / 100.f)))) {
+            if (o > k.id && (!rules.war || (!(rules.diplomacy && rules.plots) && rng.chance(0.10f * (0.6f + float(k.dip) / 100.f))))) { // with plots on, only peace talks end a war
                 int la = 0, lb = 0; // this realm's losses and the other's, read before the war closes
                 if (const War* w = activeWar(k.id, o)) la = w->a == k.id ? w->lossA : w->lossB, lb = w->a == k.id ? w->lossB : w->lossA;
                 setWar(k.id, o, false);
@@ -688,8 +688,11 @@ void World::diplomacy() {
         };
         if (rules.alliances && rules.diplomacy && k.allies.size() < 2 && k.pop >= 12 && rng.chance(0.05f * (0.5f + float(k.dip) / 100.f)))
             if (const Village* friendV = neighbour([&](uint16_t o) { return !atWar(k.id, o) && !allied(k.id, o) && kingdoms[o - 1].allies.size() < 2; })) {
-                setAlly(k.id, friendV->kingdom, true);
-                addLog(k.name + " and " + kingdoms[friendV->kingdom - 1].name + " swore an alliance", float(friendV->x), float(friendV->y));
+                if (rules.plots) startPlot(PL_ALLIANCE, k.id, friendV->kingdom);
+                else {
+                    setAlly(k.id, friendV->kingdom, true);
+                    addLog(k.name + " and " + kingdoms[friendV->kingdom - 1].name + " swore an alliance", float(friendV->x), float(friendV->y));
+                }
             }
         // (rebellions now come from falling village loyalty, in stepVillage)
         if (rules.diplomacy) {
@@ -725,6 +728,10 @@ void World::diplomacy() {
         if (!rules.war || !k.wars.empty() || k.pop < 12 || !rng.chance(aggression[k.kind - K_HUMAN] * (k.creed == 4 ? 0.4f : 1.f) * (k.customs & CU_SERENE ? 0.25f : 1.f) * (1.4f - float(k.dip) / 100.f))) continue;
         if (const Village* target = neighbour([&](uint16_t o) { return !allied(k.id, o) && k.overlord != o && kingdoms[o - 1].overlord != k.id; })) {
             const uint16_t foe = target->kingdom;
+            if (rules.diplomacy && rules.plots) { // war is plotted first
+                startPlot(PL_WAR, k.id, foe);
+                continue;
+            }
             setWar(k.id, foe, true);
             addLog(k.name + " declared war on " + kingdoms[foe - 1].name, float(target->x), float(target->y));
             for (int side = 0; side < 2; ++side) { // each side's allies are pulled in
@@ -758,7 +765,7 @@ void World::stepCiv() {
     if (tick % 32 == 0) sorcerersAct();
     for (size_t i = 0; i < villages.size(); ++i) // by index: settling adds villages, which breaks deque iterators
         if (villages[i].alive && (tick + villages[i].id * 7) % 32 == 0) stepVillage(villages[i]);
-    if (tick % (YEAR / 2) == 0) diplomacy();
+    if (tick % (YEAR / 2) == 0) diplomacy(), plotsStep();
     if (rules.diplomacy && rules.borderTheft && tick % (YEAR / 2) == 0) stealBorders();
     if (tick % (YEAR / 4) == 0) trade();
     if (tick % YEAR == 0) yearlyRecords(), researchAll();

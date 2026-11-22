@@ -196,7 +196,7 @@ struct App {
     std::string savePath, toast;
     double toastUntil = 0;
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
-    bool showBestiary = false, showRoster = false;
+    bool showBestiary = false, showRoster = false, showPlots = false;
     int rosterRealm = 0;
     bool showRecords = false, spectate = false, wantShot = false, gliding = false;
     float glideX = 0, glideY = 0;
@@ -418,7 +418,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
-    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster;
+    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
     return true;
@@ -1883,6 +1883,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_TROPHY "  World records", &showRecords);
         ImGui::Checkbox(ICON_LIST "  Bestiary", &showBestiary);
         ImGui::Checkbox(ICON_CROSSHAIRS "  Roster", &showRoster);
+        ImGui::Checkbox(ICON_SITEMAP "  Plots", &showPlots);
         ImGui::Checkbox(ICON_STAR "  Achievements", &showAch);
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         if (showStats) {
@@ -2024,6 +2025,28 @@ void App::drawUi() {
             ImGui::Separator();
             ImGui::TextDisabled("Descendants");
             down(treeId, 0);
+        }
+        ImGui::End();
+    }
+    if (showPlots) { // the schemes of the realms' rulers, with progress
+        ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.4f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({520 * scale, 360 * scale}, ImGuiCond_Appearing);
+        if (ImGui::Begin(ICON_SITEMAP "  Plots", &showPlots, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+            if (!(w.rules.plots && w.rules.diplomacy)) ImGui::TextWrapped("Turn on the Plots and Diplomacy laws (L) and realms will scheme: alliances, wars and peace talks take years to ripen.");
+            if (w.plots.empty()) ImGui::TextDisabled("No schemes afoot.");
+            static const char* iconOf[] = {"i_plot_alliance", "i_plot_war", "i_plot_peace"};
+            for (const Plot& p : w.plots) {
+                const ImVec2 o = ImGui::GetCursorScreenPos();
+                PixelBuildings::instance().drawIcon(ImGui::GetWindowDrawList(), iconOf[p.type % PL_COUNT], {o.x + 18 * scale, o.y + 18 * scale}, 34 * scale);
+                ImGui::Dummy({40 * scale, 38 * scale});
+                ImGui::SameLine();
+                ImGui::BeginGroup();
+                ImGui::Text("%s  %s  >  %s", kPlotNames[p.type % PL_COUNT], w.kingdoms[p.kingdom - 1].name.c_str(), w.kingdoms[p.target - 1].name.c_str());
+                ImGui::TextDisabled("%s, since year %lld", w.kingdoms[p.kingdom - 1].kingName.c_str(), (long long)(p.start / YEAR) + 1);
+                ImGui::ProgressBar(clamp01(p.progress / 60.f), {260 * scale, 8 * scale}, "");
+                ImGui::EndGroup();
+                ImGui::Separator();
+            }
         }
         ImGui::End();
     }

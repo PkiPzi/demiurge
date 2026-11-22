@@ -8,7 +8,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 30; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 31; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -71,7 +71,7 @@ static bool archive(World& w, Archive& a) {
     });
     a.each(w.subspecies, [&](Subspecies& sp) { a.pod(sp.kind), a.pod(sp.r), a.pod(sp.g), a.pod(sp.b), a.pod(sp.traits), a.pod(sp.genes), a.str(sp.name); });
     a.each(w.wars, [&](War& x) { a.pod(x.a), a.pod(x.b), a.pod(x.start), a.pod(x.end), a.pod(x.lossA), a.pod(x.lossB), a.str(x.name); });
-    a.vec(w.lineage), a.vec(w.heirlooms);
+    a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots);
     a.each(w.families, [&](Family& f) { a.str(f.name), a.pod(f.kind), a.pod(f.members), a.pod(f.clan); });
     a.each(w.religions, [&](Religion& r) { a.str(r.name), a.pod(r.creed), a.pod(r.followers); });
     a.each(w.relics, [&](std::string& n) { a.str(n); });
@@ -124,6 +124,7 @@ bool World::load(const std::string& path) {
         for (uint16_t o : w.kingdoms[i].wars) ok &= o >= 1 && o <= w.kingdoms.size();
         for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
     }
+    for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;
     if (!ok) { std::fprintf(stderr, "save check: village or realm table is out of range\n"); return false; }
     w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
     w.cellStart.assign(size_t(w.gw) * w.gh + 1, 0);

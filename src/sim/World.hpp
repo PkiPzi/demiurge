@@ -68,6 +68,17 @@ struct Family { // a bloodline; with enough living members it becomes a clan
 struct Lineage { // who a villager's parents were; only people born in villages have one (founders and settlers' children of founders start the tree)
     uint32_t id, mother, father;
 };
+// Plots (from the wiki): realms scheme in secret before they act. With the plots law on, alliances, wars and peace talks are plots that
+// take a few years to ripen; a ruler's diplomacy speeds them, and they fail if circumstances change.
+enum PlotType : uint8_t { PL_ALLIANCE, PL_WAR, PL_PEACE, PL_COUNT };
+extern const char* const kPlotNames[PL_COUNT];
+struct Plot {
+    uint8_t type = 0;
+    uint16_t kingdom = 0, target = 0; // the plotting realm and the realm it plots against (or with)
+    uint32_t plotter = 0;             // creature id of the ruler behind it
+    float progress = 0;               // 0..60
+    int64_t start = 0;
+};
 struct Religion { // a faith: a named expression of one of the creeds
     std::string name;
     uint8_t creed = 0;
@@ -379,6 +390,10 @@ struct World {
     std::vector<War> wars;
     std::vector<Family> families;
     std::vector<Heirloom> heirlooms;
+    std::vector<Plot> plots;
+    bool startPlot(PlotType type, uint16_t kingdom, uint16_t target);
+    bool realmsConnected(uint16_t a, uint16_t b) const; // can anyone of one realm walk to a village of the other? (a great wall says no)
+    void plotsStep(); // every half-year: plots ripen, and realms start new ones
     std::vector<Lineage> lineage; // ordered by id, so it can be searched
     const Lineage* parentsOf(uint32_t id) const {
         auto it = std::lower_bound(lineage.begin(), lineage.end(), id, [](const Lineage& l, uint32_t v) { return l.id < v; });

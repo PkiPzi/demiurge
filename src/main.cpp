@@ -360,6 +360,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--tree") o.tree = true;
         else if (a == "--bestiary") o.bestiary = true;
         else if (a == "--roster") o.roster = true;
+        else if (a == "--plots") o.plots = true;
         else if (a == "--ticks") o.ticks = atoll(val());
         else if (a == "--seed") o.seed = strtoull(val(), nullptr, 10), o.seedSet = true;
         else if (a == "--menu") o.menu = 1;

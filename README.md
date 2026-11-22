@@ -101,6 +101,7 @@ The same seed and script always give the same world (the `hash` in the report).
 - **Town plans:** each realm lays out its settlements by its own plan (free-growing, grid, rows, rings, cross, diagonals), so towns look different. Breakaways usually keep their parent's plan.
 - **Bestiary:** a window (left panel) listing every kind that has ever lived in the world, with its portrait and stats; kinds not yet seen stay "Undiscovered".
 - **Hero statues:** when a hero (one who took up a named relic) dies, their village raises a statue to them; statues make a village more loyal.
+- **Plots window:** with the Plots and Diplomacy laws on, rulers scheme: alliances, wars and peace talks are plots that take a few years to ripen (a skilled diplomat plots faster), listed with progress in the Plots window (left panel). Nothing reaches across a great wall.
 - **Banners and bushes:** every realm has a pixel-art banner (pattern and emblem from its id) in the realm list and panel. Fruit bushes grow wild on grass and in forest; villages pick them for food and the bushes reseed.
 - **Biomes:** four seed powers lay a living skin over the land: savanna (golden, acacias), jungle (everything grows), crystal (breeds ore in the hills) and candy (everyone is happier). They creep slowly and are wiped by painting terrain. Pixel-art decorations and icons.
 - **More weather and vents:** rage, magic, ash and lava clouds, plus water and acid geysers (animated pixel plumes).

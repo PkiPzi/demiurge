@@ -218,6 +218,59 @@ void World::mintOutlaws() {
     }
 }
 
+const char* const kPlotNames[PL_COUNT] = {"Alliance", "War", "Peace talks"};
+
+bool World::startPlot(PlotType type, uint16_t kingdom, uint16_t target) {
+    Kingdom& k = kingdoms[kingdom - 1];
+    if (!k.king) return false;
+    for (const Plot& p : plots)
+        if (p.kingdom == kingdom && (p.type == type || type == PL_PEACE) && p.target == target) return false; // already in the works
+    Plot p;
+    p.type = type, p.kingdom = kingdom, p.target = target, p.plotter = k.king, p.start = tick;
+    plots.push_back(p);
+    const std::string& other = kingdoms[target - 1].name;
+    addLog(k.kingName + " of " + k.name + (type == PL_ALLIANCE ? " plots an alliance with " : type == PL_WAR ? " plots war on " : " seeks peace talks with ") + other, 0, 0);
+    return true;
+}
+
+void World::plotsStep() {
+    for (size_t i = plots.size(); i-- > 0;) {
+        Plot& p = plots[i];
+        Kingdom& k = kingdoms[p.kingdom - 1];
+        Kingdom& o = kingdoms[p.target - 1];
+        const bool war = atWar(k.id, o.id);
+        const bool fails = !k.alive || !o.alive || !k.king || k.king != p.plotter || (p.type == PL_PEACE ? !war : war) || (p.type == PL_ALLIANCE && (allied(k.id, o.id) || k.allies.size() >= 2 || o.allies.size() >= 2));
+        if (fails) {
+            plots.erase(plots.begin() + long(i));
+            continue;
+        }
+        p.progress += 6.f + float(k.dip) / 20.f; // a silver-tongued ruler plots faster
+        if (p.progress < 60.f) continue;
+        const std::string a = k.name, b = o.name;
+        if (p.type == PL_ALLIANCE) setAlly(k.id, o.id, true), addLog(a + " and " + b + " swore an alliance, long in the making", 0, 0);
+        else if (p.type == PL_WAR) {
+            setWar(k.id, o.id, true);
+            addLog(a + " declared war on " + b + ", as plotted", 0, 0);
+            for (int side = 0; side < 2; ++side) { // each side's allies are pulled in
+                const uint16_t x = side ? o.id : k.id, y = side ? k.id : o.id;
+                for (uint16_t ally : std::vector<uint16_t>(kingdoms[x - 1].allies))
+                    if (ally != y && !allied(ally, y) && !atWar(ally, y)) setWar(ally, y, true);
+            }
+        } else {
+            setWar(k.id, o.id, false);
+            addLog("Peace talks between " + a + " and " + b + " ended their war", 0, 0);
+        }
+        plots.erase(plots.begin() + long(i));
+    }
+    if (!rules.diplomacy || !rules.plots) return;
+    for (auto& k : kingdoms) { // wars that have dragged on turn rulers toward the table
+        if (!k.alive || !k.king) continue;
+        for (uint16_t o : k.wars)
+            if (const War* w = activeWar(k.id, o))
+                if (tick - w->start > 2 * YEAR && rng.chance(0.3f)) startPlot(PL_PEACE, k.id, o);
+    }
+}
+
 void World::riseDead() {
     const size_t gi = size_t(rng.below(int(graves.size())));
     const Grave g = graves[gi];
@@ -231,6 +284,15 @@ void World::riseDead() {
 }
 
 // Rulers scheme: a sharp tongue and a dagger. The victim's realm names a new ruler at the next half-year.
+bool World::realmsConnected(uint16_t a, uint16_t b) const {
+    for (const Village& u : villages) {
+        if (!u.alive || u.planned || u.kingdom != a) continue;
+        for (const Village& v : villages)
+            if (v.alive && !v.planned && v.kingdom == b && u.d(v.x, v.y) != 0xFFFF) return true;
+    }
+    return false;
+}
+
 void World::plot() {
     std::vector<Kingdom*> alive;
     for (auto& k : kingdoms)
@@ -241,7 +303,7 @@ void World::plot() {
     for (uint16_t o : plotter.wars) victim = &kingdoms[o - 1]; // an enemy first
     if (!victim || !victim->alive || !victim->king) {
         victim = alive[size_t(rng.below(int(alive.size())))];
-        if (victim == &plotter) return;
+        if (victim == &plotter || !realmsConnected(plotter.id, victim->id)) return; // no reaching across a great wall
     }
     if (!rng.chance(0.35f + 0.4f * (1.f - float(victim->dip) / 100.f))) return; // a skilled diplomat sees it coming
     for (auto& c : cr)
@@ -260,7 +322,7 @@ void World::stealBorders() {
         for (auto& b : villages) {
             if (!b.alive || b.planned || b.kingdom == a.kingdom || allied(a.kingdom, b.kingdom)) continue;
             const float d2 = float((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
-            if (d2 > 20.f * 20.f || float(a.pop) < float(b.pop) * 1.15f + 2.f) continue;
+            if (d2 > 20.f * 20.f || float(a.pop) < float(b.pop) * 1.15f + 2.f || a.d(b.x, b.y) == 0xFFFF) continue;
             int taken = 0;
             for (int n = 0; n < 60; ++n) {
                 const int x = a.x + rng.below(17) - 8, y = a.y + rng.below(17) - 8;
