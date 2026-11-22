@@ -103,6 +103,10 @@ const KindDef kKinds[K_COUNT] = {
     {"Evil mage", 170, 40, 50, 0.42f, 0.10f, 140, 150, 5, 0, D_PREDATOR, false, 12, 0.f, 0, 0, FOLK_MASK, 1.f},
     {"White mage", 244, 244, 250, 0.42f, 0.10f, 100, 200, 5, 0, D_NONE, false, 8, 0.f, 0, 0, 0, 1.f},
     {"Plague doctor", 60, 54, 70, 0.42f, 0.10f, 80, 120, 5, 0, D_NONE, false, 8, 0.f, 0, 0, 0, 1.f},
+    // Bound by summoning circles (or free, if a god raised them): they guard against monsters and, bound to a realm, fight its enemies. They never hunger. Spectres fade within two years.
+    {"Fire elemental", 255, 130, 40, 0.6f, 0.13f, 150, 300, 0, 16, D_NONE, false, 12, 0.f, 0, 0, 0, 0.f},
+    {"Storm elemental", 150, 190, 255, 0.7f, 0.17f, 120, 300, 0, 14, D_NONE, false, 14, 0.f, 0, 0, 0, 0.f, true},
+    {"Spectre", 170, 220, 230, 0.4f, 0.15f, 55, 1.4f, 0, 10, D_NONE, false, 10, 0.f, 0, 0, 0, 0.f},
     // Peoples: fed from their village's stores, born in villages (cool/crowd unused).
     {"Human", 236, 196, 160, 0.36f, 0.11f, 30, 45, 5, 5, D_FOLK, false, 6, 1.f / 900, 0, 0, 0, 0.6f},
     {"Mossborn", 150, 210, 140, 0.34f, 0.12f, 32, 80, 7, 6, D_FOLK, false, 7, 1.f / 1100, 0, 0, 0, 0.6f},
@@ -518,6 +522,7 @@ void World::think(Creature& c) {
         return;
     }
     if (k.diet == D_FOLK) return thinkFolk(c);
+    if (c.bound || (c.kind >= K_FIREEL && c.kind <= K_SPECTRE)) return thinkBound(c);
     auto roam = [&](float r) {
         float x = c.x + rng.range(-r, r), y = c.y + rng.range(-r, r);
         if (!passable(k, x, y)) return false;
@@ -556,6 +561,7 @@ void World::think(Creature& c) {
             if (bd < 1.5f * 1.5f) {
                 hurt(*prey, isFolk(prey->kind) && prey->armor ? hit * (1.f - armorGuard(prey->armor, prey->aq)) : hit); // armour turns monsters' blows too
                 if (c.traits & TR_VENOM) prey->st[ST_POISON] = std::max<uint16_t>(prey->st[ST_POISON], 300);
+                if (isFolk(prey->kind) && prey->arune) runeStrike(c, *prey, hit);
                 addFx(FX_HIT, prey->x, prey->y, 0);
                 if (c.kind == K_DRAGON) // dragon fire
                     for (int n = 0; n < 4; ++n) ignite(int(prey->x) + rng.below(5) - 2, int(prey->y) + rng.below(5) - 2);

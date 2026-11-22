@@ -26,7 +26,8 @@ float weaponPower(int item, int q) { return item >= 1 && item <= 12 ? kPower[ite
 float weaponRange(int item) { return item >= 1 && item <= 12 ? kRange[item - 1] : 1.5f; }
 float armorGuard(int item, int q) { return item >= 1 && item <= 12 ? std::min(0.8f, kGuard[item - 1] * kQual[std::clamp(q, 0, Q_COUNT - 1)]) : 0.f; }
 
-std::string itemLabel(int item, int q, uint16_t seed, bool armor) {
+std::string itemLabel(int item, int q, uint16_t seed, bool armor, int rune) {
+    const std::string of = rune > 0 && rune < RU_COUNT ? std::string(" of ") + kRuneNames[rune] : std::string();
     if (item < 1 || item > 12) return "nothing";
     const std::string base = armor ? kArmors[item - 1] : kWeapons[item - 1];
     if (q >= Q_LEGEND) {
@@ -35,10 +36,10 @@ std::string itemLabel(int item, int q, uint16_t seed, bool armor) {
         static const char* postA[5] = {"ward", "shroud", "bastion", "aegis", "mantle"};
         const uint32_t h = uint32_t(seed) * 2654435761u + (armor ? 977u : 0u);
         std::string n = std::string(pre[(h >> 6) % 12]) + (armor ? postA[(h >> 14) % 5] : postW[itemDoctrine(item)][(h >> 14) % 5]);
-        return n + " (" + base + ")";
+        return n + " (" + base + ")" + of;
     }
     static const char* qn[] = {"", "fine ", "rare ", "epic "};
-    return std::string(qn[std::clamp(q, 0, 3)]) + base;
+    return std::string(qn[std::clamp(q, 0, 3)]) + base + of;
 }
 
 void World::rollStats(Creature& c) {
@@ -74,11 +75,12 @@ void World::outfit(Creature& c, Village& v) {
         const bool better = !have || (slot ? armorGuard(item, 0) > armorGuard(have, haveQ) * 1.02f : weaponPower(item, 0) > weaponPower(have, haveQ) * 1.02f);
         if (!better || v.arms < cost) continue;
         v.arms -= cost;
-        const float lk = 1.f + float(v.gear()) + float(c.warfare) / 100.f + std::min(3.f, v.rare / 15.f); // forges, fighters and rare metals all help the odds
+        const float lk = 1.f + float(v.gear() + v.forges) + float(c.warfare) / 100.f + std::min(3.f, v.rare / 15.f); // forges, fighters and rare metals all help the odds
         v.rare = std::max(0.f, v.rare - 1.f);
         const float roll = rng.range(0.f, 1.f);
         const uint8_t q = roll < 0.0006f * lk ? Q_LEGEND : roll < 0.006f * lk ? Q_EPIC : roll < 0.04f * lk ? Q_RARE : roll < 0.18f * lk ? Q_FINE : Q_COMMON;
         have = uint8_t(item), haveQ = q, haveSeed = uint16_t(rng.below(65536));
+        (slot ? c.arune : c.rune) = uint8_t(k.arcana >= 2 && q >= Q_RARE && rng.chance(0.3f) ? 1 + rng.below(RU_COUNT - 1) : 0); // fine kit from a realm of rune-craft may come graved
         if (q >= Q_EPIC) addLog(nameOf(c) + " of " + v.name + " was given " + itemLabel(have, haveQ, haveSeed, slot), c.x, c.y);
     }
 }
@@ -98,7 +100,7 @@ void World::researchAll() {
     for (auto& v : villages) {
         if (!v.alive || v.planned) continue;
         machinery[v.kingdom] += 0.6f * float(v.mines) + 0.3f * float(v.mills) + 0.15f * float(v.towers) + 0.01f * v.arms;
-        lore[v.kingdom] += 0.4f * float(v.libraries);
+        lore[v.kingdom] += 0.4f * float(v.libraries) + 0.3f * float(v.archives);
     }
     static const float need[4] = {120.f, 700.f, 3000.f, 10000.f};
     for (auto& k : kingdoms) {

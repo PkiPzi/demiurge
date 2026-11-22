@@ -46,6 +46,8 @@ void runScript(World& w, const std::string& script) {
         } else if (verb == "law") { // law <id> 0|1, or maxpeople N / gaia N
             for (int i = 0; i < kLawCount; ++i)
                 if (what == kLaws[i].id) w.rules.*(kLaws[i].flag) = x != 0;
+        } else if (verb == "arcana") { // arcana N [focus]: every realm masters sorcery to level N (a test aid), and r = 2 tilts it toward sorcery
+            for (auto& k : w.kingdoms) k.arcana = uint8_t(std::clamp(x, 0, 4)), k.focus = uint8_t(r == 2 ? 2 : k.focus);
         } else if (verb == "maxpeople") {
             w.rules.maxPeople = x;
         } else if (verb == "gaia") {
@@ -79,6 +81,8 @@ static void report(const World& w) {
     for (size_t i = 0; i < w.bld.size(); ++i)
         if (w.bld[i] == B_WONDER && ++wonders == 1) wx = int(i) % w.W, wy = int(i) / w.W;
     if (wonders) std::printf("\n  WONDER first at %d,%d", wx, wy);
+    for (size_t i = 0; i < w.bld.size(); ++i)
+        if (w.bld[i] == B_CIRCLE) { std::printf("\n  CIRCLE first at %d,%d", int(i) % w.W, int(i) / w.W); break; }
     std::printf("\n  CIV  kingdoms=%d villages=%d houses=%d farms=%d wonders=%d log=%zu", kin, vil, houses, farms, wonders, w.log.size());
     const Village* top = nullptr;
     for (auto& v : w.villages)
@@ -96,7 +100,7 @@ static void report(const World& w) {
             if (k.alive) std::printf("\n  REALM %s focus=%d tech=%d(%.0f) arcana=%d(%.0f)", k.name.c_str(), k.focus, k.tech, k.techPts, k.arcana, k.arcPts);
     }
     {
-        static const char* bn[] = {"", "hall", "house", "farm", "ruin", "mill", "tower", "dock", "mine", "wonder", "monolith", "library", "statue", "temple", "barracks", "market", "well", "dummy", "stockpile", "bonfire", "spire", "battery"};
+        static const char* bn[] = {"", "hall", "house", "farm", "ruin", "mill", "tower", "dock", "mine", "wonder", "monolith", "library", "statue", "temple", "barracks", "market", "well", "dummy", "stockpile", "bonfire", "spire", "battery", "circle", "forge", "archive"};
         int counts[sizeof bn / sizeof bn[0]] = {};
         for (uint8_t b : w.bld) ++counts[std::min<size_t>(b, sizeof bn / sizeof bn[0] - 1)];
         std::printf("\n  BLDS ");
@@ -295,6 +299,113 @@ static int selfTest() {
         CHECK(kKinds[K_GOLEM].prey & BIT64(K_TROLL)); // guardians hunt monsters
         CHECK((kKinds[K_WOLF].prey & BIT64(K_SHEEP)) && kKinds[K_OSTRICH].diet == D_GRAZER && (kKinds[K_CROC].prey & FOLK_MASK)); // livestock is prey, crocodiles are dangerous
         CHECK(!(kKinds[K_GOLEM].prey & FOLK_MASK)); CHECK((kKinds[K_DRAGON].prey & BIT64(K_SANDSTRIDER)) && (kKinds[K_CROC].prey & BIT64(K_FROSTBORN))); // every people is prey, not just the first few    // and never people
+    }
+
+    { // sorcery doctrine: runes, spells, forges, summoning circles, bound guardians and great rituals
+        World m;
+        m.generateBox(96, 64, 3, K_HUMAN, K_CINDERFOLK, 4);
+        m.rules.storms = false;
+        for (int i = 0; i < 6 * YEAR; ++i) m.step();
+        CHECK(m.kingdoms.size() >= 2 && !m.villages.empty());
+        Village* vil = nullptr;
+        for (auto& v : m.villages) if (v.alive && !v.planned && v.kingdom == 1) vil = &v;
+        CHECK(vil);
+        Kingdom& realm = m.kingdoms[0];
+        for (auto& k : m.kingdoms) k.arcana = 3;
+        auto folk = [&](int n) { // the nth adult of the village
+            for (auto& c : m.cr) if (!c.dead && c.village == vil->id && c.age >= kKinds[c.kind].adultAge && n-- == 0) return &c;
+            return static_cast<Creature*>(nullptr);
+        };
+        Creature *a = folk(0), *d = folk(1);
+        CHECK(a && d);
+        // runes: vampiric heals the striker, flame sets the struck alight, an armour ward raises a shield
+        a->hp = 10.f, a->rune = RU_VAMP, d->arune = RU_NONE;
+        m.runeStrike(*a, *d, 40.f);
+        CHECK(a->hp > 19.f);
+        a->rune = RU_FLAME, d->st[ST_BURN] = 0;
+        for (int i = 0; i < 60; ++i) m.runeStrike(*a, *d, 5.f);
+        CHECK(d->st[ST_BURN] > 0);
+        a->rune = RU_NONE, d->arune = RU_WARD, a->st[ST_SHIELD] = d->st[ST_SHIELD] = 0;
+        for (int i = 0; i < 60; ++i) m.runeStrike(*a, *d, 5.f);
+        CHECK(d->st[ST_SHIELD] > 0);
+        CHECK(itemLabel(3, Q_FINE, 0, false, RU_FROST) == "fine iron sword of Frost");
+        // spells: a firebolt hurts a troll and goes on cooldown; mend heals a wounded friend; chain lightning leaps between foes
+        Creature* troll = m.spawn(K_TROLL, a->x + 4.f, a->y);
+        CHECK(troll);
+        const uint32_t tid = troll->id;
+        auto trollHp = [&](uint32_t id) { for (auto& c : m.cr) if (c.id == id) return c.hp; return -1.f; };
+        m.step(); // rebuilds the spatial hash that spells search
+        a = folk(0), a->calling = CL_EMBER, a->cd[0] = 0;
+        const float hp0 = trollHp(tid);
+        m.sorcerersAct();
+        CHECK(trollHp(tid) < hp0 - 15.f && folk(0)->cd[0] > 0);
+        a = folk(0), d = folk(1);
+        a->calling = CL_LIGHT, d->hp = m.maxHp(*d) * 0.3f, d->x = a->x + 2.f, d->y = a->y;
+        for (auto& c : m.cr) if (c.id == tid) c.dead = true;
+        a->frozen = d->frozen = 1000; // hold them still while the hash is rebuilt
+        m.step();
+        a = folk(0), d = folk(1), d->hp = m.maxHp(*d) * 0.3f, a->cd[0] = a->cd[1] = a->cd[2] = 0;
+        const float before = d->hp;
+        m.sorcerersAct();
+        CHECK(folk(1)->hp > before + 10.f);
+        for (int i = 0; i < 3; ++i) m.spawn(K_TROLL, a->x + 4.f + float(i), a->y);
+        m.step();
+        a = folk(0), a->calling = CL_STORM, a->cd[0] = a->cd[1] = a->cd[2] = 0;
+        m.sorcerersAct();
+        int struck = 0;
+        for (auto& c : m.cr) if (c.kind == K_TROLL && !c.dead && c.hp < m.maxHp(c) - 5.f) ++struck;
+        CHECK(struck >= 2);
+        for (auto& c : m.cr) if (c.kind == K_TROLL) c.dead = true;
+        // the forge tempers kit and graves runes; the circle and archive are raised too
+        vil->tier = 1, vil->libraries = 1, vil->stone = 900, vil->wood = 100;
+        d = folk(1), d->weapon = 3, d->wq = Q_COMMON, d->armor = 3, d->aq = Q_FINE;
+        for (int i = 0; i < 300; ++i) vil->stone = 900, vil->arms = 30.f, m.arcaneBuild(*vil, realm);
+        int forges = 0, circles = 0, archives = 0;
+        for (uint8_t b : m.bld) forges += b == B_FORGE, circles += b == B_CIRCLE, archives += b == B_ARCHIVE;
+        CHECK(forges >= 1 && circles >= 1 && archives >= 1);
+        bool improved = false;
+        for (auto& c : m.cr) if (!c.dead && c.village == vil->id && (c.wq > Q_COMMON || c.rune || c.arune || c.aq > Q_FINE)) improved = true;
+        CHECK(improved);
+        // a god's circle binds a guardian to the realm; it smites a troll beside the village and leaves the people alone
+        m.power(P_CIRCLE, vil->x + 2, vil->y + 2, 1);
+        int guards = 0;
+        for (auto& c : m.cr) guards += !c.dead && c.bound == realm.id;
+        CHECK(guards >= 1);
+        Creature* t2 = m.spawn(K_TROLL, float(vil->x) + 3.f, float(vil->y) + 3.f);
+        CHECK(t2);
+        const uint32_t t2id = t2->id;
+        for (int i = 0; i < 160 && trollHp(t2id) > 0.f; ++i) {
+            for (auto& c : m.cr) if (isFolk(c.kind)) c.food = 1.f;
+            m.step();
+        }
+        CHECK(trollHp(t2id) < kKinds[K_TROLL].maxHp * 0.9f); // dead (-1) or badly hurt
+        // great rituals: a realm at war with high arcana works a storm or a spectral host; the chronicle and the world show it
+        m.removeWalls();
+        int mages = 0;
+        for (auto& c : m.cr) if (!c.dead && isFolk(c.kind) && m.kingdomOf(c) == realm.id && mages < 3) c.calling = CL_LIGHT, ++mages;
+        m.setWar(1, 2, true);
+        const size_t logs = m.log.size();
+        for (int tries = 0; tries < 60; ++tries) {
+            realm.ritualTick = -10 * YEAR;
+            m.greatRitual(realm);
+        }
+        bool storm = false, host = false;
+        for (size_t i = logs; i < m.log.size(); ++i) storm |= m.log[i].text.find("Storm of Judgement") != std::string::npos, host |= m.log[i].text.find("Spectral Host") != std::string::npos;
+        int spectres = 0;
+        for (auto& c : m.cr) spectres += !c.dead && c.kind == K_SPECTRE && c.bound == realm.id;
+        CHECK(storm && host && spectres > 0);
+        // runes, bound guardians and callings survive a save
+        Creature* rc = folk(0);
+        rc->rune = RU_FROST, rc->arune = RU_VAMP, rc->calling = CL_WARDEN, rc->cd[2] = 7;
+        const std::string f2 = "/tmp/demiurge-selftest-arcane.dmg";
+        CHECK(m.save(f2));
+        World r;
+        CHECK(r.load(f2));
+        bool same = false, boundBack = false;
+        for (auto& c : r.cr) same |= c.id == rc->id && c.rune == RU_FROST && c.arune == RU_VAMP && c.calling == CL_WARDEN && c.cd[2] == 7, boundBack |= c.bound == realm.id;
+        CHECK(same && boundBack && r.kingdoms[0].ritualTick == realm.ritualTick);
+        std::remove(f2.c_str());
+        CHECK(K_COUNT <= 64);
     }
 
     { // world laws: each one changes an outcome you can measure
