@@ -699,6 +699,10 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--zoom") o.zoom = float(atof(val()));
         else if (a == "--at") std::sscanf(val(), "%f,%f", &o.atX, &o.atY);
         else if (a == "--tab") o.tab = atoi(val());
+        else if (a == "--run") o.run = true;
+        else if (a == "--no-anim") o.noAnim = true;
+        else if (a == "--drop") o.dropScript = o.run = true;
+        else if (a == "--burst") std::sscanf(val(), "%d,%d", &o.burst, &o.burstStep);
         else if (a == "--window") std::sscanf(val(), "%dx%d", &o.width, &o.height);
         else o.help = true;
     }
@@ -716,7 +720,7 @@ int main(int argc, char** argv) {
                   "  --headless --ticks N        run without a window and print a report\n"
                   "  --selftest                  run the built-in checks\n"
                   "  --menu / --no-menu          force the main menu on or off\n"
-                  "  --screenshot F.png [--frames N --warmup TICKS --zoom PX --at X,Y --tab N --window WxH --inspect]");
+                  "  --screenshot F.png [--frames N --warmup TICKS --zoom PX --at X,Y --tab N --window WxH --inspect --run --drop --burst N,STEP]");
         return 0;
     }
     if (opt.selftest) return selfTest();

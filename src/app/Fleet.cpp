@@ -52,6 +52,11 @@ void drawSeaLife(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
         const float bob = std::sin(time * 2.2f + float(b.id)) * 0.035f * zoom;
         const std::string nm = std::string("b_boat_") + kinds[b.type % BT_COUNT] + (b.face > 0 ? "_r_" : "_l_") + std::to_string(int(time * (moving ? 5.f : 2.f) + float(b.id)) % 3);
         dl->AddEllipseFilled({p.x, p.y + zoom * 0.1f}, {zoom * (b.type == BT_WAR ? 1.1f : 0.75f), zoom * 0.18f}, IM_COL32(10, 40, 70, 60), 0, 12); // shadow on the water
+        if (zoom >= 6) // ripples spreading from the hull (wider and faster while sailing)
+            for (int r = 0; r < 2; ++r) {
+                const float u = std::fmod(time * (moving ? 0.9f : 0.45f) + float(r) * 0.5f + float(b.id) * 0.13f, 1.f);
+                dl->AddEllipse({p.x, p.y + zoom * 0.18f}, {zoom * (0.55f + 0.5f * u) * (b.type == BT_WAR ? 1.3f : 1.f), zoom * (0.14f + 0.1f * u)}, IM_COL32(235, 247, 255, int(95.f * (1.f - u))), 0, 16, 1.f);
+            }
         pb.draw(dl, nm, {p.x, p.y + zoom * 0.25f + bob}, zoom * 1.4f, night, realm); // a little larger than a tile, like the people on it
         if (zoom >= 9 && b.hp < kBoatHpMax[b.type % BT_COUNT] * 0.99f) {
             const float bw = zoom * 0.5f, by = p.y - zoom * 1.4f;

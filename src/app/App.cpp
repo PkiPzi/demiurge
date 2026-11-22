@@ -21,6 +21,7 @@
 #include "app/Fleet.hpp"
 #include "app/MapShader.hpp"
 #include "app/Sprites.hpp"
+#include "app/Anim.hpp"
 #include "app/Options.hpp"
 #include "imgui.h"
 #include "app/CultureUi.hpp"
@@ -218,6 +219,12 @@ struct App {
     bool running = true, paused = false;
     int speed = 0, tab = 0, brush = 3;
     double acc = 0, tps = 0;
+    Anim anim;                  // render-side creature animation and particles
+    double animNow = 0;
+    float frameDt = 0.016f;         // the animation clock: wall time, or a fixed 60 fps clock under --run
+    uint32_t prevGrabbed = 0;
+    void loadAnimSettings();
+    void saveAnimSettings();
     Tool tool = kInspect;
     uint32_t selected = 0;
     uint16_t selectedVillage = 0;
@@ -444,7 +451,11 @@ bool App::init(const Options& o) {
     if (!opt.load.empty()) loadWorld(opt.load);
     runScript(w, opt.script);
     for (int i = 0; i < opt.warmup; ++i) w.step();
+    if (opt.dropScript)
+        for (const Creature& c : w.cr) anim.drop(c.id, true); // --drop: the script's creatures fall from the sky
     w.fx.clear(); // nothing to animate from before the window opened
+    loadAnimSettings();
+    if (opt.noAnim) anim.on = false;
     if (opt.tab >= 0) tab = std::min(opt.tab, TAB_WORLD);
     menu = opt.menu == 1 || (opt.menu == -1 && opt.screenshot.empty() && opt.load.empty() && opt.script.empty() && opt.warmup == 0 && opt.tab < 0 && !opt.seedSet);
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
@@ -481,7 +492,19 @@ void App::newWorld(int ww, int hh, uint64_t seed) {
 }
 
 // The world was replaced (new or loaded): size the map texture to it and reset the view.
+void App::loadAnimSettings() {
+    if (!opt.screenshot.empty()) return; // pictures always show the defaults
+    std::ifstream in(saveBase + "anim.txt");
+    int on = 1, q = 2;
+    if (in >> on >> q) anim.on = on != 0, anim.quality = std::clamp(q, 0, 2);
+}
+void App::saveAnimSettings() {
+    std::ofstream out(saveBase + "anim.txt");
+    out << int(anim.on) << " " << anim.quality << "\n";
+}
+
 void App::worldChanged() {
+    anim.reset();
     const int ww = w.W, hh = w.H;
     bufA.assign(size_t(ww) * hh, 0), bufB.assign(size_t(ww) * hh, 0);
     mapH = std::max(1, mapW * hh / ww);
@@ -540,7 +563,8 @@ void App::renderMap(int fw, int fh, float cx, float cy, float z, bool minimap) {
     glUniform2f(u("uCam"), cx, cy);
     glUniform2f(u("uScreen"), float(fw), float(fh));
     glUniform1f(u("uZoom"), z);
-    glUniform1f(u("uTime"), float(SDL_GetTicks()) * 0.001f);
+    glUniform1f(u("uTime"), float(animNow));
+    glUniform1f(u("uAnim"), anim.on ? 1.f : 0.f);
     glUniform1f(u("uWinter"), skyWinter);
     glUniform1f(u("uAutumn"), skyAutumn);
     glUniform1f(u("uRealms"), showRealms ? 1.f : 0.f);
@@ -585,8 +609,10 @@ void App::useTool(float tx, float ty, bool pressed) {
         case TL_SPAWN:
             if (pressed || ++spawnTimer % 5 == 0) {
                 float r = pressed ? 0.f : float(brush);
-                if (Creature* sp = w.spawn(Kind(tool.arg), tx + w.rng.range(-r, r), ty + w.rng.range(-r, r)))
+                if (Creature* sp = w.spawn(Kind(tool.arg), tx + w.rng.range(-r, r), ty + w.rng.range(-r, r))) {
+                    anim.drop(sp->id, true);
                     if (w.rules.dropOfThought && isFolk(sp->kind)) w.addFx(FX_SPARK, sp->x, sp->y, 1.6f), sp->hp = w.maxHp(*sp); // floats down on a cloud of life
+                }
             }
             break;
         case TL_PAN: break;
@@ -594,7 +620,7 @@ void App::useTool(float tx, float ty, bool pressed) {
             if (pressed)
                 if (Creature* c = w.nearest(tx, ty, std::max(1.5f, 12.f / zoom))) grabbed = c->id;
             for (Creature& c : w.cr)
-                if (c.id == grabbed) c.x = c.tx = clampf(tx, 0, w.W - 0.01f), c.y = c.ty = clampf(ty, 0, w.H - 0.01f), c.follow = 0;
+                if (c.id == grabbed) c.x = c.tx = clampf(tx, 0, w.W - 0.01f), c.y = c.ty = clampf(ty, 0, w.H - 0.01f), c.follow = 0, anim.hold(c.id);
             break;
         }
         case TL_POWER:
@@ -644,7 +670,7 @@ void App::input() {
     }
     if (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0))
         camX -= io.MouseDelta.x / zoom, camY -= io.MouseDelta.y / zoom, follow = gliding = false;
-    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) grabbed = 0;
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && grabbed) anim.release(grabbed), grabbed = 0;
     if (tool.type == TL_INSPECT || tool.type == TL_PAN) { // left-drag moves the map; a click that never moved selects
         static ImVec2 pressAt;
         static bool dragged = false;
@@ -767,6 +793,12 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                             const int alpha = int((b == B_BONFIRE ? 50 + 40 * nightAmt : 25 + 40 * pulse) * (b == B_BONFIRE ? 1.f : 1.f));
                             dl->AddCircleFilled({c.x, gy}, z * (0.5f + 0.25f * pulse), (gl & 0x00FFFFFF) | (ImU32(alpha) << IM_COL32_A_SHIFT), 16);
                         }
+                        if (b == B_HOUSE && anim.on && z >= 10 && n > 0.3f && (nightAmt > 0.2f || winter > 0.25f)) // a chimney puff on cold or dark evenings
+                            for (int s = 0; s < 2; ++s) {
+                                float ph = time * 0.35f + s * 0.5f + n * 3.f;
+                                ph -= std::floor(ph);
+                                dl->AddCircleFilled({c.x + z * 0.18f + std::sin(ph * 6.f + float(s)) * z * 0.08f + ph * z * 0.15f, foot.y - z * 0.85f - ph * z * 0.8f}, z * (0.04f + 0.09f * ph), IM_COL32(220, 220, 228, int(110 * (1.f - ph))), 8);
+                            }
                         if (b == B_HALL && z >= 8)
                             for (int s = 0; s < 3; ++s) { // smoke from the hearth
                                 float ph = time * 0.25f + s / 3.f + n;
@@ -910,8 +942,10 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                 const float sz = t == T_GRASS ? 0.5f : 1.f;
                 const ImU32 tc = t == T_SWAMP ? IM_COL32(int(250 * nt[0]), int(222 * nt[1]), int(196 * nt[2]), 255) : tint; // swamp trees are murkier
                 if (z >= 9) dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.3f}, {z * 0.42f * sz, z * 0.13f * sz}, IM_COL32(0, 0, 0, 30), 0, 10); // sun from the north-west: shadows fall south-east
-                if (n2 < 0.45f || t == T_TUNDRA) sc.draw(dl, SceneAtlas::CONIFER, snow > 0.35f ? 1 : 0, var, c, z, sz, tc);
-                else sc.draw(dl, SceneAtlas::BROAD, winter > 0.45f ? 2 : autumn * (0.4f + n) > 0.35f ? 1 : 0, var, c, z, sz, tc);
+                // trees sway in a wind that gusts across the land: a lean that varies with place and time
+                const float sway = anim.on && z >= 9.f ? (std::sin(time * 1.5f + float(x) * 0.35f + float(y) * 0.2f) * 0.6f + std::sin(time * 3.1f + n * 20.f) * 0.25f) * z * 0.035f * sz : 0.f;
+                if (n2 < 0.45f || t == T_TUNDRA) sc.draw(dl, SceneAtlas::CONIFER, snow > 0.35f ? 1 : 0, var, c, z, sz, tc, sway * 0.7f);
+                else sc.draw(dl, SceneAtlas::BROAD, winter > 0.45f ? 2 : autumn * (0.4f + n) > 0.35f ? 1 : 0, var, c, z, sz, tc, sway);
             } else if (t == T_GLOW) { // glowwood: pale trunks, shining crowns that ignore the night
                 const float pulse = 0.5f + 0.5f * std::sin(time * 1.5f + n * TAU), h = z * (0.8f + n * 0.5f);
                 const int bright = int(228 + 27 * pulse);
@@ -953,6 +987,7 @@ void App::drawFx(ImDrawList* dl) {
     const double now = ImGui::GetTime();
     for (const Fx& f : w.fx) {
         playFx(f);
+        anim.fx(w, f);
         if (fxs.size() < 256) fxs.push_back({f, now});
     }
     w.fx.clear();
@@ -1086,7 +1121,7 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
 }
 
 void App::drawWorld() {
-    const float time = float(SDL_GetTicks()) * 0.001f;
+    const float time = float(animNow);
     const float nightAmt = night(), season = w.season();
     const float nt[3] = {lerp(1.f, 0.56f, nightAmt), lerp(1.f, 0.62f, nightAmt), lerp(1.f, 0.86f, nightAmt)};
     const float winter = clamp01(1.f - std::fabs(season - 0.875f) / 0.125f), autumn = clamp01(1.f - std::fabs(season - 0.625f) / 0.125f);
@@ -1135,8 +1170,9 @@ void App::drawWorld() {
             const ImVec2 p = toScreen(v.x + 0.5f, v.y + 0.5f);
             const float s = 5.f + 2.5f * v.tier;
             dl->AddLine({p.x, p.y + s * 0.6f}, {p.x, p.y - s}, IM_COL32(20, 20, 26, 255), 2.f);
-            dl->AddTriangleFilled({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f}, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255));
-            dl->AddTriangle({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f}, IM_COL32(20, 20, 26, 255));
+            const float fw = anim.on ? std::sin(time * 4.f + v.x * 0.7f) * s * 0.18f : 0.f; // the pennant ripples
+            dl->AddTriangleFilled({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255));
+            dl->AddTriangle({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(20, 20, 26, 255));
         }
     if (const Village* v = w.village(selectedVillage)) dl->AddCircle(toScreen(v->x + 0.5f, v->y + 0.5f), 7 * zoom, IM_COL32(255, 255, 255, 200), 0, 2.f);
 
@@ -1148,6 +1184,8 @@ void App::drawWorld() {
     float hoverD = std::max(1.f, 14.f / zoom);
     hoverD *= hoverD;
     shadows.assign(size_t(w.W) * 2 * size_t(w.H) * 2, 0);
+    if (anim.on) anim.begin(w, animNow, frameDt, camX, camY, zoom, disp), anim.drawGround(dl, nt);
+    auto nightMul = [&](ImU32 col) { return IM_COL32(int(((col >> 0) & 255) * nt[0]), int(((col >> 8) & 255) * nt[1]), int(((col >> 16) & 255) * nt[2]), 255); };
     for (const Creature& c : w.cr) {
         if (c.id == selected) sel = &c;
         if (float d = (c.x - mouseTile.x) * (c.x - mouseTile.x) + (c.y - mouseTile.y) * (c.y - mouseTile.y); d < hoverD) hoverD = d, hover = &c;
@@ -1170,13 +1208,22 @@ void App::drawWorld() {
         const unsigned tool = folk && c.age >= k.adultAge && c.job == J_FOOD ? 1u : c.job == J_WOOD ? 2u : c.job == J_STONE ? 3u : 0u;
         unsigned flags = (crowd++ >= 2 ? CF_NOSHADOW : 0) | (folk && c.kills >= 15 ? CF_HERO : 0) | (folk && c.job == J_SOLDIER ? CF_SOLDIER : 0) | (realm && realm->king == c.id ? CF_KING : 0) |
                          (zoom >= 8 ? unsigned(c.carry) << CF_CARRY_SHIFT : 0) | (walking ? CF_MOVING : 0) | (folk && zoom >= 8 ? tool << CF_TOOL_SHIFT : 0) | (folk && realm ? unsigned(realm->age & 3) << CF_TIER_SHIFT : 0u) | (folk ? unsigned(c.calling & 7) << CF_CALL_SHIFT : 0u);
-        ImU32 trim = realm ? C(realm->r, realm->g, realm->b) : c.kind == K_UNDEAD ? C(70, 84, 70) : C(214, 214, 214);
+        const ImU32 trimRaw = realm ? IM_COL32(realm->r, realm->g, realm->b, 255) : c.kind == K_UNDEAD ? IM_COL32(70, 84, 70, 255) : IM_COL32(214, 214, 214, 255);
+        ImU32 trim = nightMul(trimRaw);
+        Anim::Out ao;
+        float face = c.tx < c.x ? -1.f : 1.f;
+        const AnimPose* pose = nullptr;
+        if (anim.on) { // gliding position, walk cycle, idle, drops, hits: see Anim.hpp
+            anim.pose(c, w, rad / zoom, trimRaw, ao);
+            p = toScreen(ao.x, ao.y), face = ao.face, pose = &ao.pose;
+            if (ao.pose.moving) flags |= CF_MOVING; else flags &= ~unsigned(CF_MOVING);
+        }
         float tn[3] = {nt[0], nt[1], nt[2]};
         if (c.sub && c.sub <= w.subspecies.size()) { // a strain: tinted by its own colour
             const Subspecies& sp = w.subspecies[c.sub - 1];
             tn[0] *= float(sp.r) / 255.f, tn[1] *= float(sp.g) / 255.f, tn[2] *= float(sp.b) / 255.f;
         }
-        drawCreature(dl, p, rad, c.kind, C(k.r, k.g, k.b), trim, c.tx < c.x ? -1.f : 1.f, time, flags, tn, c.id);
+        drawCreature(dl, p, rad, c.kind, C(k.r, k.g, k.b), trim, face, time, flags, tn, c.id, pose);
         if (zoom >= 9) drawStatusIcons(dl, p, rad, c, time);
         if (c.sick) dl->AddCircleFilled({p.x - rad, p.y - rad}, std::max(2.5f, rad * 0.4f), IM_COL32(120, 230, 60, 255));
         if (c.mad) dl->AddCircle(p, rad * 1.3f + 3, IM_COL32(200, 70, 240, 255), 0, 2.f);
@@ -1186,6 +1233,20 @@ void App::drawWorld() {
             dl->AddRectFilled({p.x - bw, by}, {p.x + bw, by + 3}, IM_COL32(0, 0, 0, 160));
             dl->AddRectFilled({p.x - bw, by}, {p.x - bw + 2 * bw * clamp01(c.hp / mh), by + 3}, IM_COL32(110, 220, 110, 255));
         }
+    }
+    if (anim.on) { // the dead finish their animation; particles over everything
+        for (const Anim::Ghost& g : anim.ghosts) {
+            AnimPose gp;
+            bool live = false;
+            anim.ghostPose(g, gp, live);
+            const ImVec2 gpos = toScreen(g.x, g.y);
+            const float grad = g.radT * zoom;
+            if (!live || grad < 3.f || gpos.x < -grad * 3 || gpos.y < -grad * 3 || gpos.x > disp.x + grad * 3 || gpos.y > disp.y + grad * 3) continue;
+            const KindDef& gk = w.kinds[g.kind];
+            drawCreature(dl, gpos, grad, g.kind, C(gk.r, gk.g, gk.b), nightMul(g.trim), g.face, time, 0, nt, g.seed, &gp);
+        }
+        anim.drawAir(dl, nt);
+        anim.end(w);
     }
     if (sel) {
         if (follow) camX = sel->x, camY = sel->y;
@@ -1211,6 +1272,10 @@ void App::drawWorld() {
                 const ImU32 dc = (dropCol[kindIdx] & ~IM_COL32_A_MASK) | (ImU32(int(float((dropCol[kindIdx] >> IM_COL32_A_SHIFT) & 255) * fade)) << IM_COL32_A_SHIFT);
                 if (h.type == H_SNOWC || h.type == H_LIFEC || h.type == H_MAGICC || h.type == H_ASHC) dl->AddCircleFilled(q, std::max(1.5f, zoom * 0.1f), dc, 6);
                 else dl->AddLine({q.x + zoom * 0.2f, q.y - zoom * 0.8f}, q, dc, 1.5f);
+                if (anim.on && zoom >= 6 && (h.type == H_RAIN || h.type == H_ACIDC) && fall - std::floor(fall) > 0.9f) { // a drop lands: a little ring
+                    const float sp = (fall - std::floor(fall) - 0.9f) * 10.f;
+                    dl->AddEllipse(q, {zoom * 0.14f * sp + 1.f, zoom * 0.06f * sp + 0.5f}, (dc & ~IM_COL32_A_MASK) | (ImU32(int(150.f * (1.f - sp) * fade)) << IM_COL32_A_SHIFT), 0, 8, 1.f);
+                }
             }
         for (int s = 0; s < 9; ++s) {
             const float a = s * 0.7f, rr = R * (0.25f + 0.5f * tileNoise(s, 21));
@@ -1689,6 +1754,17 @@ void App::drawUi() {
         ImGui::SetItemTooltip("Shown at 1x and 3x speed only; faster than that it would flicker.");
         ImGui::SameLine();
         ImGui::Checkbox("Cloud shadows", &clouds);
+        ImGui::SameLine();
+        bool animChanged = ImGui::Checkbox("Animations", &anim.on);
+        ImGui::SetItemTooltip("Walk cycles, gliding, drops from the sky, hits, deaths, dust, ripples and footprints. Off draws plain standing sprites.");
+        ImGui::BeginDisabled(!anim.on);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(100 * scale);
+        static const char* animQ[] = {"Low", "Medium", "High"};
+        animChanged |= ImGui::Combo("Animation quality", &anim.quality, animQ, 3);
+        ImGui::SetItemTooltip("Low: poses only. Medium: smooth gliding between ticks and event effects. High: adds footprints, walking dust and splashes.");
+        ImGui::EndDisabled();
+        if (animChanged) saveAnimSettings();
         {
             int walls = 0;
             for (uint8_t t : w.tile) walls += t == T_WALL;
@@ -2776,6 +2852,7 @@ void App::drawSearch() {
 }
 
 void App::frame(float dt) {
+    animNow = opt.run ? animNow + dt : double(SDL_GetTicks()) * 0.001, frameDt = dt;
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
@@ -2788,7 +2865,7 @@ void App::frame(float dt) {
     audio.setAmbience((menu ? 0.35f : 0.12f + 0.7f * clamp01((zoom - 2.f) / 12.f)) * (paused ? 0.4f : 1.f));
     if (!menu && ImGui::IsKeyPressed(ImGuiKey_F10, false)) menu = true, menuPage = 0, wasPaused = paused, paused = true;
     if (!menu) input();
-    if (!paused && opt.screenshot.empty()) {
+    if (!paused && (opt.screenshot.empty() || opt.run)) {
         static const double rate[] = {30, 90, 300, 1200, 1e6}; // Max: as many steps as fit in a frame
         acc = std::min(acc + rate[speed] * dt, rate[speed] * 0.25); // never queue more than a quarter second
         Uint64 t0 = SDL_GetTicksNS();
@@ -2856,9 +2933,17 @@ int runApp(const Options& o) {
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) app.running = false;
         }
         Uint64 now = SDL_GetTicksNS();
-        app.frame(float(now - last) * 1e-9f);
+        app.frame(o.run ? 1.f / 60.f : float(now - last) * 1e-9f);
         last = now;
-        if (!o.screenshot.empty() && frames >= o.frames) {
+        if (!o.screenshot.empty() && o.burst > 0 && frames >= o.frames && (frames - o.frames) % std::max(1, o.burstStep) == 0) { // several pictures of a moving scene
+            int fw, fh;
+            SDL_GetWindowSizeInPixels(app.win, &fw, &fh);
+            std::string name = o.screenshot;
+            if (name.size() > 4 && name.substr(name.size() - 4) == ".png") name.resize(name.size() - 4);
+            const int k = (frames - o.frames) / std::max(1, o.burstStep);
+            savePng(name + "_" + std::to_string(k) + ".png", fw, fh);
+            if (k + 1 >= o.burst) return 0;
+        } else if (!o.screenshot.empty() && o.burst == 0 && frames >= o.frames) {
             int fw, fh;
             SDL_GetWindowSizeInPixels(app.win, &fw, &fh);
             bool ok = savePng(o.screenshot, fw, fh);

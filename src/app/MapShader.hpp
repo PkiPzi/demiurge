@@ -9,7 +9,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 -
 static const char* kMapFrag = R"(#version 330 core
 uniform sampler2D uA, uB, uPal;
 uniform vec2 uSize, uCam, uScreen;
-uniform float uZoom, uTime, uWinter, uAutumn, uRealms, uClouds, uGrade;
+uniform float uZoom, uTime, uWinter, uAutumn, uRealms, uClouds, uGrade, uAnim;
 uniform vec3 uNight;
 uniform int uOverlay;
 out vec4 o;
@@ -70,6 +70,7 @@ vec4 ground(ivec2 t, vec2 wp) {
         if (tile == 3) {
             c = mix(vec3(178, 170, 96), vec3(104, 172, 78), v);
             c.rg = mix(c.rg, vec2(190, 160), uAutumn * 0.35);
+            c *= 1.0 + uAnim * 0.045 * sin(wp.x * 1.3 - uTime * 1.6 + wp.y * 0.7 + n * 2.0); // wind rolling over the grass
         }
         if (tile == 4) c.rg = mix(c.rg, vec2(170, 104), uAutumn * n * vec2(0.7, 0.4));
         if (tile == 11 && n > 0.78) c = vec3(52, 86, 92);

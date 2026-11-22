@@ -712,6 +712,7 @@ import pixel_buildings, pixel_beasts
 BNAMES = pixel_buildings.register(ART, PAL)
 NAMES = NAMES[:-len(PEOPLE)] + pixel_beasts.register(ART, PAL) + PEOPLE   # colonies, bosses and monsters (pixel_beasts.py)
 BNAMES += pixel_beasts.BUILDINGS
+import pixel_walk
 import pixel_icons
 ART.update(pixel_icons.IART); PAL.update(pixel_icons.IPAL)
 BNAMES += list(pixel_icons.IART)
@@ -723,8 +724,8 @@ DEFAULT = {'B': (150, 150, 150), 'D': (100, 100, 110), 'L': (200, 200, 205), 'W'
            'F': (250, 200, 70), 'Q': (250, 220, 70)}
 def edge(c): return (cl(c[0] * .30 + 8), cl(c[1] * .26 + 6), cl(c[2] * .34 + 12))
 
-def build(name):
-    rows = ART[name].strip('\n').split('\n')
+def build(name, rows=None):
+    rows = rows or ART[name].strip('\n').split('\n')
     w = max(len(r) for r in rows) + 2
     h = len(rows) + 2
     pal = dict(DEFAULT); pal.update(PAL.get(name, {}))
@@ -775,10 +776,49 @@ if __name__ == '__main__':
                         d = ((oy + y * sc + dy) * W + ox + x * sc + dx) * 4
                         out[d:d + 4] = bytes(c) + b'\xff'
         png(sys.argv[2], W, H, out); print('wrote', sys.argv[2])
+    elif sys.argv[1] == 'walk':   # contact sheet of walk cycles: python3 pixel_art.py walk out.png [name ...]
+        names = sys.argv[3:] or [n for n in NAMES + STYLED if n in pixel_walk.WALK and not n.endswith(('_s1', '_s2'))]
+        sc, pad = 6, 4
+        sheets = []
+        for n in names:
+            rig, opt = pixel_walk.WALK[n]
+            fr = [build(n, [''.join(r) for r in g]) for g in pixel_walk.frames(ART[n].strip('\n').split('\n'), rig, opt)]
+            sheets.append(fr)
+        fw, fh = max(f[0] for s in sheets for f in s), max(f[1] for s in sheets for f in s)
+        W, H = (fw * sc + pad) * 6, (fh * sc + pad) * len(sheets)
+        out = bytearray(W * H * 4)
+        for i in range(W * H): out[i * 4:i * 4 + 4] = bytes((96, 150, 84, 255))
+        for r, fr in enumerate(sheets):
+            for k, (w, h, base, tint) in enumerate(fr):
+                ox, oy = k * (fw * sc + pad), r * (fh * sc + pad) + (fh - h) * sc
+                for (x, y), c in base.items():
+                    if (x, y) in tint: c = tuple(cl(a * b / 255) for a, b in zip(c, (200, 70, 70)))
+                    for dy in range(sc):
+                        for dx in range(sc):
+                            d = ((oy + y * sc + dy) * W + ox + x * sc + dx) * 4
+                            out[d:d + 4] = bytes(c) + b'\xff'
+        png(sys.argv[2], W, H, out); print('wrote', sys.argv[2])
     elif sys.argv[1] == 'export':
         d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'sprites'); os.makedirs(d, exist_ok=True)
+        sheets = 0
         for n in NAMES + STYLED + BNAMES:
-            w, h, base, tint = build(n)
+            walk = pixel_walk.WALK.get(n)
+            rows = None
+            if walk:   # the idle frame comes from the padded sheet canvas, so the base image and every frame agree in size
+                rig, opt = walk
+                frs = [[''.join(r) for r in g] for g in pixel_walk.frames(ART[n].strip('\n').split('\n'), rig, opt)]
+                rows = frs[0]
+            w, h, base, tint = build(n, rows)
             png(os.path.join(d, n + '.png'), w, h, layer(w, h, base, tint, False))
             if n in PEOPLE or n.startswith('b_'): png(os.path.join(d, n + '_tint.png'), w, h, layer(w, h, base, tint, True))
-        print('exported', len(NAMES) + len(STYLED) + len(BNAMES))
+            if walk:
+                fl = [build(n, f) for f in frs]
+                for tintLayer in (False, True):
+                    if tintLayer and not (n in PEOPLE or n.split('_s')[0] in PEOPLE): continue
+                    px = bytearray(w * h * 6 * 4)
+                    for k, (fw_, fh_, fb, ft) in enumerate(fl):
+                        lay = layer(fw_, fh_, fb, ft, tintLayer)
+                        for y in range(h): px[(y * w * 6 + k * w) * 4:(y * w * 6 + k * w + w) * 4] = lay[y * w * 4:(y + 1) * w * 4]
+                    png(os.path.join(d, n + ('_tint' if tintLayer else '') + '_sheet.png'), w * 6, h, px)
+                sheets += 1
+        print('exported', len(NAMES) + len(STYLED) + len(BNAMES), 'sprites,', sheets, 'walk sheets')

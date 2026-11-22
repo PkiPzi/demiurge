@@ -21,6 +21,9 @@ struct Options {
     int menu = -1; // -1 = show the main menu only for a plain interactive start, 0 = never, 1 = always
     int shape = -1; // --shape N: continents 0, islands 1, one great land 2, lakeland 3
     int frames = 30, warmup = 0, tab = -1;
+    bool noAnim = false;
+    bool run = false, dropScript = false; // screenshots: --run keeps the world stepping on a fixed 60 fps clock (animations); --drop makes script-spawned creatures fall from the sky
+    int burst = 0, burstStep = 4;        // screenshots: --burst N[,STEP] saves N pictures, STEP frames apart (name_0.png ...)
     float zoom = 0, atX = -1, atY = -1;
     int width = 1600, height = 960;
 };
