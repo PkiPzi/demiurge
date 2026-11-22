@@ -83,4 +83,5 @@ Source of ideas: the public Worldbox wiki index (statuses, happiness, economy, e
 - [x] Plots (wiki): with the plots law on, alliances, wars and peace talks are plots that ripen over a few years (`World::plots`, Plots window, `--plots`, pixel icons); assassination plots and border theft can no longer reach across a great wall; save v31
 - [x] Necromancer (raises graves), Snowman (melts away from the cold), Friendship and Spite powers (alliance / war between the realm under the brush and its nearest neighbour); save v32
 - [x] Evil mage (fireballs), White mage and Plague doctor (healers); prey masks widened to 64 bits (with >32 kinds monsters had silently stopped hunting several peoples); save v33
+- [x] Ships and sea trade (`Navy.cpp`): fishing boats, traders, ferries for overseas settlers, warships (hunt boats, shell the coast, marines capture villages); sinking from storms, monsters, towers, whirlpools; wrecks; pixel boats (`b_boat_*`, `b_wreck_*`, `b_whirl_*`), Fleet window, Shipwreck and Whirlpool powers; save v34
 - [ ] Next: more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)
