@@ -147,6 +147,10 @@ void main() {
             c *= 0.93 + 0.07 * step(0.5, fract(f.y * 4.0)); // furrows
         } else if (bld != 0) c = mix(c, vec3(158, 132, 100), 0.6); // trampled earth under a pixel-art building
     }
+    if (bb.a > 200.0 && bld == 0 && a.r > 1.5) { // paved road: cobbles
+        vec2 q = floor(f * vec2(4.0, 4.0) + vec2(0.5 * mod(floor(f.y * 4.0), 2.0), 0.0));
+        c = mix(c, vec3(150, 146, 142) * (0.88 + 0.2 * tn(ivec2(q) + t)), 0.82);
+    }
     if (bld == 4 || bld == 10) c = mix(c, vec3(110, 104, 98), 0.55);
     if (a.a > 0.5) {
         float fl = tn(ivec2(floor(wp * 3.0)) + ivec2(int(uTime * 12.0), 0));
@@ -172,6 +176,11 @@ void main() {
     } else if (uOverlay == 2) { // vegetation: how green each tile is
         float v = a.b / 255.0;
         c = mix(c * 0.55 + vec3(40), mix(vec3(150, 150, 110), vec3(40, 190, 70), v), a.r > 1.5 ? 0.75 : 0.0);
+    }
+    if (uOverlay == 3) { // temperature: frozen blue through green and yellow to scorching red (a.b carries it)
+        float tt = a.b / 255.0;
+        vec3 ramp = tt < 0.25 ? mix(vec3(70, 90, 220), vec3(80, 200, 235), tt / 0.25) : tt < 0.5 ? mix(vec3(80, 200, 235), vec3(110, 210, 90), (tt - 0.25) / 0.25) : tt < 0.75 ? mix(vec3(110, 210, 90), vec3(250, 220, 70), (tt - 0.5) / 0.25) : mix(vec3(250, 220, 70), vec3(230, 50, 30), (tt - 0.75) / 0.25);
+        c = mix(c, ramp, a.r > 1.5 ? 0.62 : 0.35);
     }
     vec3 col = c / 255.0 * mix(uNight, vec3(1.0), glow);
     if (uZoom >= 3.0) { // bloom: lava, fire and glowwood light the ground around them

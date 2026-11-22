@@ -196,6 +196,7 @@ bool World::passable(const KindDef& k, float x, float y) const {
     Tile t = Tile(tile[idx(int(x), int(y))]);
     if (t == T_WALL) return false; // nothing crosses the great wall, not even the winged
     if (k.flying) return true;
+    if (const uint8_t b = bld[idx(int(x), int(y))]; b == B_CWALL || b == B_GATESHUT) return false; // city walls and shut gates stop everything on foot
     if (k.aquatic) return t <= T_WATER;
     return t != T_DEEP && t != T_MOUNTAIN && t != T_LAVA; // land animals can wade through shallows
 }
@@ -521,7 +522,7 @@ void World::think(Creature& c) {
         forNear(c.x, c.y, k.sight, [&](Creature& o) {
             float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
             if (o.dead || &o == &c) return;
-            if (c.sick && d < 6 && !o.sick && !o.immune && (folk ? isFolk(o.kind) : o.kind == c.kind) && rng.chance(0.25f)) o.sick = 600;
+            if (c.sick && d < 6 && !o.sick && !o.immune && diseaseOf(c.id) == 0 && (folk ? isFolk(o.kind) : o.kind == c.kind) && rng.chance(0.25f)) o.sick = 600;
             if (d < bd) bd = d, victim = &o;
         });
         if (c.mad && victim) {
@@ -672,7 +673,7 @@ void World::move(Creature& c) {
             addFx(FX_SPARK, c.x, c.y, 2.f);
             forNear(c.x, c.y, 2.5f, [&](Creature& o) { if (!o.dead) o.st[ST_SLEEP] = 200; });
         }
-        sp *= c.sail && tile[i] <= T_WATER ? 1.3f : road[i] ? 1.4f : tile[i] == T_WATER ? 0.5f : tile[i] == T_SWAMP ? 0.6f : 1.f;
+        sp *= c.sail && tile[i] <= T_WATER ? 1.3f : road[i] == kRoadPaved ? 1.85f : road[i] ? 1.4f : tile[i] == T_WATER ? 0.5f : tile[i] == T_SWAMP ? 0.6f : 1.f;
     }
     sp = std::min(d, sp);
     float nx = c.x + dx / d * sp, ny = c.y + dy / d * sp;
@@ -856,6 +857,7 @@ void World::step() {
     stepTiles();
     stepCiv();
     stepHazards();
+    extrasStep();
 }
 
 } // namespace dm

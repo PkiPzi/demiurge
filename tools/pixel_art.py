@@ -712,6 +712,8 @@ import pixel_buildings, pixel_beasts
 BNAMES = pixel_buildings.register(ART, PAL)
 NAMES = NAMES[:-len(PEOPLE)] + pixel_beasts.register(ART, PAL) + PEOPLE   # colonies, bosses and monsters (pixel_beasts.py)
 BNAMES += pixel_beasts.BUILDINGS
+import pixel_world   # world and civilisation: walls, gates, infirmary, hearts and the icons for weather, plague, roads and cataclysms
+BNAMES += pixel_world.register(ART, PAL)
 import pixel_icons
 ART.update(pixel_icons.IART); PAL.update(pixel_icons.IPAL)
 BNAMES += list(pixel_icons.IART)

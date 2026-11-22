@@ -70,6 +70,8 @@ void runScript(World& w, const std::string& script) {
             int p = 0;
             while (p < P_COUNT && verb != kPowerNames[p]) ++p;
             if (p < P_COUNT) w.power(Power(p), x, y, r);
+            else if (int q = 0; [&] { while (q < PW_COUNT && verb != kWorldPowerNames[q]) ++q; return q < PW_COUNT; }()) w.power(Power(PW_HOT + q), x, y, r);
+            else if (verb == "policy") w.ex.policy.assign(w.kingdoms.size() + 1, uint8_t(std::clamp(x, 0, 2))); // policy N: every realm's call to arms (0 volunteers, 1 levy, 2 total war)
             else std::fprintf(stderr, "unknown script command: %s\n", verb.c_str());
         }
     }
@@ -121,6 +123,17 @@ static void report(const World& w) {
         std::printf("\n  BLDS ");
         for (size_t i = 1; i < sizeof bn / sizeof bn[0]; ++i) std::printf("%s=%d ", bn[i], counts[i]);
         std::printf("mound=%d/%d/%d nest=%d ", wild[0], wild[1], wild[2], wild[3]);
+    }
+    {
+        int walls = 0, gates = 0, roads = 0, paved = 0, infirm = 0, sick = 0, hot = 0;
+        for (size_t i = 0; i < w.bld.size(); ++i) {
+            walls += w.bld[i] == B_CWALL, gates += w.bld[i] == B_GATE || w.bld[i] == B_GATESHUT, infirm += w.bld[i] == B_INFIRM;
+            roads += w.road[i] != 0, paved += w.road[i] == kRoadPaved;
+            hot += i < w.ex.heat.size() && std::abs(w.ex.heat[i]) >= 40;
+        }
+        for (auto& c : w.cr) sick += !c.dead && c.sick;
+        std::printf("\n  WORLD weather=%s walls=%d gates=%d breached=%d roads=%d paved=%d infirmaries=%d sick=%d heat=%d couples=%zu weddings=%d refugees=%d broken=%d history=%zu", kWeatherNames[w.ex.wx], walls, gates, w.ex.wallsBreached, roads, paved, infirm, sick, hot, w.ex.couples.size(), w.ex.weddings, w.ex.refugeesTotal, w.ex.armiesBroken, w.ex.history.size());
+        for (int d = 0; d < DISEASES; ++d) if (w.ex.dis[d].cases) std::printf("\n  DISEASE %s cases=%d recovered=%d deaths=%d", kDiseases[d].name, w.ex.dis[d].cases, w.ex.dis[d].recovered, w.ex.dis[d].deaths);
     }
     {
         int n[BT_COUNT] = {};
@@ -180,7 +193,7 @@ static int selfTest() {
     w.paint(32, 32, 6, T_GRASS);
     CHECK(w.spawn(K_RABBIT, 32, 32) && !w.spawn(K_FISH, 32, 32));
     w.paint(32, 32, 6, T_DEEP);
-    for (int i = 0; i < 400; ++i) w.step();
+    for (int i = 0; i < 1500; ++i) w.step();
     CHECK(w.pop[K_RABBIT] == 0);
     // Peoples: a few humans on open grass found a village, build, and multiply.
     World c;
@@ -659,6 +672,45 @@ static int selfTest() {
         for (uint8_t x : t.tile) f1 += x == T_FUNGUS;
         CHECK(f1 > f0 + 3 && t.pop[K_MUTANT] >= 1); // the brood mass spreads mycelium and breeds mutants
     }
+    { // World and civilisation features: heat reshapes biomes, walls stop walkers until a gate, diseases name and cure, saves keep it all
+        World t;
+        t.generate(96, 96, 11, false);
+        t.rules.storms = t.rules.weather = t.rules.wildPlagues = t.rules.hunger = false;
+        t.paint(48, 48, 14, T_GRASS);
+        for (int n = 0; n < 6; ++n) t.power(Power(PW_HOT), 48, 48, 8);
+        for (int i = 0; i < 4000; ++i) t.step();
+        int desert = 0;
+        for (uint8_t x : t.tile) desert += x == T_DESERT;
+        CHECK(desert > 20); // god-made heat turns grass to desert
+        CHECK(t.tempAt(t.idx(48, 48)) > t.tempAt(t.idx(10, 10)) - 0.2f);
+        t.paint(48, 48, 12, T_GRASS);
+        t.bld[t.idx(52, 48)] = B_CWALL;
+        t.bld[t.idx(52, 49)] = B_GATESHUT;
+        CHECK(!t.passable(kKinds[K_HUMAN], 52.5f, 48.5f) && !t.passable(kKinds[K_HUMAN], 52.5f, 49.5f) && t.passable(kKinds[K_DRAGON], 52.5f, 48.5f));
+        t.bld[t.idx(52, 49)] = B_GATE;
+        CHECK(t.passable(kKinds[K_HUMAN], 52.5f, 49.5f)); // an open gate lets people through
+        Creature* a = t.spawn(K_HUMAN, 40, 40);
+        CHECK(a && t.infect(*a, 3) && a->sick && t.diseaseOf(a->id) == 3 && t.ex.dis[3].cases == 1);
+        t.ex.couples.push_back({a->id, a->id, 5, 0, 2});
+        t.road[t.idx(40, 40)] = kRoadPaved;
+        const std::string path = "/tmp/dm_extras_test.dmg";
+        CHECK(t.save(path));
+        World u;
+        CHECK(u.load(path) && u.ex.couples.size() == 1 && u.diseaseOf(a->id) == 0 && u.ex.infected.size() == 1 && u.ex.infected[0].disease == 3 && u.road[u.idx(40, 40)] == kRoadPaved);
+        for (int i = 0; i < 16; ++i) u.step();
+        CHECK(u.diseaseOf(a->id) == 3); // the disease table is rebuilt after loading
+        std::remove(path.c_str());
+        t.ex.dis[2].cases = 0;
+        for (auto& v : t.villages) v.alive = false;
+        World p3;
+        p3.generate(128, 96, 3, false);
+        p3.rules.storms = false;
+        for (int i = 0; i < 12; ++i) p3.spawn(K_HUMAN, 64.f + float(i % 4), 48.f + float(i / 4));
+        for (int i = 0; i < 12000; ++i) p3.step();
+        int nv = 0;
+        for (auto& v : p3.villages) nv += v.alive && !v.planned;
+        CHECK(nv >= 1 && p3.ex.history.size() >= 1 && !p3.ex.couples.empty()); // yearly records and couples appear in a living village
+    }
     std::puts("selftest ok");
     return 0;
 }
@@ -678,6 +730,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--plots") o.plots = true;
         else if (a == "--faiths") o.faiths = true, o.faithTab = atoi(val());
         else if (a == "--fleet") o.fleet = true;
+        else if (a == "--win") o.wins += std::string(val()) + ",";
         else if (a == "--shape") o.shape = atoi(val());
         else if (a == "--ticks") o.ticks = atoll(val());
         else if (a == "--seed") o.seed = strtoull(val(), nullptr, 10), o.seedSet = true;

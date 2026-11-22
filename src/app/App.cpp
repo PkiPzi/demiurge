@@ -24,6 +24,7 @@
 #include "app/Options.hpp"
 #include "imgui.h"
 #include "app/CultureUi.hpp"
+#include "app/WorldUi.hpp"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "sim/World.hpp"
@@ -58,7 +59,12 @@ static const std::vector<Tool> kTabs[] = {
      {TL_TERRAIN, T_WALL, "Great wall", ICON_CUBES, "A towering wall nothing can cross, not even the winged. Paint it to split the land; paint grass over it, or use Remove walls in the World tab, to open the way."},
      {TL_TERRAIN, T_BLIGHT, "Blight", 0, "Sickens who walks on it and spreads over living land. Rain and blessings wash it out."},
      {TL_POWER, P_RAISE, "Raise land", ICON_UP, "Lifts the ground a step at a time: sea to shore to hills to peaks."},
-     {TL_POWER, P_LOWER, "Lower land", ICON_DOWN, "Sinks the ground a step at a time, down to deep ocean."}},
+     {TL_POWER, P_LOWER, "Lower land", ICON_DOWN, "Sinks the ground a step at a time, down to deep ocean."},
+     {TL_POWER, PW_ISLAND, "Island", ICON_GLOBE, "Raises a random island from the sea: beach, woods, hills and a peak. A bigger brush makes a bigger island."},
+     {TL_POWER, PW_RANGE, "Mountain range", ICON_UP, "Draws a wandering ridge of peaks with hills along its flanks."},
+     {TL_POWER, PW_RIVER, "River", ICON_TINT, "A river runs downhill from the click to the sea, or as far as it can."},
+     {TL_POWER, PW_ROAD, "Road", ICON_ARROWS_H, "Lays dirt road under the brush. Walkers on it go 1.4 times as fast. Villages build their own between neighbours."},
+     {TL_POWER, PW_PAVE, "Pave", ICON_CUBES, "Paves the road under the brush with stone: walkers go 1.85 times as fast."}},
     {{TL_SPAWN, K_RABBIT, "Rabbit", 0, "Small grazer. Breeds fast, eaten by everything."},
      {TL_SPAWN, K_DEER, "Deer", 0, "Large grazer. Flees from hunters."},
      {TL_SPAWN, K_WOLF, "Wolf", 0, "Hunts rabbits and deer."},
@@ -120,7 +126,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
      {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Click a village: it breaks away as a new realm, at war with its old one."},
      {TL_POWER, P_GIFT, "Gift traits", ICON_GIFT, "Gives the traits picked below to everyone under the brush. Their children inherit them."},
-     {TL_POWER, P_STRIP, "Strip traits", ICON_TRASH, "Takes the traits picked below away from everyone under the brush."}},
+     {TL_POWER, P_STRIP, "Strip traits", ICON_TRASH, "Takes the traits picked below away from everyone under the brush."},
+     {TL_POWER, PW_WALLS, "Raise walls", ICON_CUBES, "The village under the brush raises its whole ring of stone walls and four gates at once. Gates shut when enemies come near."},
+     {TL_POWER, PW_FAMINE, "Famine", ICON_WARNING, "Empties the stores of the villages under the brush. The hungry sicken and flee as refugees."},
+     {TL_POWER, PW_CUPID, "Cupid", ICON_HEART, "Adults under the brush of the same village pair off. Couples have the children, and are seen together."}},
     {{TL_POWER, P_LIGHTNING, "Lightning", ICON_BOLT, "Kills what it hits and sets the ground alight."},
      {TL_POWER, P_FIRE, "Fire", ICON_FIRE, "Sets everything under the brush on fire."},
      {TL_POWER, P_RAIN, "Rain", ICON_TINT, "Puts out fire and makes plants grow."},
@@ -145,7 +154,17 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_DROUGHT, "Drought", ICON_SUN, "Withers plants. Held long enough, grass turns to desert and forest to grass."},
      {TL_POWER, P_FROST, "Frost", ICON_SNOW, "Chills everything under the brush and turns the ground to tundra."},
      {TL_POWER, P_ACID, "Acid rain", ICON_FLASK, "Strips plants and farms bare and burns whoever stands in it."},
-     {TL_POWER, P_SMITE, "Smite", ICON_TIMES, "Every creature under the brush dies."}},
+     {TL_POWER, P_SMITE, "Smite", ICON_TIMES, "Every creature under the brush dies."},
+     {TL_POWER, PW_HOT, "Heat", ICON_SUN, "Pours heat into the ground: grass turns to desert, forest to grass, snow melts, shallows dry, and fires start. It fades over years. See the Temperature overlay."},
+     {TL_POWER, PW_COLD, "Cold", ICON_SNOW, "Pours cold into the ground: grass and forest turn to tundra, tundra to snow. It fades over years."},
+     {TL_POWER, PW_HEATWAVE, "Heat wave", ICON_SUN, "A season of scorching weather: crops wither, grass catches fire, the unsheltered suffer."},
+     {TL_POWER, PW_COLDSNAP, "Cold snap", ICON_SNOW, "A bitter freeze: villages burn their wood, the unsheltered take cold, plants stop growing."},
+     {TL_POWER, PW_STORMFRONT, "Storm front", ICON_BOLT, "Thunderclouds roll in for a season, watering the land and throwing lightning."},
+     {TL_POWER, PW_AURORA, "Aurora", ICON_STAR, "Lights dance in the sky: everyone is merrier and the realms' scholars learn faster."},
+     {TL_POWER, PW_COUGH, "Frostcough", ICON_BUG, "Infects people with Frostcough: it races through crowds in winter and seldom kills."},
+     {TL_POWER, PW_FEVER, "Bogshake", ICON_BUG, "Infects creatures with marsh fever, which spreads fast in swamp and by water."},
+     {TL_POWER, PW_POX, "Scarlet pox", ICON_BUG, "Infects creatures with the deadly Scarlet pox. Infirmaries cure it; survivors are immune for years."},
+     {TL_POWER, PW_WASTING, "Hollow wasting", ICON_BUG, "A hunger sickness that does not spread."}},
     {{TL_POWER, P_METEOR, "Meteor", ICON_STAR, "Leaves a lava crater ringed by fire."},
      {TL_POWER, P_CRASH, "Crash site", ICON_ROCKET, "A UFO plunges to earth and leaves a wreck. Villages nearby salvage it for alien technology: plasma pistols, deflector vests, phase armour."},
      {TL_POWER, P_BOMB, "Bomb", ICON_BOMB, "Flattens buildings and scorches the ground."},
@@ -175,7 +194,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_SHIPWRECK, "Shipwreck", ICON_TINT, "Sinks every boat under the brush and leaves floating wreckage. Ferries drown their settlers."},
      {TL_POWER, P_WHIRLPOOL, "Whirlpool", ICON_REFRESH, "A whirlpool opens in the sea for a minute: it drags boats in and crushes them at the eye."},
      {TL_POWER, P_TORNADO, "Tornado", ICON_REFRESH, "Wanders about, flinging creatures and tearing up forest and houses."},
-     {TL_POWER, P_LOCUST, "Locusts", ICON_BUG, "A swarm that wanders for a year, stripping plants and crops. Famine follows."}},
+     {TL_POWER, P_LOCUST, "Locusts", ICON_BUG, "A swarm that wanders for a year, stripping plants and crops. Famine follows."},
+     {TL_POWER, PW_SHOWER, "Meteor shower", ICON_STAR, "A shower of meteors streaks across the sky and strikes the land below, one after another."},
+     {TL_POWER, PW_TSUNAMI, "Tsunami", ICON_TINT, "Click the sea: a great wave runs toward the nearest village, wrecking everything low on the coast. High ground breaks it."},
+     {TL_POWER, PW_ERUPT, "Eruption", ICON_WARNING, "A volcano that erupts for years: lava bombs, drifting ash clouds and ash that blackens the land."}},
     {{TL_POWER, P_VERDANT, "Verdant surge", ICON_LEAF, "Bare ground greens over and grass grows into forest. Hold to keep it coming."},
      {TL_POWER, P_OASIS, "Oasis", ICON_TINT, "A spring wells up under the brush and green spreads around it, even in the desert."},
      {TL_POWER, P_ENCHANT, "Enchant", ICON_MAGIC, "Forest and grass turn to Glowwood that heals whoever walks in it."},
@@ -197,7 +219,8 @@ constexpr int DAY = 450; // ticks; two days to the year
 // Powers that keep working while the mouse is held; the rest fire once per click.
 static bool heldPower(int p) {
     return p == P_FIRE || p == P_RAIN || p == P_BLESS || p == P_PLAGUE || p == P_MADNESS || p == P_SMITE || p == P_RAISE || p == P_LOWER ||
-           p == P_ACID || p == P_GIFT || p == P_STRIP || p == P_DROUGHT || p == P_FROST || p == P_VERDANT || p == P_ENCHANT || p == P_CLEANSE;
+           p == P_ACID || p == P_GIFT || p == P_STRIP || p == P_DROUGHT || p == P_FROST || p == P_VERDANT || p == P_ENCHANT || p == P_CLEANSE ||
+           p == PW_HOT || p == PW_COLD || p == PW_ROAD || p == PW_PAVE;
 }
 
 static const ImU32 kAccent = IM_COL32(236, 176, 72, 255);
@@ -309,7 +332,7 @@ struct App {
     void drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt);
     void drawFx(ImDrawList* dl);
     void worldChanged();
-    void saveWorld() { toast = w.save(savePath) ? "World saved" : "Could not save the world", toastUntil = ImGui::GetTime() + 3; }
+    void saveWorld() { const bool ok = w.save(savePath); if (ok) writeThumb(w, savePath); toast = ok ? "World saved" : "Could not save the world", toastUntil = ImGui::GetTime() + 3; }
     void loadWorld(const std::string& path) {
         bool ok = w.load(path);
         if (ok) worldChanged();
@@ -450,7 +473,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
-    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, faithTab = opt.faiths ? opt.faithTab : -1;
+    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, (worldUiOpen(opt.wins), false), showFaiths = opt.faiths, faithTab = opt.faiths ? opt.faithTab : -1;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
     return true;
@@ -507,9 +530,12 @@ void App::worldChanged() {
 // Hand the shader this frame's world: two bytes-per-field textures and the realm colour of every village.
 void App::uploadWorld() {
     const size_t n = bufA.size();
+    static std::vector<uint8_t> temp;
+    static int tempFrame = 0;
+    if (overlay == 3 && (temp.size() != n || ++tempFrame % 20 == 0)) { const uint8_t* t = w.tempPicture(); temp.assign(t, t + n); } // temperature overlay: recomputed every 20 frames
     for (size_t i = 0; i < n; ++i) {
-        bufA[i] = uint32_t(w.tile[i] | w.biome[i] << 5) | uint32_t(w.elev[i]) << 8 | uint32_t(w.veg[i]) << 16 | (w.fire[i] ? 0xFF000000u : 0u);
-        bufB[i] = uint32_t(w.own[i]) | uint32_t(w.bld[i]) << 16 | (w.road[i] ? 0xFF000000u : 0u);
+        bufA[i] = uint32_t(w.tile[i] | w.biome[i] << 5) | uint32_t(w.elev[i]) << 8 | uint32_t(overlay == 3 && !temp.empty() ? temp[i] : w.veg[i]) << 16 | (w.fire[i] ? 0xFF000000u : 0u);
+        bufB[i] = uint32_t(w.own[i]) | uint32_t(w.bld[i]) << 16 | (w.road[i] ? (w.road[i] == kRoadPaved ? 0xFF000000u : 0x80000000u) : 0u);
     }
     const size_t nv = std::min<size_t>(w.villages.size(), 65535);
     for (size_t i = 0; i < nv; ++i) {
@@ -578,8 +604,16 @@ void App::useTool(float tx, float ty, bool pressed) {
             ImVec2 from = pressed || lastTile.x < 0 ? ImVec2(tx, ty) : lastTile;
             float len = std::hypot(tx - from.x, ty - from.y);
             int n = std::max(1, int(len / std::max(1.f, brush * 0.5f)));
-            for (int i = 1; i <= n; ++i)
-                w.paint(int(from.x + (tx - from.x) * i / n), int(from.y + (ty - from.y) * i / n), brush, Tile(tool.arg));
+            const WorldTools& wt = worldTools();
+            auto stamp = [&](int px, int py) { // one dab, and its mirror images
+                auto dab = [&](int qx, int qy) { if (wt.fill) w.floodFill(qx, qy, Tile(tool.arg)); else w.paint(qx, qy, brush, Tile(tool.arg)); };
+                dab(px, py);
+                if (wt.mirrorX) dab(w.W - 1 - px, py);
+                if (wt.mirrorY) dab(px, w.H - 1 - py);
+                if (wt.mirrorX && wt.mirrorY) dab(w.W - 1 - px, w.H - 1 - py);
+            };
+            if (wt.fill) { if (pressed) stamp(x, y); break; }
+            for (int i = 1; i <= n; ++i) stamp(int(from.x + (tx - from.x) * i / n), int(from.y + (ty - from.y) * i / n));
             break;
         }
         case TL_SPAWN:
@@ -745,7 +779,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_MOUND2: nm = "b_mound2"; break;
                         case B_MOUND3: nm = "b_mound3"; break;
                         case B_NEST: nm = "b_nest"; break;
-                        default: break;
+                        default: if (b >= B_CWALL && b < B_BLD_END) nm = worldBuildingSprite(w, i); break; // walls, gates, infirmary (WorldUi.cpp)
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {
                         const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
@@ -1154,7 +1188,7 @@ void App::drawWorld() {
         if (c.x < lo.x - 2 || c.y < lo.y - 2 || c.x > hi.x + 2 || c.y > hi.y + 2) continue;
         const KindDef& k = w.kinds[c.kind];
         ImVec2 p = toScreen(c.x, c.y);
-        float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.7f : 1.f) * (c.traits & TR_GIANT ? 1.3f : c.traits & TR_FRAIL ? 0.85f : 1.f);
+        float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.5f + 0.2f * c.age / std::max(0.1f, k.adultAge) : 1.f) * (c.traits & TR_GIANT ? 1.3f : c.traits & TR_FRAIL ? 0.85f : 1.f);
         const Kingdom* realm = c.village && w.villages[c.village - 1].alive ? &w.kingdoms[w.villages[c.village - 1].kingdom - 1] : nullptr;
         if (rad < 2.5f) { // zoomed out: a dot you can still see against the land
             ImU32 col = realm ? C(realm->r, realm->g, realm->b) : C(k.r, k.g, k.b);
@@ -1257,6 +1291,7 @@ void App::drawWorld() {
         }
     }
     drawFx(dl);
+    drawWorldFx(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, disp, time, nt, nightAmt); // weather, cataclysms, lovers, captains
     if (hover && zoom >= 5 && !ImGui::GetIO().WantCaptureMouse) {
         const KindDef& hk = w.kinds[hover->kind];
         ImVec2 p = toScreen(hover->x, hover->y);
@@ -1511,6 +1546,8 @@ void App::drawMenu() {
             }
             char buf[128];
             std::snprintf(buf, sizeof buf, label, i + 1);
+            ImVec2 tsz;
+            if (const ImTextureID tex = has ? slotThumb(path, tsz) : ImTextureID(0)) ImGui::Image(tex, {tsz.x * 1.3f * scale, tsz.y * 1.3f * scale}); // a picture of the saved world
             ImGui::BeginDisabled(!has);
             if (ImGui::Button(buf, big)) {
                 setSlot(i);
@@ -1710,8 +1747,8 @@ void App::drawUi() {
         ImGui::Checkbox("History panel", &panelHistory);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(130 * scale);
-        static const char* overlays[] = {"No overlay", "Elevation", "Vegetation"};
-        ImGui::Combo("Map overlay", &overlay, overlays, 3);
+        static const char* overlays[] = {"No overlay", "Elevation", "Vegetation", "Temperature"};
+        ImGui::Combo("Map overlay", &overlay, overlays, 4);
         ImGui::SameLine();
         ImGui::TextDisabled("H hides the interface");
         ImGui::SetNextItemWidth(110 * scale);
@@ -1754,6 +1791,7 @@ void App::drawUi() {
         ImGui::SameLine();
         if (ImGui::Button(ICON_OPEN "  Load")) loadWorld(savePath);
         ImGui::SetItemTooltip("Ctrl+L. Replaces the current world with the saved one.");
+        worldTabUi(w, scale);
         ImGui::TextDisabled("Space pause   1-4 speed   [ ] brush   wheel zoom   right-drag or WASD pan   F fit map   Tab next tab   F12 screenshot   Ctrl+Z undo land   Ctrl+K find a tool   Esc inspect");
     }
     ImGui::End();
@@ -1919,6 +1957,7 @@ void App::drawUi() {
         ImGui::SetItemTooltip("Villages whose loyalty falls below about 25 may break away (needs the diplomacy and rebellions laws).");
         if (const Village* t = w.village(v->attack)) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), ICON_WARNING "  Marching on %s", t->name.c_str());
         if (v->capture > 0) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), ICON_WARNING "  Enemy soldiers at the hall");
+        if (ImGui::SmallButton("City overview")) openCity();
         sideY += ImGui::GetWindowHeight() + pad;
         ImGui::End();
     }
@@ -2164,6 +2203,7 @@ void App::drawUi() {
         }
         ImGui::End();
     }
+    { float fx = 0, fy = 0; if (worldWindows(w, scale, selectedVillage, fx, fy)) camX = fx, camY = fy, follow = false; }
     if (showFleet) { // every boat: where it is going, how hurt it is; click a row to fly there
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({760 * scale, 420 * scale}, ImGuiCond_Appearing);

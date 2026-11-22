@@ -15,6 +15,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
+    if (p >= PW_HOT) return worldPower(p, cx, cy, r); // Extras: weather, plagues, roads, cataclysms, map tools
     auto disc = [&](int rad, auto&& f) { // f(tile index, squared distance)
         for (int y = cy - rad; y <= cy + rad; ++y)
             for (int x = cx - rad; x <= cx + rad; ++x)
@@ -150,6 +151,7 @@ void World::power(Power p, int cx, int cy, int r) {
             int R = std::max(6, r * 2);
             each(float(R), [](Creature& c) { c.hp -= 8; });
             addFx(FX_DUST, float(cx), float(cy), float(R));
+            ex.cata.push_back({CA_CRACKS, 0, uint16_t(R), 0, 420, float(cx) + 0.5f, float(cy) + 0.5f, 0, 0, uint32_t(rng.next())});
             if (!spare) disc(R, [&](int i, int) { if (bld[i] && rng.chance(0.7f)) wreck(i); });
             for (int n = 0, x = cx, y = cy; n < R && !spare; ++n) { // a fissure opens and fills with lava
                 if (in(x, y) && land(idx(x, y))) wreck(idx(x, y)), set(idx(x, y), T_LAVA);

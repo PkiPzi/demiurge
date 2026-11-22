@@ -192,7 +192,7 @@ void World::buildField(Village& v) {
             int nx = lx + DX[d], ny = ly + DY[d];
             if (nx < 0 || ny < 0 || nx >= F || ny >= F || v.dist[ny * F + nx] != 0xFFFF || !in(ox + nx, oy + ny)) continue;
             Tile t = Tile(tile[idx(ox + nx, oy + ny)]);
-            if ((t == T_DEEP && !v.overseas) || t == T_MOUNTAIN || t == T_LAVA || t == T_WALL) continue; // settlers bound overseas sail
+            if ((t == T_DEEP && !v.overseas) || t == T_MOUNTAIN || t == T_LAVA || t == T_WALL || bld[idx(ox + nx, oy + ny)] == B_CWALL) continue; // settlers bound overseas sail; city walls are only crossed at the gates
             v.dist[ny * F + nx] = uint16_t(v.dist[queue[head]] + 1);
             queue.push_back(ny * F + nx);
         }
@@ -526,6 +526,7 @@ void World::stepVillage(Village& v) {
                 auto mix = [&](uint8_t Creature::*f) { const float m = p2 ? (float(p1->*f) + float(p2->*f)) * 0.5f : float(p1->*f); return uint8_t(std::clamp(m * 0.85f + 7.5f + rng.range(-12.f, 12.f), 5.f, 100.f)); };
                 c->intel = mix(&Creature::intel), c->warfare = mix(&Creature::warfare), c->steward = mix(&Creature::steward);
             }
+            pickParents(v, *c, ia, ib, pa, pb, fa, p1, p2); // a wedded couple of the village are the parents, if there is one
             if (ia) lineage.push_back({c->id, ia, ib, v.culture});
             c->traits = inherit(pa, pb), c->hp = maxHp(*c);
             if (fa) c->fam = fa;
@@ -904,7 +905,8 @@ void World::thinkFolk(Creature& c) {
         return;
     }
     const float hd = std::hypot(c.x - (v->x + 0.5f), c.y - (v->y + 0.5f));
-    if (!adult) { // children stay around the hall
+    if (!adult) { // children stay around the hall, and little ones trail the grown-ups
+        if (followElder(c, *v)) return;
         c.follow = hd > 6 ? v->id : 0;
         if (hd <= 6 && rng.chance(0.3f)) roam(3);
         return;
@@ -912,7 +914,7 @@ void World::thinkFolk(Creature& c) {
     switch (c.job) {
         case J_SOLDIER: {
             Village* t = village(v->attack);
-            if (!t || !atWar(mine, t->kingdom)) {
+            if (!t || !atWar(mine, t->kingdom) || armyBroken(*v)) { // no war to march to, or the army has broken and fled
                 c.job = J_HOME;
                 return;
             }
@@ -971,7 +973,7 @@ void World::thinkFolk(Creature& c) {
         c.job = J_HOME;
         return;
     }
-    if (rules.armies && v->attack && (c.id % 5 < (kingdoms[v->kingdom - 1].customs & CU_DRILL ? 3u : 2u) + (v->barracks ? 1u : 0u) || (c.traits & TR_FIERCE)) && !(c.traits & TR_GENTLE) && v->pop >= 6) {
+    if (rules.armies && v->attack && (c.id % 5 < unsigned(armyQuota(*v)) || (c.traits & TR_FIERCE)) && !(c.traits & TR_GENTLE) && v->pop >= 6 && !armyBroken(*v)) {
         c.job = J_SOLDIER;
         return;
     }

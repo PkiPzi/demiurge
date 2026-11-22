@@ -22,6 +22,14 @@ const LawDef kLaws[] = {
     {"rites", "Diplomacy", "Religious rites", "Each year a realm holds a rite shaped by its creed: a feast, a war dance, a healing vigil. At war its faith may turn the rite on the enemy: thorns, a tornado, a flood, lies.", &Rules::rites},
     {"rebellions", "Diplomacy", "Rebellions", "Villages with low loyalty break away. Needs diplomacy.", &Rules::rebellions},
     {"bordertheft", "Diplomacy", "Border theft", "Strong villages creep their borders over weaker neighbours.", &Rules::borderTheft},
+    // World and civilisation (Extras.hpp)
+    {"weather", "Weather", "Seasons and weather", "Heat waves, cold snaps, storm fronts and auroras roll in with the seasons; autumn brings a harvest.", &Rules::weather},
+    {"hardwinters", "Weather", "Hard winters", "Villages burn wood to keep warm in winter; the unsheltered freeze in the far north.", &Rules::hardWinters},
+    {"wildplagues", "Weather", "Outbreaks", "Plagues break out on their own: pox in crowds, fever in swamps, coughs in winter, wasting in famine.", &Rules::wildPlagues},
+    {"roads", "Civilisation", "Roads", "Villages link themselves to friendly neighbours with dirt roads, and pave them once they are towns.", &Rules::roads},
+    {"citywalls", "Civilisation", "City walls", "Towns in danger and every city ring themselves with stone walls and gates, which sieges can breach.", &Rules::cityWalls},
+    {"refugees", "Civilisation", "Refugees", "People flee famine, siege, plague and unrest to a safer village.", &Rules::refugees},
+    {"marriage", "Civilisation", "Marriage", "Villagers pair off; couples have the children and are seen together.", &Rules::marriage},
     // Civilisation
     {"noosphere", "Civilisation", "Glitched noosphere", "Religions, names and cultures drift off the rails with random changes.", &Rules::noosphere},
     {"terramorph", "Civilisation", "Terramorphing", "Villages slowly turn the land around them into their people's natural biome.", &Rules::terramorph},

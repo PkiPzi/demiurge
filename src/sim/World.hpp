@@ -8,6 +8,7 @@
 
 #include "core/Random.hpp"
 #include "sim/Arcane.hpp"
+#include "sim/Extras.hpp"
 
 namespace dm {
 
@@ -366,6 +367,8 @@ struct Rules {
     bool eternalLava = false, foreverCold = false, invasions = false, ratKing = false, monoliths = false, restlessDead = false, metamorphosis = false, outlaws = false;
     int maxPeople = 0; // 0 = no limit; otherwise villages stop having children and migrants stop arriving at this many people
     int gaia = 1;      // Gaia's covenant: 0 spares the land from explosions, fire and disasters, 1 normal, 2 amplified
+    // World and civilisation (Extras.hpp)
+    bool weather = true, hardWinters = true, wildPlagues = true, roads = true, cityWalls = true, refugees = true, marriage = true;
 };
 
 struct LawDef { // one switch in the world-laws window
@@ -434,6 +437,25 @@ struct World {
     long births[K_COUNT] = {}, deaths[K_COUNT] = {};
 
     World() { resetGenes(); }
+    // World and civilisation features (Extras.hpp; Weather.cpp, Disease.cpp, Roads.cpp, Walls.cpp, Armies.cpp, Society.cpp, Cataclysm.cpp, MapTools.cpp)
+    Extras ex;
+    void extrasStep();
+    void weatherStep(), diseaseStep(), roadsStep(), wallsStep(), armiesStep(), societyStep(), cataclysmStep();
+    void worldPower(int p, int cx, int cy, int r);
+    bool extrasValid() const;
+    float tempAt(int i) const;                  // 0 frozen .. 1 scorching: latitude, height, season, weather and god-made heat
+    void startWeather(Weather t, int ticks);
+    uint8_t diseaseOf(uint32_t id) const { auto it = ex.dmap.find(id); return it == ex.dmap.end() ? 0 : it->second; }
+    bool infect(Creature& c, int disease);
+    void wallRing(Village& v, int maxNew);      // lays up to maxNew wall tiles of the ring round the hall
+    int wallHpAt(int tile) const;
+    void pickParents(Village& v, Creature& child, uint32_t& ia, uint32_t& ib, uint16_t& pa, uint16_t& pb, uint16_t& fa, const Creature*& p1, const Creature*& p2);
+    bool followElder(Creature& c, Village& v);  // a small child trails the nearest grown-up of its village
+    int armyQuota(const Village& v) const;      // of every five adults, how many answer the call to arms
+    bool armyBroken(const Village& v) const { return v.id < ex.vs.size() && ex.vs[v.id].routUntil > tick; }
+    uint8_t* tempPicture();                     // temperature of every tile, 0..255, for the map overlay
+    void floodFill(int x, int y, Tile t);
+    void worldTerrainPower(int p, int cx, int cy, int r); // island, range, river, shower, tsunami, eruption
     void resetGenes();
     float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * (c.traits & TR_GIANT ? 1.5f : 1.f) * (c.traits & TR_FRAIL ? 0.6f : 1.f); }
     uint16_t rollTraits();
