@@ -7,12 +7,9 @@
 
 namespace dm {
 
-int World::armyQuota(const Village& v) const {
-    const Kingdom& k = kingdoms[v.kingdom - 1];
-    int q = k.customs & CU_DRILL ? 3 : 2;
-    const int pol = v.kingdom < ex.policy.size() ? ex.policy[v.kingdom] : 0;
-    q += pol; // a levy calls one more in five, total war two
-    return std::min(5, q + (v.barracks ? 1 : 0));
+int World::armyQuota(const Village& v) const { // percent of adults who answer the call to arms: customs and traits (fx), barracks, and the realm's policy
+    const int pol = v.kingdom < ex.policy.size() ? ex.policy[v.kingdom] : 0; // a levy calls one in five more, total war two
+    return int(100.f * std::clamp(0.4f + (v.barracks ? 0.2f : 0.f) + v.fx[MOD_ARMY] + 0.2f * float(pol), 0.1f, 1.f));
 }
 
 void World::armiesStep() { // every 32 ticks

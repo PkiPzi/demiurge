@@ -11,7 +11,8 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "raise",     "lower", "acid",   "gift",    "strip",
                                           "crown",     "uprising", "drought", "frost",  "storm",
                                           "locusts",
-                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant", "crashsite", "runestorm", "circle", "shipwreck", "whirlpool", "prophet", "festival", "tome", "babel"};
+                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant", "crashsite", "runestorm", "circle", "shipwreck", "whirlpool", "prophet", "festival", "tome", "babel", "tame", "horde", "evolve", "eggstorm",
+                                          "whisper_realm", "whisper_culture", "whisper_clan", "whisper_faith"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
@@ -341,7 +342,9 @@ void World::power(Power p, int cx, int cy, int r) {
             addFx(FX_SPARK, float(cx), float(cy), 3.f);
             break;
         }
+        case P_TAME: case P_HORDE: case P_EVOLVE: case P_EGGSTORM: menageriePower(p, cx, cy, r); break; // Menagerie.cpp
         case P_PROPHET: case P_FESTIVAL: case P_TOME: case P_BABEL: culturePower(p, cx, cy, r); break; // Culture.cpp
+        case P_WHISPER_REALM: case P_WHISPER_CULTURE: case P_WHISPER_CLAN: case P_WHISPER_FAITH: traitPower(p, cx, cy, r); break; // Traits.cpp
         case P_SHIPWRECK: // every boat under the brush goes down; the debris floats for a while
             sinkBoats(float(cx) + 0.5f, float(cy) + 0.5f, float(r) + 1.f, "was wrecked by the gods");
             if (tile[idx(cx, cy)] <= T_WATER) flotsam.push_back({float(cx) + 0.5f, float(cy) + 0.5f, tick});

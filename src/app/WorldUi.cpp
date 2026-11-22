@@ -120,7 +120,7 @@ void armiesWindow(World& w, float scale) {
         ImGui::SetNextItemWidth(110 * scale);
         int p = w.ex.policy[k.id];
         if (ImGui::Combo("##pol", &p, pol, 3)) w.ex.policy[k.id] = uint8_t(p);
-        ImGui::SetItemTooltip("Call to arms: how many adults answer. Volunteers: about two in five. Levy: three, total war: four. Fewer workers means less food.");
+        ImGui::SetItemTooltip("Call to arms: how many adults answer. Volunteers: about two in five. A levy calls a fifth more, total war two fifths more. Fewer workers means less food.");
         if (open) {
             for (const Village& v : w.villages) {
                 if (!v.alive || v.planned || v.kingdom != k.id) continue;

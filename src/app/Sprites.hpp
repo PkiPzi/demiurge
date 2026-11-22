@@ -36,6 +36,80 @@ inline float spriteRnd(uint32_t seed) { return float(seed * 2654435761u >> 8 & 0
 inline float spriteRate(int kind) { return kind == K_FISH ? 6.f : kind == K_DRAGON ? 7.f : kind == K_SERPENT ? 3.f : 9.f; } // animation radians per second
 inline bool spriteAlwaysAnimated(int kind) { return kind == K_FISH || kind == K_DRAGON || kind == K_SERPENT; }
 
+// How a kind moves. New kinds default to M_WALK, which the generic leg bend (and walk sheets, where they exist) animate.
+enum Motion { M_WALK, M_SWIM, M_FLY, M_BLOB };
+inline Motion motionOf(int kind) {
+    switch (kind) {
+        case K_FISH: case K_SERPENT: case K_LEVIATHAN: case K_SNAKE: return M_SWIM;
+        case K_DRAGON: case K_DRAKE: case K_BEE: case K_BUTTERFLY: case K_UFO: case K_STORMEL: case K_SPECTRE: case K_FIREEL: return M_FLY;
+        case K_ACIDBLOB: case K_BROODMASS: case K_SNOWMAN: case K_DRAGONEGG: return M_BLOB;
+        default: return M_WALK;
+    }
+}
+
+// The body transform of a pose, applied to the vertices a creature just added to the draw list (sprite, accessories and vector art alike).
+struct PoseXf {
+    ImVec2 pivot, off;
+    float sx = 1, sy = 1, rot = 0;
+    bool identity() const { return sx == 1.f && sy == 1.f && rot == 0.f && off.x == 0.f && off.y == 0.f; }
+};
+inline void applyXf(ImDrawList* dl, int v0, const PoseXf& xf) {
+    if (xf.identity()) return;
+    const float cs = std::cos(xf.rot), sn = std::sin(xf.rot);
+    ImDrawVert* v = dl->VtxBuffer.Data;
+    for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+        const float x = (v[i].pos.x - xf.pivot.x) * xf.sx, y = (v[i].pos.y - xf.pivot.y) * xf.sy;
+        v[i].pos = ImVec2(xf.pivot.x + x * cs - y * sn + xf.off.x, xf.pivot.y + x * sn + y * cs + xf.off.y);
+    }
+}
+inline void rotateVerts(ImDrawList* dl, int v0, int v1, ImVec2 c, float ang) {
+    const float cs = std::cos(ang), sn = std::sin(ang);
+    ImDrawVert* v = dl->VtxBuffer.Data;
+    for (int i = v0; i < v1 && i < dl->VtxBuffer.Size; ++i) {
+        const float x = v[i].pos.x - c.x, y = v[i].pos.y - c.y;
+        v[i].pos = ImVec2(c.x + x * cs - y * sn, c.y + x * sn + y * cs);
+    }
+}
+// A tool or weapon swing, act 0..1: wind up, strike, recover. Returns radians (positive = down in front of the body).
+inline float swingAngle(float act) {
+    if (act < 0.5f) return lerp(-0.2f, -1.1f, act / 0.5f);
+    if (act < 0.65f) return lerp(-1.1f, 1.2f, (act - 0.5f) / 0.15f);
+    return lerp(1.2f, -0.2f, (act - 0.65f) / 0.35f);
+}
+
+// Walking, idling and flying bends of the plain sprite; the Anim layer calls these too, then adds its own events on top.
+inline void ambientPose(AnimPose& po, int kind, float time, float rnd, bool hasFrames) {
+    po.time = time;
+    switch (motionOf(kind)) {
+        case M_FLY:
+            if (kind == K_DRAGON || kind == K_DRAKE) po.bob = std::sin(time * 4.f + rnd * 6.f) * 0.18f, po.rot = std::sin(time * 4.f + rnd * 6.f + 1.f) * 0.05f;
+            else if (kind == K_BUTTERFLY || kind == K_BEE) po.bob = (0.5f + 0.5f * std::sin(time * 6.f + rnd * 6.f)) * 0.3f, po.rot = std::sin(time * 9.f + rnd * 6.f) * 0.12f, po.sx = 1.f + 0.14f * std::sin(time * 24.f + rnd * 6.f);
+            else po.bob = std::sin(time * 3.f + rnd * 6.f) * 0.1f, po.rot = std::sin(time * 2.f + rnd * 5.f) * 0.04f;
+            break;
+        case M_SWIM:
+            po.bob = std::sin(time * 2.f + rnd * 6.f) * 0.08f, po.rot = std::sin(time * 5.f + rnd * 6.f) * 0.09f;
+            break;
+        case M_BLOB:
+            if (po.moving) po.sy = 1.f + 0.14f * std::sin(po.phase), po.sx = 1.f - 0.1f * std::sin(po.phase), po.bob = std::max(0.f, std::sin(po.phase)) * 0.18f;
+            else po.sy = 1.f + 0.03f * std::sin(time * 2.f + rnd * 9.f), po.sx = 1.f - 0.02f * std::sin(time * 2.f + rnd * 9.f);
+            break;
+        default:
+            if (po.moving) {
+                const float a = hasFrames ? 0.5f : 1.f; // walk sheets carry the bob themselves
+                po.bob = std::fabs(std::sin(po.phase)) * 0.11f * a * po.stride, po.rot = std::sin(po.phase) * 0.045f * a * po.stride, po.sy = 1.f + 0.03f * a * std::sin(po.phase * 2.f);
+            } else po.sy = 1.f + 0.02f * std::sin(time * 2.1f + rnd * 9.f); // breathing
+            break;
+    }
+}
+inline AnimPose basicPose(int kind, float time, unsigned flags, uint32_t seed) {
+    AnimPose po;
+    const float rnd = spriteRnd(seed);
+    po.moving = (flags & CF_MOVING) != 0;
+    po.phase = time * spriteRate(kind) + rnd * 6.28f;
+    ambientPose(po, kind, time, rnd, SpriteAtlas::instance().hasFrames(kind));
+    return po;
+}
+
 // One creature. p = feet-ish centre, s = its radius in pixels, f = +1 facing right / -1 left, body = its fur or skin,
 // trim = its realm's colour, nt = the night tint, seed = an id so individuals differ a little.
 inline void drawCreatureVector(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 body, ImU32 trim, float f, float time, unsigned flags, const float* nt,
@@ -604,7 +678,7 @@ inline void drawCreatureVector(ImDrawList* dl, ImVec2 p, float s, int kind, ImU3
 
 // What a person holds or wears that changes from one villager to the next: the sword and shield, tools, a load on the back, a crown,
 // a hero's star. Drawn over a baked sprite; `time` is already quantised to the sprite's frame so the hand and the tool agree.
-inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 trim, float f, float time, unsigned flags, const float* nt) {
+inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 trim, float f, float time, unsigned flags, const float* nt, float act = -1.f) {
     const unsigned carry = (flags >> CF_CARRY_SHIFT) & 3, tool = (flags >> CF_TOOL_SHIFT) & 3;
     const unsigned calling = (flags >> CF_CALL_SHIFT) & 7;
     if (!(flags & (CF_SOLDIER | CF_KING | CF_HERO)) && !carry && !tool && !calling) return;
@@ -685,6 +759,7 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
     }
     const float hx = bw * 0.95f + swing * 0.25f, hy = 0.5f - swing * 0.2f;
     const ImU32 wood = C(130, 92, 56), iron = C(190, 192, 202);
+    const int vTool0 = dl->VtxBuffer.Size;
     if (flags & CF_SOLDIER) {
         limb(hx, hy, hx + 0.1f, -1.55f, iron, 0.55f);
         dl->AddLine(P(hx - 0.22f, hy - 0.05f), P(hx + 0.28f, hy - 0.05f), C(150, 110, 60), std::max(1.5f, lw * 1.2f));
@@ -698,6 +773,7 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
         limb(hx, hy + 0.2f, hx + 0.2f, -1.2f, wood, 0.5f);
         limb(hx - 0.38f, -1.05f, hx + 0.78f, -1.25f, iron, 0.55f);
     }
+    if (act >= 0.f && (tool || (flags & CF_SOLDIER))) rotateVerts(dl, vTool0, dl->VtxBuffer.Size, P(hx, hy), swingAngle(act) * f); // the swing
     dl->AddCircleFilled(P(hx, hy), std::max(1.2f, s * 0.14f), C(236, 200, 168), 8); // the gripping hand
     if (flags & CF_KING) {
         const ImU32 gold = C(252, 208, 62);
@@ -712,20 +788,38 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
 }
 
 // The one entry point: a soft ground shadow, then the painted sprite if the atlas is ready (and the creature is big enough to
-// matter), else the vector drawing. Accessories ride on top of either.
+// matter), else the vector drawing. Accessories ride on top of either. `pose` (from Anim) bends and moves the whole body; without
+// one, a plain walk or still pose is made from the flags and the clock.
 inline void drawCreature(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 body, ImU32 trim, float f, float time, unsigned flags, const float* nt,
-                         uint32_t seed = 0) {
-    if (!(flags & CF_NOSHADOW) && kind != K_FISH && kind != K_SERPENT && kind != K_DRAGON && s >= 2.5f)
-        dl->AddEllipseFilled({p.x - 0.1f * s * f, p.y + (kind >= K_HUMAN || kind == K_UNDEAD || kind == K_TROLL ? 1.0f : 0.95f) * s}, {s * (kind == K_BEAR ? 1.1f : 0.95f), s * 0.26f},
-                             IM_COL32(0, 0, 0, int(56 * (0.5f + 0.5f * nt[1]))), 0, 14);
+                         uint32_t seed = 0, const AnimPose* posep = nullptr) {
+    AnimPose local;
+    if (!posep) local = basicPose(kind, time, flags, seed), posep = &local;
+    const AnimPose& po = *posep;
     SpriteAtlas& atlas = SpriteAtlas::instance();
+    const float feet = atlas.ready() && s >= 3.f ? atlas.feetOffset(kind) : 1.f;
+    if (!(flags & CF_NOSHADOW) && kind != K_FISH && kind != K_SERPENT && kind != K_DRAGON && s >= 2.5f && po.alpha > 0.05f)
+        dl->AddEllipseFilled({p.x - 0.1f * s * f, p.y + (kind >= K_HUMAN || kind == K_UNDEAD || kind == K_TROLL ? 1.0f : 0.95f) * s}, {s * (kind == K_BEAR ? 1.1f : 0.95f) * po.shadow, s * 0.26f * po.shadow},
+                             IM_COL32(0, 0, 0, int(56 * (0.5f + 0.5f * nt[1]) * po.alpha * (0.4f + 0.6f * po.shadow))), 0, 14);
+    PoseXf xf;
+    xf.pivot = ImVec2(p.x, p.y + feet * s);
+    xf.sx = po.sx, xf.sy = po.sy, xf.rot = po.rot, xf.off = ImVec2(po.dx * s, -(po.bob + po.lift) * s);
+    const int v0 = dl->VtxBuffer.Size;
+    const float t9 = po.phase / 9.f; // accessories keep their own 9 rad/s phase
     if (atlas.ready() && s >= 3.f) {
-        const bool animate = (flags & CF_MOVING) || spriteAlwaysAnimated(kind);
-        const float tq = atlas.draw(dl, p, s, kind, f, time, animate, nt, trim, seed);
-        drawAccessories(dl, p, s, kind, trim, f, tq, (flags & ~CF_MOVING) | (animate && !spriteAlwaysAnimated(kind) ? CF_MOVING : 0), nt);
-        return;
+        atlas.drawPosed(dl, p, s, kind, f, po, nt, trim, seed);
+        drawAccessories(dl, p, s, kind, trim, f, t9, (flags & ~CF_MOVING) | (po.moving ? CF_MOVING : 0), nt, po.act);
+    } else
+        drawCreatureVector(dl, p, s, kind, body, trim, f, po.time, (flags & ~CF_MOVING) | (po.moving ? CF_MOVING : 0), nt, seed, false);
+    const int v1 = dl->VtxBuffer.Size;
+    applyXf(dl, v0, xf);
+    if (po.flash > 0.02f && atlas.ready() && s >= 3.f) { // a white flash: the sprite again, added on top
+        SpriteAtlas::beginAdditive(dl);
+        const int v2 = dl->VtxBuffer.Size;
+        for (int pass = 0; pass < 2; ++pass) atlas.drawPosed(dl, p, s, kind, f, po, nt, trim, seed, IM_COL32(255, 255, 255, int(150 * std::min(1.f, po.flash))));
+        applyXf(dl, v2, xf);
+        SpriteAtlas::endAdditive(dl);
     }
-    drawCreatureVector(dl, p, s, kind, body, trim, f, time, flags, nt, seed, false);
+    (void)v1;
 }
 
 } // namespace dm

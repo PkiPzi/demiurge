@@ -8,7 +8,7 @@ struct World;
 
 struct Options {
     bool headless = false, selftest = false, help = false, wildlife = true;
-    bool inspect = false, tree = false, bestiary = false, roster = false, plots = false, fleet = false, faiths = false; int faithTab = 0; // tree: screenshots: open the family tree of the most recent birth; faiths: open the Faiths and cultures window on a tab
+    bool inspect = false, tree = false, bestiary = false, roster = false, plots = false, fleet = false, faiths = false; int faithTab = 0; bool traits = false; int traitTab = 0; // traits: screenshots: open the Trait editor on a tab (0 realms .. 3 faiths); // tree: screenshots: open the family tree of the most recent birth; faiths: open the Faiths and cultures window on a tab
     // screenshots: select the creature nearest to --at
     int64_t ticks = 9000;
     uint64_t seed = 0; // 0 = random
@@ -22,6 +22,9 @@ struct Options {
     int shape = -1; // --shape N: continents 0, islands 1, one great land 2, lakeland 3
     std::string wins; // --win plague,armies,history,city,info: open those windows in a screenshot
     int frames = 30, warmup = 0, tab = -1;
+    bool noAnim = false;
+    bool run = false, dropScript = false; // screenshots: --run keeps the world stepping on a fixed 60 fps clock (animations); --drop makes script-spawned creatures fall from the sky
+    int burst = 0, burstStep = 4;        // screenshots: --burst N[,STEP] saves N pictures, STEP frames apart (name_0.png ...)
     float zoom = 0, atX = -1, atY = -1;
     int width = 1600, height = 960;
 };

@@ -9,6 +9,7 @@
 #include "core/Random.hpp"
 #include "sim/Arcane.hpp"
 #include "sim/Extras.hpp"
+#include "sim/Traits.hpp"
 
 namespace dm {
 
@@ -23,7 +24,9 @@ struct TileDef {
 };
 extern const TileDef kTiles[T_COUNT];
 
-enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_ANT, K_ANTSOLDIER, K_BROODMASS, K_MUTANT, K_ACIDBLOB, K_DRAGONEGG, K_DRAKE, K_LEVIATHAN, K_APE, K_BANDITLORD, K_FIREEL, K_STORMEL, K_SPECTRE, K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
+enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_ANT, K_ANTSOLDIER, K_BROODMASS, K_MUTANT, K_ACIDBLOB, K_DRAGONEGG, K_DRAKE, K_LEVIATHAN, K_APE, K_BANDITLORD, K_FIREEL, K_STORMEL, K_SPECTRE,
+    K_MIMIC, K_DUNEWYRM, K_NIMBUS, K_LODESTONE, K_FROSTWYRM, K_ROOTWALKER, K_BLASTBEETLE, K_LEECH, // the menagerie (Menagerie.cpp); at most 8 kinds fit under 64
+    K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
 constexpr uint64_t FOLK_MASK = ((1ull << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
 enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK, B_CIRCLE, B_FORGE, B_ARCHIVE, B_SHRINE, B_COUNT };
@@ -67,6 +70,9 @@ struct Family { // a bloodline; with enough living members it becomes a clan
     uint8_t kind = 0;
     int members = 0;
     bool clan = false;
+    uint32_t traits = 0; // ClanTrait bits (Traits.cpp): rolled when the family becomes a clan, or set by the god
+    uint32_t chief = 0;  // creature id of the clan chief (0 = none); chosen yearly by the realm's succession customs
+    uint16_t seat = 0;   // village the chief lives in: the clan's village-wide traits work there
 };
 struct Lineage { // who a villager's parents were; only people born in villages have one (founders and settlers' children of founders start the tree)
     uint32_t id, mother, father;
@@ -84,31 +90,24 @@ struct Plot {
     int64_t start = 0;
 };
 // Faiths grant their followers blessings (traits); a holy day each year the faith casts them, and temples and shrines spread the faith to neighbours.
-enum FaithTrait : uint8_t { FT_HARVEST = 1, FT_RAIN = 2, FT_MARTYR = 4, FT_HEALING = 8, FT_TEXTS = 16, FT_WARD = 32 };
-constexpr int FTRAITS = 6;
-extern const char* const kFaithTraitNames[FTRAITS];
-extern const char* const kFaithTraitHelp[FTRAITS];
 struct Religion { // a faith: a named expression of one of the creeds
     std::string name;
     uint8_t creed = 0;
     int followers = 0; // people in villages that follow it
-    uint8_t traits = 0, holy = 0; // FaithTrait bits; the season (0-3) of its holy day
+    uint32_t traits = 0; // FaithTrait bits
+    uint8_t holy = 0;    // the season (0-3) of its holy day
     uint16_t parent = 0;          // 1-based faith it split from, 0 = original
 };
 
 // Cultures: a people's ways, apart from the realm. A culture has a language (syllables that name its villages and the people born into it, drifting over
 // the years), culture traits, and a yearly festival. It spreads between neighbouring villages (bonfires and temples carry it); two cultures in one realm chafe.
-enum CultureTrait : uint16_t { CT_HEARTH = 1, CT_SEAFARERS = 2, CT_LOREKEEPERS = 4, CT_MARTIAL = 8, CT_CRAFT = 16, CT_PILGRIMS = 32, CT_HOSPITABLE = 64, CT_FESTIVE = 128, CT_HERBWISE = 256, CT_PROUD = 512 };
-constexpr int CTRAITS = 10;
-extern const char* const kCultureTraitNames[CTRAITS];
-extern const char* const kCultureTraitHelp[CTRAITS];
 extern const char* const kSeasonNames[4];
 extern const char* const kFestivalNames[4];
 struct Tongue { char syl[10][6]; }; // ten lower-case syllables
 struct Culture {
     std::string name;
     uint8_t kind = 0;            // the people it belongs to
-    uint16_t traits = 0;         // CultureTrait bits (2-4)
+    uint64_t traits = 0;         // CultureTrait bits (2-4 at the start; the god may add more)
     uint8_t festSeason = 0;      // season (0 spring .. 3 winter) of its festival
     uint16_t parent = 0;         // 1-based culture it branched from
     int64_t founded = 0;
@@ -239,7 +238,8 @@ extern const FolkDef kFolk[K_COUNT - K_HUMAN];
 extern const char* kSyllables[K_COUNT - K_HUMAN][10]; // each people's base syllables; cultures speak shifted versions of them
 inline bool isFolk(int kind) { return kind >= K_HUMAN; }
 inline bool isBeast(int kind) { return kind == K_DRAGON || (kind >= K_ANT && kind <= K_BANDITLORD); } // kinds with custom behaviour in Beasts.cpp
-inline bool isMonster(int kind) { return kind == K_DRAGON || kind == K_ANTSOLDIER || kind == K_BROODMASS || kind == K_MUTANT || kind == K_ACIDBLOB || kind == K_DRAKE || kind == K_LEVIATHAN || kind == K_APE || kind == K_BANDITLORD || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
+inline bool isMenagerie(int kind) { return kind >= K_MIMIC && kind <= K_LEECH; } // kinds with custom behaviour in Menagerie.cpp
+inline bool isMonster(int kind) { return kind == K_MIMIC || kind == K_DUNEWYRM || kind == K_FROSTWYRM || kind == K_LEECH || kind == K_DRAGON || kind == K_ANTSOLDIER || kind == K_BROODMASS || kind == K_MUTANT || kind == K_ACIDBLOB || kind == K_DRAKE || kind == K_LEVIATHAN || kind == K_APE || kind == K_BANDITLORD || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
 
 struct Village {
     uint16_t id = 0, kingdom = 0;
@@ -264,6 +264,7 @@ struct Village {
     int temples = 0, barracks = 0, markets = 0, wells = 0, dummies = 0, stockpiles = 0, bonfires = 0, spires = 0, batteries = 0; // recounted every village step, not saved
     uint16_t culture = 0, faith = 0; // 1-based indices into World::cultures and World::religions: what its people live by and believe
     uint16_t festival = 0;           // ticks of festival left (everyone is merrier)
+    Mods fx;                         // trait effects on this village (realm + culture + faith + clans seated here), refreshed every step, not saved
     int statues = 0;      // likewise: monuments to fallen heroes, each makes the people prouder (and more loyal)
     float joySum = 0;     // summed over its people every tick, not saved
     uint16_t parent = 0;  // village its settlers came from
@@ -300,7 +301,10 @@ struct Kingdom {
     uint8_t dip = 50;             // the ruler's diplomacy skill
     uint16_t faith = 0;           // 1-based index into World::religions
     uint16_t overlord = 0;        // realm it pays tribute to after losing a war; 0 = free
-    uint16_t customs = 0;         // bit per Custom: its culture traits
+    uint64_t customs = 0;         // bit per Custom (Traits.hpp): the realm's traits
+    uint16_t royal = 0;           // 1-based family of the royal clan (the ruler's house), 0 = none
+    uint32_t heir = 0;            // creature id of the heir, worked out yearly
+    Mods fx;                      // summed trait effects of the realm, its main culture and its faith; refreshed every step, never saved
     uint8_t plan = 0;             // index into kPlanNames: where its buildings go
     uint8_t tech = 0, arcana = 0; // 0..4: mastery of technology and of sorcery (they unlock new weapons and armour)
     uint8_t focus = 0;            // 0 balanced, 1 favours technology, 2 favours sorcery
@@ -313,16 +317,13 @@ struct Kingdom {
 enum Power : uint8_t {
     P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
-    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_CRASH, P_RUNESTORM, P_CIRCLE, P_SHIPWRECK, P_WHIRLPOOL, P_PROPHET, P_FESTIVAL, P_TOME, P_BABEL, P_COUNT
+    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_CRASH, P_RUNESTORM, P_CIRCLE, P_SHIPWRECK, P_WHIRLPOOL, P_PROPHET, P_FESTIVAL, P_TOME, P_BABEL, P_TAME, P_HORDE, P_EVOLVE, P_EGGSTORM,
+    P_WHISPER_REALM, P_WHISPER_CULTURE, P_WHISPER_CLAN, P_WHISPER_FAITH, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
 extern const char* const kAgeNames[4];
-// Customs: a realm's culture traits (1-2 each). Succession customs (diplomat, elder, youth) are mutually exclusive; with none the deadliest adult rules.
-enum Custom : uint16_t { CU_CLOSE = 1, CU_SPACIOUS = 2, CU_TOWERS = 4, CU_DIPLOMAT = 8, CU_ELDER = 16, CU_YOUTH = 32, CU_EXPAND = 64, CU_READERS = 128, CU_DRILL = 256, CU_MASONS = 512, CU_SERENE = 1024, CU_FESTIVE = 2048, CU_STATUES = 4096 };
-constexpr int CUSTOMS = 13;
-constexpr uint16_t CU_SUCCESSION = CU_DIPLOMAT | CU_ELDER | CU_YOUTH;
-extern const char* const kCustomNames[CUSTOMS];
-extern const char* const kCustomHelp[CUSTOMS];
+// Customs (Traits.hpp): a realm's traits, Kingdom::customs. With none of the succession customs the deadliest adult rules.
+inline uint8_t planOf(const Kingdom& k) { return k.customs & CU_GRID ? 1 : k.customs & CU_RINGS ? 3 : k.plan; } // the town plan in force: Gridwrights and Ring Builders override the realm's own
 constexpr int PLANS = 6; // town plans: how a realm lays out its buildings around the hall
 extern const char* const kPlanNames[PLANS];
 constexpr int CREEDS = 5;
@@ -451,7 +452,7 @@ struct World {
     int wallHpAt(int tile) const;
     void pickParents(Village& v, Creature& child, uint32_t& ia, uint32_t& ib, uint16_t& pa, uint16_t& pb, uint16_t& fa, const Creature*& p1, const Creature*& p2);
     bool followElder(Creature& c, Village& v);  // a small child trails the nearest grown-up of its village
-    int armyQuota(const Village& v) const;      // of every five adults, how many answer the call to arms
+    int armyQuota(const Village& v) const;      // percent of adults who answer the call to arms
     bool armyBroken(const Village& v) const { return v.id < ex.vs.size() && ex.vs[v.id].routUntil > tick; }
     uint8_t* tempPicture();                     // temperature of every tile, 0..255, for the map overlay
     void floodFill(int x, int y, Tile t);
@@ -539,14 +540,26 @@ struct World {
     void maybeBranch(Creature& kid, const Creature& parent); // a newborn animal may found a new subspecies
     void hurt(Creature& v, float damage); // damage after a shield, and it wakes the sleeping
     float dmgMul(const Creature& c) const {
-        return (c.st[ST_RAGE] ? 2.f : 1.f) * (c.st[ST_ENCHANT] ? 1.25f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.relic ? 1.4f : 1.f) *
-               (c.fam && c.fam <= families.size() && families[c.fam - 1].clan ? 1.1f : 1.f);
+        return (c.st[ST_RAGE] ? 2.f : 1.f) * (c.st[ST_ENCHANT] ? 1.25f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.relic ? 1.4f : 1.f) * (1.f + traitMod(c, MOD_DMG));
     }
     int totalPeople() const { int n = 0; for (int k = K_HUMAN; k < K_COUNT; ++k) n += pop[k]; return n; }
     bool roomForPeople(int more = 1) const { return rules.maxPeople <= 0 || totalPeople() + more <= rules.maxPeople; }
     void lawsStep(); // the rolling, world-wide events the laws switch on (Laws.cpp)
     void stealBorders(), holdRite(Kingdom& k), noosphereDrift(Kingdom& k), plot();
-    uint16_t rollCustoms(uint16_t inherited = 0); // picks 1-2 customs for a new realm, or lets a breakaway keep its parent's with a change
+    uint64_t rollCustoms(uint64_t inherited = 0); // picks 1-2 customs for a new realm, or lets a breakaway keep its parent's with a change
+    // Traits (Traits.cpp): realm, culture, clan and faith traits, their effects, clan chiefs and heirs, and the god's editing powers
+    Mods modsFor(uint64_t realm, uint16_t culture, uint16_t faith) const; // summed effects of a realm's traits plus a culture's and a faith's
+    void traitVillageStep(Village& v);                  // applies a village's trait effects (called from cultureVillageStep)
+    void traitCreatureStep(Creature& c);                // mood and healing from the creature's village and clan (every 32 ticks)
+    float traitMod(const Creature& c, int ch) const;    // a creature's clan (+10% damage once a clan) and realm effect on one channel
+    void refreshMods();                                 // the realms' cached effects
+    void clanElections();                               // yearly: clan chiefs, seats, royal houses and heirs
+    uint64_t rollTraits(TraitSet s, int n, uint64_t have = 0); // n rarity-weighted traits added to `have`
+    void clanBirth(Creature& c);                        // a newborn of a trait-bearing clan gets its family's talents
+    bool editTrait(TraitSet s, uint16_t id, int idx, bool on, bool log = true); // god edit: false if it does not fit (cap, bad id)
+    int whisper(TraitSet s, uint16_t id);               // adds one random rarity-weighted trait; returns its index or -1
+    void traitPower(Power p, int cx, int cy, int r);    // the four Whisper powers
+    bool betterRuler(uint64_t customs, const Creature& a, const Creature& b, uint16_t royal = 0) const; // would a make a better ruler (or clan chief) than b under these customs?
     // Colonies, bosses and the dragon life cycle (Beasts.cpp)
     bool beastThink(Creature& c);            // custom behaviour for isBeast kinds; true = handled, false = fall back to the usual hunting and roaming
     void beastStep(Creature& c);             // per-tick effects: hatching, spreading, dissolving, pounding
@@ -556,6 +569,13 @@ struct World {
     bool strike(Creature& c, Creature& prey, float hit); // one bite; true if it killed
     std::vector<int> spots_;                 // mound and nest tiles, rescanned now and then; not saved
     int64_t spotsTick_ = -1000000;
+    // The menagerie (Menagerie.cpp): mimics, dune wyrms, nimbus spirits, ore-eating lodestones, frost wyrms, rootwalkers, blast beetles and mind leeches
+    bool menagerieThink(Creature& c);        // custom behaviour for isMenagerie kinds; true = handled
+    void menagerieStep(Creature& c);         // per-tick effects (burrowing, riding a host)
+    void menagerieDeath(Creature& c);        // what a dead one leaves behind: loot, blast, ore, a grove
+    void seedMenagerie();                    // a few of each for a new world
+    void menageriePower(Power p, int cx, int cy, int r); // tame, horde, evolution, egg storm
+    bool disguised(const Creature& c) const { return c.kind == K_MIMIC && c.cool == 0; } // a sleeping mimic passes for a chest: villagers do not hunt it
     void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
     // Sorcery (Arcane.cpp)
     void runeStrike(Creature& att, Creature& def, float dmg); // weapon runes of the striker, armour runes of the struck

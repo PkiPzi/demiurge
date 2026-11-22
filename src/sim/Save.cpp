@@ -1,5 +1,6 @@
 // Save and load: one archive type walks the world in the same order for both directions.
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <type_traits>
 
@@ -8,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 39; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 41; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -68,12 +69,12 @@ static bool archive(World& w, Archive& a) {
     });
     a.each(w.kingdoms, [&](Kingdom& k) {
         a.pod(k.id), a.pod(k.kind), a.pod(k.alive), a.pod(k.r), a.pod(k.g), a.pod(k.b);
-        a.str(k.name), a.vec(k.wars), a.pod(k.founded), a.pod(k.pop), a.pod(k.villages), a.pod(k.king), a.str(k.kingName), a.pod(k.lore), a.pod(k.age), a.vec(k.allies), a.pod(k.creed), a.pod(k.dip), a.pod(k.faith), a.pod(k.overlord), a.pod(k.customs), a.pod(k.plan), a.pod(k.tech), a.pod(k.arcana), a.pod(k.focus), a.pod(k.techPts), a.pod(k.arcPts), a.pod(k.alien), a.pod(k.alienPts), a.pod(k.ritualTick);
+        a.str(k.name), a.vec(k.wars), a.pod(k.founded), a.pod(k.pop), a.pod(k.villages), a.pod(k.king), a.str(k.kingName), a.pod(k.lore), a.pod(k.age), a.vec(k.allies), a.pod(k.creed), a.pod(k.dip), a.pod(k.faith), a.pod(k.overlord), a.pod(k.customs), a.pod(k.plan), a.pod(k.tech), a.pod(k.arcana), a.pod(k.focus), a.pod(k.techPts), a.pod(k.arcPts), a.pod(k.alien), a.pod(k.alienPts), a.pod(k.ritualTick), a.pod(k.royal), a.pod(k.heir);
     });
     a.each(w.subspecies, [&](Subspecies& sp) { a.pod(sp.kind), a.pod(sp.r), a.pod(sp.g), a.pod(sp.b), a.pod(sp.traits), a.pod(sp.genes), a.str(sp.name); });
     a.each(w.wars, [&](War& x) { a.pod(x.a), a.pod(x.b), a.pod(x.start), a.pod(x.end), a.pod(x.lossA), a.pod(x.lossB), a.str(x.name); });
     a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots), a.vec(w.wrecks);
-    a.each(w.families, [&](Family& f) { a.str(f.name), a.pod(f.kind), a.pod(f.members), a.pod(f.clan); });
+    a.each(w.families, [&](Family& f) { a.str(f.name), a.pod(f.kind), a.pod(f.members), a.pod(f.clan), a.pod(f.traits), a.pod(f.chief), a.pod(f.seat); });
     a.each(w.religions, [&](Religion& r) { a.str(r.name), a.pod(r.creed), a.pod(r.followers), a.pod(r.traits), a.pod(r.holy), a.pod(r.parent); });
     a.each(w.cultures, [&](Culture& c) { a.str(c.name), a.pod(c.kind), a.pod(c.traits), a.pod(c.festSeason), a.pod(c.parent), a.pod(c.founded), a.vec(c.eras), a.vec(c.eraFrom), a.pod(c.villages), a.pod(c.people); });
     a.each(w.books, [&](Book& b) { a.str(b.title), a.pod(b.author), a.pod(b.home), a.pod(b.at), a.pod(b.culture), a.pod(b.topic), a.pod(b.state), a.pod(b.kind), a.pod(b.written), a.pod(b.arrive); });
@@ -131,8 +132,10 @@ bool World::load(const std::string& path) {
     }
     for (auto& v : w.villages) ok &= v.culture <= w.cultures.size() && v.faith <= w.religions.size();
     for (auto& c : w.cr) ok &= c.cult <= w.cultures.size();
-    for (auto& r : w.religions) ok &= r.parent <= w.religions.size() && r.creed < CREEDS;
-    for (auto& c : w.cultures) ok &= isFolk(c.kind) && c.kind < K_COUNT && !c.eras.empty() && c.eras.size() == c.eraFrom.size() && c.parent <= w.cultures.size();
+    for (auto& r : w.religions) ok &= r.parent <= w.religions.size() && r.creed < CREEDS && r.traits < (1u << FTRAITS);
+    for (auto& f : w.families) ok &= f.traits < (1u << KTRAITS) && f.seat <= w.villages.size() && f.kind < K_COUNT;
+    for (auto& k : w.kingdoms) ok &= k.customs < (1ull << CUSTOMS) && k.royal <= w.families.size() && k.plan < PLANS;
+    for (auto& c : w.cultures) ok &= isFolk(c.kind) && c.kind < K_COUNT && !c.eras.empty() && c.eras.size() == c.eraFrom.size() && c.parent <= w.cultures.size() && c.traits < (1ull << CTRAITS);
     for (auto& b : w.books) ok &= b.topic < BKT_COUNT && b.state <= BS_BURNED && b.at <= w.villages.size() && b.home <= w.villages.size() && b.kind < K_COUNT;
     for (const Boat& b : w.boats) {
         ok &= b.type < BT_COUNT && b.task < BK_COUNT && b.village >= 1 && b.village <= w.villages.size() && b.dest <= w.villages.size() && b.dock >= -1 && b.dock < int(n) &&
@@ -147,6 +150,8 @@ bool World::load(const std::string& path) {
     w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
     w.cellStart.assign(size_t(w.gw) * w.gh + 1, 0);
     *this = std::move(w);
+    for (const Infection& f : ex.infected) ex.dmap[f.id] = f.disease; // the lookups that are not saved
+    for (size_t i = 0; i < ex.heat.size(); ++i) if (std::abs(ex.heat[i]) >= 40) ex.active.push_back(int(i));
     return true;
 }
 
