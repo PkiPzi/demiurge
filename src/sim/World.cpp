@@ -50,7 +50,7 @@ const TileDef kTiles[T_COUNT] = {
     {"Great wall", 66, 62, 74, 250, 0.f},
 };
 
-#define BIT(k) (1u << (k))
+#define BIT(k) (1ull << (k))
 const KindDef kKinds[K_COUNT] = {
     // name      colour          size  speed  hp  maxAge adult atk diet        aquatic sight metab      cool crowd prey meat
     {"Rabbit", 226, 214, 196, 0.28f, 0.10f, 10, 6, 0.4f, 0, D_GRAZER, false, 5, 1.f / 700, 350, 4, 0, 0.35f},
@@ -99,6 +99,10 @@ const KindDef kKinds[K_COUNT] = {
     // A lone necromancer raises the dead from their graves; a snowman is harmless and melts away from the cold lands.
     {"Necromancer", 90, 60, 120, 0.42f, 0.10f, 120, 150, 5, 14, D_PREDATOR, false, 12, 0.f, 0, 0, FOLK_MASK, 1.f},
     {"Snowman", 244, 248, 252, 0.30f, 0.05f, 25, 30, 1, 0, D_NONE, false, 4, 0.f, 1500, 4, 0, 0.1f},
+    // Wandering mages from the wiki's roster: the evil mage hurls fire at people, the white mage and the plague doctor mend whoever is near.
+    {"Evil mage", 170, 40, 50, 0.42f, 0.10f, 140, 150, 5, 0, D_PREDATOR, false, 12, 0.f, 0, 0, FOLK_MASK, 1.f},
+    {"White mage", 244, 244, 250, 0.42f, 0.10f, 100, 200, 5, 0, D_NONE, false, 8, 0.f, 0, 0, 0, 1.f},
+    {"Plague doctor", 60, 54, 70, 0.42f, 0.10f, 80, 120, 5, 0, D_NONE, false, 8, 0.f, 0, 0, 0, 1.f},
     // Peoples: fed from their village's stores, born in villages (cool/crowd unused).
     {"Human", 236, 196, 160, 0.36f, 0.11f, 30, 45, 5, 5, D_FOLK, false, 6, 1.f / 900, 0, 0, 0, 0.6f},
     {"Mossborn", 150, 210, 140, 0.34f, 0.12f, 32, 80, 7, 6, D_FOLK, false, 7, 1.f / 1100, 0, 0, 0, 0.6f},
@@ -760,6 +764,21 @@ void World::step() {
                 if (rng.chance(0.2f)) addLog("A necromancer raised the dead", c.x, c.y);
             }
         }
+        if (c.kind == K_EVILMAGE && ((tick + c.id) & 15) == 0) { // fireballs
+            Creature* tgt = nullptr;
+            float bd = 64.f;
+            forNear(c.x, c.y, 8.f, [&](Creature& o) {
+                const float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
+                if (!o.dead && isFolk(o.kind) && d < bd) bd = d, tgt = &o;
+            });
+            if (tgt) tgt->hp -= 12.f, tgt->st[ST_BURN] = std::max<uint16_t>(tgt->st[ST_BURN], 150), addFx(FX_BLAST, tgt->x, tgt->y, 1.f);
+        }
+        if ((c.kind == K_WHITEMAGE || c.kind == K_PLAGUEDOCTOR) && ((tick + c.id) & 31) == 0) // healing hands: everyone near is mended, and the plague doctor cures sickness
+            forNear(c.x, c.y, 6.f, [&](Creature& o) {
+                if (o.dead) return;
+                if (o.hp < maxHp(o)) o.hp = std::min(maxHp(o), o.hp + (c.kind == K_WHITEMAGE ? 6.f : 2.f));
+                if (c.kind == K_PLAGUEDOCTOR) o.sick = 0;
+            });
         if (c.kind == K_SNOWMAN && ((tick + c.id) & 7) == 0 && in(int(c.x), int(c.y))) { // away from the cold it melts
             const Tile st = Tile(tile[idx(int(c.x), int(c.y))]);
             if (st != T_TUNDRA && st != T_SNOW && !rules.foreverCold) c.hp -= 0.6f;

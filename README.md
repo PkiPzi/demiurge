@@ -101,6 +101,7 @@ The same seed and script always give the same world (the `hash` in the report).
 - **Town plans:** each realm lays out its settlements by its own plan (free-growing, grid, rows, rings, cross, diagonals), so towns look different. Breakaways usually keep their parent's plan.
 - **Bestiary:** a window (left panel) listing every kind that has ever lived in the world, with its portrait and stats; kinds not yet seen stay "Undiscovered".
 - **Hero statues:** when a hero (one who took up a named relic) dies, their village raises a statue to them; statues make a village more loyal.
+- **Mages:** evil mages hurl fireballs at people; white mages and plague doctors wander and mend everyone near (the plague doctor also cures sickness).
 - **Necromancer, Snowman, Friendship, Spite:** a lone necromancer raises graves into undead; snowmen are harmless and melt away from the cold lands; Friendship allies and Spite sets at war the realm under the brush and its nearest neighbour.
 - **Plots window:** with the Plots and Diplomacy laws on, rulers scheme: alliances, wars and peace talks are plots that take a few years to ripen (a skilled diplomat plots faster), listed with progress in the Plots window (left panel). Nothing reaches across a great wall.
 - **Banners and bushes:** every realm has a pixel-art banner (pattern and emblem from its id) in the realm list and panel. Fruit bushes grow wild on grass and in forest; villages pick them for food and the bushes reseed.

@@ -9,6 +9,7 @@
 #include "sim/World.hpp"
 
 namespace dm {
+#define BIT64(k) (1ull << (k))
 
 // "paint forest 100 80 6; fire 100 80 3; spawn wolf 90 90" - used by tests and screenshots.
 void runScript(World& w, const std::string& script) {
@@ -291,9 +292,9 @@ static int selfTest() {
         const size_t before = m.cr.size();
         m.power(P_RESURRECT, gx, gy, 3);
         CHECK(m.graves.empty() && m.pop[K_HUMAN] + m.cr.size() >= before); // the fallen stand up again
-        CHECK(kKinds[K_GOLEM].prey & (1u << K_TROLL)); // guardians hunt monsters
-        CHECK((kKinds[K_WOLF].prey & (1u << K_SHEEP)) && kKinds[K_OSTRICH].diet == D_GRAZER && (kKinds[K_CROC].prey & FOLK_MASK)); // livestock is prey, crocodiles are dangerous
-        CHECK(!(kKinds[K_GOLEM].prey & FOLK_MASK));    // and never people
+        CHECK(kKinds[K_GOLEM].prey & BIT64(K_TROLL)); // guardians hunt monsters
+        CHECK((kKinds[K_WOLF].prey & BIT64(K_SHEEP)) && kKinds[K_OSTRICH].diet == D_GRAZER && (kKinds[K_CROC].prey & FOLK_MASK)); // livestock is prey, crocodiles are dangerous
+        CHECK(!(kKinds[K_GOLEM].prey & FOLK_MASK)); CHECK((kKinds[K_DRAGON].prey & BIT64(K_SANDSTRIDER)) && (kKinds[K_CROC].prey & BIT64(K_FROSTBORN))); // every people is prey, not just the first few    // and never people
     }
 
     { // world laws: each one changes an outcome you can measure

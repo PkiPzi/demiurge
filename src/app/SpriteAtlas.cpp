@@ -227,7 +227,7 @@ const char* spriteFile(int kind) {
         case K_RABBIT: return "rabbit"; case K_DEER: return "deer"; case K_WOLF: return "wolf"; case K_BEAR: return "bear"; case K_FISH: return "fish";
         case K_DRAGON: return "dragon"; case K_UNDEAD: return "undead"; case K_BOAR: return "boar"; case K_SERPENT: return "serpent"; case K_TROLL: return "troll";
         case K_GOLEM: return "golem"; case K_FOX: return "fox"; case K_FROG: return "frog"; case K_SNAKE: return "snake"; case K_TURTLE: return "turtle";
-        case K_PENGUIN: return "penguin"; case K_CRAB: return "crab"; case K_BUTTERFLY: return "butterfly"; case K_SHEEP: return "sheep"; case K_CHICKEN: return "chicken"; case K_CAT: return "cat"; case K_CROC: return "croc"; case K_RACCOON: return "raccoon"; case K_SEAL: return "seal"; case K_OSTRICH: return "ostrich"; case K_CRABZILLA: return "crabzilla"; case K_HYENA: return "hyena"; case K_BEE: return "bee"; case K_UFO: return "ufo"; case K_NECROMANCER: return "necromancer"; case K_SNOWMAN: return "snowman";
+        case K_PENGUIN: return "penguin"; case K_CRAB: return "crab"; case K_BUTTERFLY: return "butterfly"; case K_SHEEP: return "sheep"; case K_CHICKEN: return "chicken"; case K_CAT: return "cat"; case K_CROC: return "croc"; case K_RACCOON: return "raccoon"; case K_SEAL: return "seal"; case K_OSTRICH: return "ostrich"; case K_CRABZILLA: return "crabzilla"; case K_HYENA: return "hyena"; case K_BEE: return "bee"; case K_UFO: return "ufo"; case K_NECROMANCER: return "necromancer"; case K_SNOWMAN: return "snowman"; case K_EVILMAGE: return "evilmage"; case K_WHITEMAGE: return "whitemage"; case K_PLAGUEDOCTOR: return "plaguedoctor";
         case K_HUMAN: return "human"; case K_MOSSBORN: return "mossborn"; case K_CINDERFOLK: return "cinderfolk"; case K_DEEPWRIGHT: return "deepwright";
         case K_DAWNKIN: return "dawnkin"; case K_TIDECALLER: return "tidecaller"; case K_FROSTBORN: return "frostborn"; case K_SANDSTRIDER: return "sandstrider";
         default: return nullptr;
@@ -262,6 +262,7 @@ void paintedMetrics(int kind, float& widthS, float& feetS) {
         case K_UFO: widthS = 4.0f, feetS = 0.5f; break;
         case K_NECROMANCER: widthS = 3.0f; break;
         case K_SNOWMAN: widthS = 2.4f; break;
+        case K_EVILMAGE: case K_WHITEMAGE: case K_PLAGUEDOCTOR: widthS = 3.0f; break;
         case K_SEAL: widthS = 3.8f; break;
         case K_OSTRICH: widthS = 3.0f; break;
         default: widthS = 3.0f; break; // the peoples
