@@ -525,6 +525,45 @@ gjjyjjyjjyjjyjjyjjyjjg..
 """
 PAL['ufo'] = {'z': (140, 240, 220), 'W': (240, 255, 250), 'g': (150, 156, 176), 'j': (206, 212, 230), 'h': (96, 100, 120), 'y': (255, 224, 90)}
 
+ART['necromancer'] = """
+.......fF..........
+......fFFf.........
+.......u..PPPPPP...
+.......u.PPPPPPPP..
+.......u.PPWWWWPP..
+.......u.PPWEWEWP..
+.......u.PPPWWWPP..
+.......u..PPPPPP...
+.......uPPPPPPPPPP.
+.......uPPPpPPPpPP.
+.......uPPPPPPPPPPP
+.......uPPPPppPPPPP
+.........PPPPPPPPP.
+.........PPPPPPPPP.
+.........PPPPPPPPP.
+.........PdPPPPPdP.
+.........dd.....dd.
+"""
+PAL['necromancer'] = {'P': (86, 56, 120), 'p': (62, 38, 90), 'W': (236, 232, 214), 'E': (120, 255, 150), 'f': (90, 230, 120), 'F': (200, 255, 210), 'u': (110, 76, 52), 'd': (40, 26, 52)}
+
+ART['snowman'] = """
+....kkkk....
+....kkkk....
+...kkkkkk...
+...wwwwww...
+..wwEwwEww..
+..wwwwNNNN..
+..wwwwwwww..
+...wwwwww...
+..wwwwwwwww.
+.wwwKwwwKwww
+.wwwwwwwwwww
+.wwwKwwwwwww
+..wwwwwwwww.
+...wwwwwww..
+"""
+PAL['snowman'] = {'w': (244, 248, 252), 'k': (44, 40, 52), 'E': (30, 24, 30), 'N': (250, 140, 50), 'K': (44, 40, 52)}
+
 # ---- the peoples (front view, 14 x 24): M tunic on the tint layer ---------------------------------------------------------
 PEOPLE_BASE = """
 ....HHHHHH....
@@ -604,7 +643,7 @@ for n in PEOPLE:
     for st in (1, 2):
         ART[n + '_s%d' % st] = restyle(n, st); PAL[n + '_s%d' % st] = PAL[n]
 
-NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'serpent', 'troll', 'golem', 'frog', 'snake', 'turtle', 'penguin', 'crab', 'butterfly', 'undead', 'sheep', 'chicken', 'cat', 'croc', 'raccoon', 'seal', 'ostrich', 'crabzilla', 'hyena', 'bee', 'ufo'] + PEOPLE
+NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'serpent', 'troll', 'golem', 'frog', 'snake', 'turtle', 'penguin', 'crab', 'butterfly', 'undead', 'sheep', 'chicken', 'cat', 'croc', 'raccoon', 'seal', 'ostrich', 'crabzilla', 'hyena', 'bee', 'ufo', 'necromancer', 'snowman'] + PEOPLE
 STYLED = [n + '_s%d' % st for n in PEOPLE for st in (1, 2)]
 import pixel_buildings
 BNAMES = pixel_buildings.register(ART, PAL)

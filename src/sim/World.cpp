@@ -96,6 +96,9 @@ const KindDef kKinds[K_COUNT] = {
     {"Hyena", 200, 168, 100, 0.30f, 0.15f, 35, 12, 1.5f, 11, D_PREDATOR, false, 9, 1.f / 1200, 1100, 4, BIT(K_RABBIT) | BIT(K_DEER) | BIT(K_SHEEP) | BIT(K_CHICKEN), 0.6f},
     {"Bee", 250, 212, 60, 0.12f, 0.20f, 2, 2, 0.2f, 0, D_NONE, false, 6, 0.f, 500, 6, 0, 0.1f, true},
     {"UFO", 150, 230, 200, 0.9f, 0.14f, 400, 200, 5, 0, D_PREDATOR, false, 16, 0.f, 0, 0, FOLK_MASK, 1.f, true},
+    // A lone necromancer raises the dead from their graves; a snowman is harmless and melts away from the cold lands.
+    {"Necromancer", 90, 60, 120, 0.42f, 0.10f, 120, 150, 5, 14, D_PREDATOR, false, 12, 0.f, 0, 0, FOLK_MASK, 1.f},
+    {"Snowman", 244, 248, 252, 0.30f, 0.05f, 25, 30, 1, 0, D_NONE, false, 4, 0.f, 1500, 4, 0, 0.1f},
     // Peoples: fed from their village's stores, born in villages (cool/crowd unused).
     {"Human", 236, 196, 160, 0.36f, 0.11f, 30, 45, 5, 5, D_FOLK, false, 6, 1.f / 900, 0, 0, 0, 0.6f},
     {"Mossborn", 150, 210, 140, 0.34f, 0.12f, 32, 80, 7, 6, D_FOLK, false, 7, 1.f / 1100, 0, 0, 0, 0.6f},
@@ -189,7 +192,7 @@ void World::seedWildlife() {
             int k = t == T_GRASS ? (r < 8 ? K_RABBIT : r < 12 ? K_DEER : r < 13 ? K_FOX : r < 14 ? K_CAT : r < 15 ? K_BUTTERFLY : r < 16 ? K_BEE : r < 17 ? K_TURTLE : r < 18 ? K_OSTRICH : r < 19 ? K_HYENA : K_SHEEP)
                     : t == T_FOREST ? (r < 9 ? K_DEER : r < 12 ? K_BOAR : r < 15 ? K_WOLF : r < 16 ? K_FOX : r < 17 ? K_RACCOON : r < 18 ? K_SNAKE : K_BEAR)
                     : t == T_SWAMP ? (r < 5 ? K_BOAR : r < 11 ? K_FROG : r < 14 ? K_SNAKE : r < 16 ? K_TURTLE : r < 17 ? K_CROC : -1)
-                    : t == T_TUNDRA ? (r < 8 ? K_PENGUIN : r < 11 ? K_FOX : r < 14 ? K_SEAL : -1)
+                    : t == T_TUNDRA ? (r < 8 ? K_PENGUIN : r < 11 ? K_FOX : r < 14 ? K_SEAL : r < 16 ? K_SNOWMAN : -1)
                     : t == T_SAND ? (r < 12 ? K_CRAB : -1)
                     : t == T_WATER ? K_FISH : -1;
             for (int g = 0; k >= 0 && g < 4; ++g) spawn(Kind(k), x + rng.range(-2, 2), y + rng.range(-2, 2)); // herds: a lone animal finds no mate
@@ -739,6 +742,27 @@ void World::step() {
                         const int bi = idx(int(c.x) + ox, int(c.y) + oy);
                         if (bld[bi] != B_RUIN && bld[bi] != B_MONOLITH) bld[bi] = bld[bi] == B_FARM ? B_NONE : B_RUIN; // a monster ignores Gaia's covenant
                     }
+        }
+        if (c.kind == K_NECROMANCER && ((tick + c.id) & 63) == 0 && !graves.empty()) { // it raises the nearest grave within reach
+            size_t best = graves.size();
+            float bd = 14.f * 14.f;
+            for (size_t gi = 0; gi < graves.size(); ++gi) {
+                const float d = (graves[gi].x - c.x) * (graves[gi].x - c.x) + (graves[gi].y - c.y) * (graves[gi].y - c.y);
+                if (d < bd) bd = d, best = gi;
+            }
+            if (best < graves.size()) {
+                Creature z{};
+                z.id = nextId++, z.kind = K_UNDEAD, z.hp = kinds[K_UNDEAD].maxHp, z.food = 0.7f, z.dip = 30;
+                z.x = z.tx = graves[best].x, z.y = z.ty = graves[best].y;
+                born_.push_back(z);
+                addFx(FX_DUST, z.x, z.y, 1.5f);
+                graves.erase(graves.begin() + long(best));
+                if (rng.chance(0.2f)) addLog("A necromancer raised the dead", c.x, c.y);
+            }
+        }
+        if (c.kind == K_SNOWMAN && ((tick + c.id) & 7) == 0 && in(int(c.x), int(c.y))) { // away from the cold it melts
+            const Tile st = Tile(tile[idx(int(c.x), int(c.y))]);
+            if (st != T_TUNDRA && st != T_SNOW && !rules.foreverCold) c.hp -= 0.6f;
         }
         if (c.kind == K_BEE && ((tick + c.id) & 31) == 0 && in(int(c.x), int(c.y))) { // pollinating: whatever grows under a bee grows faster
             const int bi = idx(int(c.x), int(c.y));

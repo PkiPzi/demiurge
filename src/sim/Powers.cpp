@@ -11,7 +11,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "raise",     "lower", "acid",   "gift",    "strip",
                                           "crown",     "uprising", "drought", "frost",  "storm",
                                           "locusts",
-                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "gold", "silver", "mythril", "adamant"};
+                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
@@ -315,6 +315,29 @@ void World::power(Power p, int cx, int cy, int r) {
             });
             addFx(FX_SPARK, float(cx), float(cy), float(r));
             break;
+        case P_FRIENDSHIP: case P_SPITE: { // the realm under the brush and the nearest other realm: made friends (an alliance), or made enemies (a war)
+            if (!realm) break;
+            const Village* other = nullptr;
+            int bd = 1 << 30;
+            for (auto& u : villages)
+                if (u.alive && !u.planned && u.kingdom != realm->id && realmsConnected(realm->id, u.kingdom)) {
+                    const int d = (u.x - cx) * (u.x - cx) + (u.y - cy) * (u.y - cy);
+                    if (d < bd) bd = d, other = &u;
+                }
+            if (!other) break;
+            const uint16_t a = realm->id, b = other->kingdom;
+            if (p == P_FRIENDSHIP && !allied(a, b) && kingdoms[a - 1].allies.size() < 3 && kingdoms[b - 1].allies.size() < 3) {
+                if (atWar(a, b)) setWar(a, b, false);
+                setAlly(a, b, true);
+                addLog(kingdoms[a - 1].name + " and " + kingdoms[b - 1].name + " became friends", float(cx), float(cy));
+            } else if (p == P_SPITE && !atWar(a, b)) {
+                if (allied(a, b)) setAlly(a, b, false);
+                setWar(a, b, true);
+                addLog("Spite poisoned the hearts of " + kingdoms[a - 1].name + " and " + kingdoms[b - 1].name, float(cx), float(cy));
+            }
+            addFx(FX_SPARK, float(cx), float(cy), 3.f);
+            break;
+        }
         case P_BUSH: // fruit bushes on grass and in forest: villages and wanderers eat from them
             disc(r, [&](int i, int) {
                 if ((tile[i] == T_GRASS || tile[i] == T_FOREST) && !bld[i] && !ore[i] && rng.chance(0.3f)) ore[i] = 5;

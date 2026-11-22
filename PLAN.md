@@ -81,4 +81,5 @@ Source of ideas: the public Worldbox wiki index (statuses, happiness, economy, e
 - [x] Biome skins (`World::biome`, packed into the tile id for the shader): savanna, jungle (fast growth), crystal (breeds ore), candy (joy); creep slowly; pixel decorations and seed icons; save v30
 - [x] Realm banners (pixel pennants from each realm's id and colour) in the realm list and panel; fruit bushes (power, wild bushes, villages pick and bushes reseed)
 - [x] Plots (wiki): with the plots law on, alliances, wars and peace talks are plots that ripen over a few years (`World::plots`, Plots window, `--plots`, pixel icons); assassination plots and border theft can no longer reach across a great wall; save v31
+- [x] Necromancer (raises graves), Snowman (melts away from the cold), Friendship and Spite powers (alliance / war between the realm under the brush and its nearest neighbour); save v32
 - [ ] Next: more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)
