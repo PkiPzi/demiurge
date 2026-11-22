@@ -564,3 +564,15 @@ for _k, _g, _c in ((0, _LOLLI, {}), (1, _LOLLI, {'q': (140, 230, 240)}), (2, _CA
     BPAL['b_bio_candy_%d' % _k] = dict(BP, q=_c.get('q', (255, 150, 200)))
 for _n in ('savanna', 'jungle', 'crystal'):
     BPAL['b_bio_' + _n] = dict(BP)
+
+
+BART['b_bush'] = """
+...vvvv...
+..vVvvVvv.
+.vvrvvvrvv
+vVvvvVvvrv
+.vvrvvVvv.
+..vvVvvv..
+...ccc....
+"""
+BPAL['b_bush'] = dict(BP)

@@ -374,7 +374,7 @@ void World::stepVillage(Village& v) {
             }
             for (int s = 0; s < 6; ++s) {
                 const int ox = bx + rng.below(15) - 7, oy = by + rng.below(15) - 7;
-                if (in(ox, oy) && ore[idx(ox, oy)]) {
+                if (in(ox, oy) && ore[idx(ox, oy)] >= 1 && ore[idx(ox, oy)] <= 4) {
                     const int type = ore[idx(ox, oy)];
                     ore[idx(ox, oy)] = 0, ++v.metal[type - 1], v.rare += oreValue(type, v.kind);
                     break;
@@ -409,6 +409,16 @@ void World::stepVillage(Village& v) {
                 if (spire && realm.arcana >= 3) o.st[ST_BURN] = std::max<uint16_t>(o.st[ST_BURN], 150);
                 if (!spire) forNear(o.x, o.y, 2.f, [&](Creature& p) { if (&p != &o && !p.dead && (isFolk(p.kind) ? atWar(v.kingdom, kingdomOf(p)) : isMonster(p.kind))) p.hp -= power * 0.5f; });
             });
+        }
+    }
+    for (int s = 0; s < 4; ++s) { // villagers pick fruit from bushes within a short walk of the hall; the bush regrows nearby
+        const int ox = v.x + rng.below(21) - 10, oy = v.y + rng.below(21) - 10;
+        if (in(ox, oy) && ore[idx(ox, oy)] == 5 && v.d(ox, oy) != 0xFFFF) {
+            v.food += 4.f;
+            if (rng.chance(0.5f)) ore[idx(ox, oy)] = 0;
+            const int nx = ox + rng.below(5) - 2, ny = oy + rng.below(5) - 2;
+            if (in(nx, ny) && !ore[idx(nx, ny)] && !bld[idx(nx, ny)] && (tile[idx(nx, ny)] == T_GRASS || tile[idx(nx, ny)] == T_FOREST) && rng.chance(0.6f)) ore[idx(nx, ny)] = 5;
+            break;
         }
     }
     v.food += 0.25f * float(v.markets) + (v.stockpiles ? 0.02f * float(v.pop) : 0.f); // traders bring goods; a stockpile wastes less

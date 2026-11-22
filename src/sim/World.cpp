@@ -178,6 +178,10 @@ bool World::passable(const KindDef& k, float x, float y) const {
 }
 
 void World::seedWildlife() {
+    for (int n = W * H / 150; n > 0; --n) { // a few wild fruit bushes
+        const int bx = rng.below(W), by = rng.below(H);
+        if ((tile[idx(bx, by)] == T_GRASS || tile[idx(bx, by)] == T_FOREST) && !ore[idx(bx, by)] && rng.chance(0.15f)) ore[idx(bx, by)] = 5;
+    }
     for (int n = W * H / 300; n > 0; --n) { // enough that every kind starts with several herds
             float x = rng.range(0, float(W)), y = rng.range(0, float(H));
             Tile t = at(x, y);
@@ -324,6 +328,8 @@ void World::generateBox(int w, int h, uint64_t s, Kind west, Kind east, int wall
         for (int x = mid - half; x < mid + std::max(1, wallWidth - half); ++x)
             if (in(x, y)) tile[idx(x, y)] = T_WALL, elev[idx(x, y)] = 250, veg[idx(x, y)] = 0;
     seedWildlife();
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < mid; ++x) ore[idx(W - 1 - x, y)] = ore[idx(x, y)]; // bushes too, so neither side eats better
     std::vector<Creature> mirrored; // the west's animals, copied east so neither side has the better hunting
     for (auto& c : cr)
         if (c.x < float(mid - half)) mirrored.push_back(c);

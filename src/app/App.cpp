@@ -135,6 +135,7 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_JUNGLE, "Jungle seeds", ICON_LEAF, "A skin of dense jungle: everything grows faster. Creeps slowly outward."},
      {TL_POWER, P_CRYSTAL, "Crystal seeds", ICON_LEAF, "Pale crystal ground that breeds ore deposits in the hills."},
      {TL_POWER, P_CANDY, "Candy seeds", ICON_LEAF, "Candy land: everyone on it grows a little happier. Evil in its sweetness."},
+     {TL_POWER, P_BUSH, "Fruit bush", ICON_LEAF, "Plants fruit bushes. Villages pick them for food, and the bushes seed themselves nearby."},
      {TL_POWER, P_GOLD, "Gold", ICON_STAR, "Scatters gold deposits on the land. Miners carry them home: richer villages forge finer kit."},
      {TL_POWER, P_SILVER, "Silver", ICON_STAR, "Scatters silver deposits. Mossborn prize it double."},
      {TL_POWER, P_MYTHRIL, "Mythril", ICON_STAR, "Scatters mythril deposits. Deepwrights prize it double."},
@@ -663,8 +664,8 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                 PixelBuildings::instance().draw(dl, nm, {c.x + (n2 - 0.5f) * z * 0.4f, c.y + z * 0.45f}, z * (bm == 2 ? 1.2f : 1.f), IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);
             }
             if (pixelArt && w.ore[i] && !w.bld[i] && z >= 5) { // an ore deposit glinting on the hill
-                static const char* oreName[] = {"", "b_ore_gold", "b_ore_silver", "b_ore_mythril", "b_ore_adamantine"};
-                PixelBuildings::instance().draw(dl, oreName[std::min<int>(w.ore[i], 4)], {c.x, c.y + z * 0.36f}, z, IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);
+                static const char* oreName[] = {"", "b_ore_gold", "b_ore_silver", "b_ore_mythril", "b_ore_adamantine", "b_bush"};
+                PixelBuildings::instance().draw(dl, oreName[std::min<int>(w.ore[i], 5)], {c.x, c.y + z * 0.36f}, z, IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);
                 if (z >= 10 && std::fmod(time * 1.3f + n * 9.f, 2.f) < 0.25f) dl->AddCircleFilled({c.x + (n - 0.5f) * z * 0.5f, c.y - z * 0.1f}, std::max(1.5f, z * 0.06f), IM_COL32(255, 255, 255, 220), 6);
             }
             if (uint8_t b = w.bld[i]) {
@@ -1217,6 +1218,34 @@ void App::drawWorld() {
         }
         dl->AddCircle(toScreen(std::floor(t.x) + 0.5f, std::floor(t.y) + 0.5f), (r + 0.5f) * zoom, IM_COL32(255, 255, 255, 220), 0, 1.5f);
     }
+}
+
+// A realm's banner: a pixel-art pennant made from its colour and a pattern and emblem chosen by its id, so every realm is recognisable.
+static void drawBanner(ImDrawList* dl, ImVec2 p, float cell, const Kingdom& k) {
+    constexpr int BW = 10, BH = 14;
+    const uint32_t h = (uint32_t(k.id) * 2654435761u) ^ (uint32_t(k.kind) * 40503u);
+    const int pattern = int((h >> 4) % 6), sym = int((h >> 9) % 4);
+    auto shade = [&](float m) { return IM_COL32(int(std::min(255.f, k.r * m)), int(std::min(255.f, k.g * m)), int(std::min(255.f, k.b * m)), 255); };
+    const float lum = 0.3f * k.r + 0.59f * k.g + 0.11f * k.b;
+    const ImU32 field = shade(1.f), edge = shade(0.5f), dark = shade(0.72f);
+    const ImU32 emblem = lum > 140.f ? IM_COL32(40, 36, 44, 255) : IM_COL32(246, 240, 224, 255);
+    for (int y = 0; y < BH; ++y)
+        for (int x = 0; x < BW; ++x) {
+            if (y >= 11 && std::fabs(float(x) - 4.5f) < float(y - 10)) continue; // the pennant's notch
+            const float fx = float(x) - 4.5f;
+            ImU32 col = field;
+            if (x == 0 || x == BW - 1 || y == 0 || y == BH - 1) col = edge;
+            else if (pattern == 0 && std::fabs(fx) + std::fabs(float(y) - 6.f) <= 2.2f) col = emblem;
+            else if (pattern == 1 && y >= 5 && y <= 7) col = emblem;
+            else if (pattern == 2 && x >= 5) col = dark;
+            else if (pattern == 3 && ((x == 4 || x == 5) || (y == 6 || y == 7))) col = emblem;
+            else if (pattern == 4 && std::fabs(float(y) - (4.f + std::fabs(fx) * 0.9f)) < 1.0f) col = emblem;
+            else if (pattern == 5 && (x == 2 || x == BW - 3 || y == 2)) col = emblem;
+            const bool mark = (sym == 0 && x >= 4 && x <= 5 && y >= 9 && y <= 10) || (sym == 1 && ((x == 4 || x == 5) && y >= 8 && y <= 10)) ||
+                              (sym == 2 && ((x == 3 && y == 9) || (x == 4 && y == 10) || (x == 5 && y == 9) || (x == 6 && y == 10))) || (sym == 3 && (x == 3 || x == 6) && (y == 9 || y == 10));
+            if (mark && col == field) col = emblem;
+            dl->AddRectFilled({p.x + float(x) * cell, p.y + float(y) * cell}, {p.x + float(x + 1) * cell, p.y + float(y + 1) * cell}, col);
+        }
 }
 
 bool App::toolButton(const Tool& t) {
@@ -1803,8 +1832,8 @@ void App::drawUi() {
             for (auto& v : w.villages)
                 if (v.alive && !v.planned && v.kingdom == k.id) pop += v.pop, ++vil, seat = seat ? seat : &v;
             ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddRectFilled({p.x, p.y + 3 * scale}, {p.x + 12 * scale, p.y + 17 * scale}, IM_COL32(k.r, k.g, k.b, 255), 3);
-            ImGui::Dummy({14 * scale, 0});
+            drawBanner(ImGui::GetWindowDrawList(), {p.x, p.y + 1 * scale}, 1.5f * scale, k);
+            ImGui::Dummy({18 * scale, 0});
             ImGui::SameLine();
             ImGui::PushID(k.id);
             if (ImGui::Selectable(k.name.c_str(), selectedKingdom == k.id) && seat) camX = seat->x, camY = seat->y, selectedVillage = seat->id, selectedKingdom = k.id, selected = 0, follow = false;
@@ -1891,6 +1920,7 @@ void App::drawUi() {
             ImGui::SetNextWindowSize({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0});
             ImGui::Begin("realm", nullptr, fixed);
             if (nameFor != k->id) nameFor = k->id, std::snprintf(nameBuf, sizeof nameBuf, "%s", k->name.c_str());
+            { const ImVec2 bp = ImGui::GetCursorScreenPos(); drawBanner(ImGui::GetWindowDrawList(), bp, 2.6f * scale, *k); ImGui::Dummy({0, 38 * scale}); ImGui::SetItemTooltip("This realm's banner."); }
             float col[3] = {k->r / 255.f, k->g / 255.f, k->b / 255.f};
             if (ImGui::ColorEdit3("##colour", col, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) k->r = uint8_t(col[0] * 255), k->g = uint8_t(col[1] * 255), k->b = uint8_t(col[2] * 255);
             ImGui::SetItemTooltip("Pick this realm's colour.");

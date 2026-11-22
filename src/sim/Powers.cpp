@@ -11,7 +11,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "raise",     "lower", "acid",   "gift",    "strip",
                                           "crown",     "uprising", "drought", "frost",  "storm",
                                           "locusts",
-                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "gold", "silver", "mythril", "adamant"};
+                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "gold", "silver", "mythril", "adamant"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
@@ -312,6 +312,12 @@ void World::power(Power p, int cx, int cy, int r) {
             disc(r, [&](int i, int) {
                 const Tile t = Tile(tile[i]);
                 if (t > T_WATER && t != T_WALL && t != T_LAVA && t != T_MOUNTAIN && t != T_SNOW && t != T_GLOW && t != T_FUNGUS && rng.chance(0.75f)) biome[i] = uint8_t(p == P_SAVANNA ? 1 : p == P_JUNGLE ? 2 : p == P_CRYSTAL ? 3 : 4);
+            });
+            addFx(FX_SPARK, float(cx), float(cy), float(r));
+            break;
+        case P_BUSH: // fruit bushes on grass and in forest: villages and wanderers eat from them
+            disc(r, [&](int i, int) {
+                if ((tile[i] == T_GRASS || tile[i] == T_FOREST) && !bld[i] && !ore[i] && rng.chance(0.3f)) ore[i] = 5;
             });
             addFx(FX_SPARK, float(cx), float(cy), float(r));
             break;
