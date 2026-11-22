@@ -128,6 +128,7 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_ACID, "Acid rain", ICON_FLASK, "Strips plants and farms bare and burns whoever stands in it."},
      {TL_POWER, P_SMITE, "Smite", ICON_TIMES, "Every creature under the brush dies."}},
     {{TL_POWER, P_METEOR, "Meteor", ICON_STAR, "Leaves a lava crater ringed by fire."},
+     {TL_POWER, P_CRASH, "Crash site", ICON_ROCKET, "A UFO plunges to earth and leaves a wreck. Villages nearby salvage it for alien technology: plasma pistols, deflector vests, phase armour."},
      {TL_POWER, P_BOMB, "Bomb", ICON_BOMB, "Flattens buildings and scorches the ground."},
      {TL_POWER, P_QUAKE, "Earthquake", ICON_ARROWS_H, "Topples buildings over a wide area and opens a lava fissure."},
      {TL_POWER, P_VOLCANO, "Volcano", ICON_WARNING, "Raises a mountain that pours lava for a while."},
@@ -707,6 +708,10 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_BONFIRE: nm = (int(time * 6.f + n * 9.f) & 1) ? "b_bonfire_1" : "b_bonfire"; break;
                         case B_SPIRE: nm = "b_spire"; break;
                         case B_BATTERY: nm = "b_battery"; break;
+                        case B_LAB: nm = "b_lab"; break;
+                        case B_POWER: nm = (int(time * 4.f + n * 5.f) & 1) ? "b_power_1" : "b_power"; break;
+                        case B_RADAR: nm = (int(time * 2.f + n * 3.f) & 1) ? "b_radar_1" : "b_radar"; break;
+                        case B_WRECK: nm = (int(time * 5.f + n * 11.f) & 1) ? "b_wreck_1" : "b_wreck"; break;
                         default: break;
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {
@@ -718,7 +723,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         pb.draw(dl, nm, foot, z, nightTint, realmCol);
                         if (b == B_HALL && pv && pv->tier) // towns and cities raise stone towers beside the hall
                             for (int side = pv->tier == 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f, foot.y}, z, nightTint, realmCol);
-                        const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f));
+                        const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f) || b == B_LAB || b == B_POWER);
                         if (litB) {
                             dl->AddCircleFilled({c.x, foot.y - z * 0.25f}, z * 0.45f, IM_COL32(255, 200, 100, 22), 14);
                         }
@@ -734,6 +739,13 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                                 float ph = time * 0.25f + s / 3.f + n;
                                 ph -= std::floor(ph);
                                 dl->AddCircleFilled({c.x + z * 0.35f + std::sin(ph * 6.f + s) * z * 0.15f, foot.y - z * 1.3f - ph * z * 1.4f}, z * (0.08f + 0.14f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))), 8);
+                            }
+                        if ((b == B_POWER || b == B_WRECK) && z >= 8) // chimney smoke from the power plant, a dark wisp from the wreck
+                            for (int s = 0; s < (b == B_POWER ? 4 : 2); ++s) {
+                                float ph = time * 0.3f + s / 2.f + n;
+                                ph -= std::floor(ph);
+                                const float px = b == B_POWER ? (s & 1 ? 0.28f : -0.47f) : 0.05f, top = b == B_POWER ? 1.2f : 0.6f;
+                                dl->AddCircleFilled({c.x + z * px + std::sin(ph * 5.f + s) * z * 0.08f, foot.y - z * top - ph * z * 1.1f}, z * (0.06f + 0.11f * ph), b == B_POWER ? IM_COL32(70, 70, 80, int(120 * (1 - ph))) : IM_COL32(40, 40, 46, int(140 * (1 - ph))), 8);
                             }
                         continue;
                     }
@@ -1730,15 +1742,15 @@ void App::drawUi() {
             ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true).c_str() : "No armour");
             if (c.armor) ImGui::SetItemTooltip("%s armour, %s quality. Turns aside %.0f%% of the damage.", kDoctrineNames[itemDoctrine(c.armor)], kQualityNames[std::min<int>(c.aq, Q_COUNT - 1)], armorGuard(c.armor, c.aq) * 100.f);
             if (ImGui::TreeNode("Edit kit")) {
-                static const char* items[] = {"Nothing", "Club", "Bronze sword", "Iron sword", "Steel blade", "Clockwork crossbow", "Powder musket", "Rifled carbine", "Repeating rifle", "Hedge staff", "Runeblade", "Stormstaff", "Archmage's staff"};
-                static const char* armors[] = {"Nothing", "Hide jerkin", "Bronze mail", "Iron plate", "Steel harness", "Padded vest", "Plated coat", "Composite armour", "Powered frame", "Charmed cloak", "Warded robe", "Runed mantle", "Aegis vestments"};
+                static const char* items[] = {"Nothing", "Club", "Bronze sword", "Iron sword", "Steel blade", "Clockwork crossbow", "Powder musket", "Rifled carbine", "Repeating rifle", "Hedge staff", "Runeblade", "Stormstaff", "Archmage's staff", "Plasma pistol", "Shock carbine", "Pulse rifle", "Disintegrator"};
+                static const char* armors[] = {"Nothing", "Hide jerkin", "Bronze mail", "Iron plate", "Steel harness", "Padded vest", "Plated coat", "Composite armour", "Powered frame", "Charmed cloak", "Warded robe", "Runed mantle", "Aegis vestments", "Deflector vest", "Shield harness", "Reflector suit", "Phase armour"};
                 int wi = c.weapon, ai = c.armor, wqi = c.wq, aqi = c.aq;
                 ImGui::SetNextItemWidth(150 * scale);
-                if (ImGui::Combo("Weapon", &wi, items, 13)) c.weapon = uint8_t(wi), c.wseed = uint16_t(c.id * 31u);
+                if (ImGui::Combo("Weapon", &wi, items, 1 + DO_COUNT * 4)) c.weapon = uint8_t(wi), c.wseed = uint16_t(c.id * 31u);
                 ImGui::SetNextItemWidth(150 * scale);
                 if (ImGui::Combo("Weapon quality", &wqi, kQualityNames, Q_COUNT)) c.wq = uint8_t(wqi);
                 ImGui::SetNextItemWidth(150 * scale);
-                if (ImGui::Combo("Armour", &ai, armors, 13)) c.armor = uint8_t(ai), c.aseed = uint16_t(c.id * 17u);
+                if (ImGui::Combo("Armour", &ai, armors, 1 + DO_COUNT * 4)) c.armor = uint8_t(ai), c.aseed = uint16_t(c.id * 17u);
                 ImGui::SetNextItemWidth(150 * scale);
                 if (ImGui::Combo("Armour quality", &aqi, kQualityNames, Q_COUNT)) c.aq = uint8_t(aqi);
                 ImGui::TreePop();
@@ -1809,6 +1821,7 @@ void App::drawUi() {
         ImGui::Text("Houses %d   Farms %d", v->houses, v->farms);
         ImGui::Text("Food %.0f   Wood %.0f   Stone %.0f", v->food, v->wood, v->stone);
         ImGui::Text("Armoury: %s  (%.0f)", v->gear() == 2 ? "forged arms" : v->gear() == 1 ? "iron kit" : "rough tools", v->arms);
+        if (v->labs || v->plants || v->radars) ImGui::TextDisabled("Laboratory %d  Power plant %d  Radar %d%s", v->labs, v->plants, v->radars, v->alert ? "  (ALERT)" : "");
         ImGui::TextDisabled("Mined: gold %d  silver %d  mythril %d  adamantine %d", v->metal[0], v->metal[1], v->metal[2], v->metal[3]);
         ImGui::SetItemTooltip("Rare metals in store (%.0f) raise the odds of fine, rare, epic and legendary kit as it is forged. Mines turn up deposits in the hills; you can scatter more with the Gold, Silver, Mythril and Adamantine powers.", v->rare);
         ImGui::SetItemTooltip("Towns and mining villages forge arms from stone and wood. Better arms make soldiers hit harder and take less damage; war wears them out.");
@@ -1850,6 +1863,7 @@ void App::drawUi() {
             ImGui::SetItemTooltip("%s", kCreedHelp[k.creed % CREEDS]);
             ImGui::TextDisabled("      " ICON_FLAG "  Town plan: %s", kPlanNames[k.plan % PLANS]);
             ImGui::TextDisabled("      " ICON_COG "  Technology: %s", kTechNames[std::min<int>(k.tech, 4)]), ImGui::TextDisabled("      " ICON_MAGIC "  Sorcery: %s", kArcanaNames[std::min<int>(k.arcana, 4)]);
+            if (k.alien || k.alienPts > 0) ImGui::TextDisabled("      " ICON_ROCKET "  Alien tech: %s", kAlienNames[std::min<int>(k.alien, 4)]);
             for (int cb = 0; cb < CUSTOMS; ++cb)
                 if (k.customs >> cb & 1) ImGui::TextDisabled("      " ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
             if (k.king) {
@@ -1943,6 +1957,7 @@ void App::drawUi() {
             ImGui::SetItemTooltip("%s", kCreedHelp[k->creed % CREEDS]);
             ImGui::TextDisabled(ICON_FLAG "  Town plan: %s", kPlanNames[k->plan % PLANS]);
             ImGui::TextDisabled(ICON_COG "  Technology: %s  (%.0f)", kTechNames[std::min<int>(k->tech, 4)], k->techPts), ImGui::TextDisabled(ICON_MAGIC "  Sorcery: %s  (%.0f)", kArcanaNames[std::min<int>(k->arcana, 4)], k->arcPts);
+            ImGui::TextDisabled(ICON_ROCKET "  Alien tech: %s  (%.0f)", kAlienNames[std::min<int>(k->alien, 4)], k->alienPts), ImGui::SetItemTooltip("Salvaged from crashed UFOs. Villages near a wreck strip it for points (a laboratory and power plant speed it up); the top two tiers also need technology.");
             ImGui::TextDisabled("Leans toward %s", k->focus == 1 ? "technology" : k->focus == 2 ? "sorcery" : "neither: balanced");
             for (int cb = 0; cb < CUSTOMS; ++cb)
                 if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);

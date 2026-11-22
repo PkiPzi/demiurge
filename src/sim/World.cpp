@@ -810,6 +810,7 @@ void World::step() {
     }
     for (auto& c : cr) {
         deaths[c.kind] += c.dead;
+        if (c.dead && c.kind == K_UFO && c.hp <= 0) crashUfo(c.x, c.y); // shot down: it leaves a wreck to salvage
         if (c.dead && isFolk(c.kind)) {
             graves.push_back({c.x, c.y, tick});
             for (int slot = 0; slot < 2; ++slot) { // a great weapon or armour is kept for the next worthy owner

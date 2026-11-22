@@ -91,17 +91,19 @@ static void report(const World& w) {
                 if (c.weapon) ++armed[itemDoctrine(c.weapon)];
                 legends += c.wq == Q_LEGEND || c.aq == Q_LEGEND, epics += c.wq == Q_EPIC || c.aq == Q_EPIC;
             }
-        std::printf("\n  KIT  weapons martial/tech/sorcery %d/%d/%d  epic %d  legendary %d  heirlooms %zu", armed[0], armed[1], armed[2], epics, legends, w.heirlooms.size());
+        std::printf("\n  KIT  weapons martial/tech/sorcery/alien %d/%d/%d/%d  epic %d  legendary %d  heirlooms %zu", armed[0], armed[1], armed[2], armed[3], epics, legends, w.heirlooms.size());
         for (auto& k : w.kingdoms)
-            if (k.alive) std::printf("\n  REALM %s focus=%d tech=%d(%.0f) arcana=%d(%.0f)", k.name.c_str(), k.focus, k.tech, k.techPts, k.arcana, k.arcPts);
+            if (k.alive) std::printf("\n  REALM %s focus=%d tech=%d(%.0f) arcana=%d(%.0f) alien=%d(%.0f)", k.name.c_str(), k.focus, k.tech, k.techPts, k.arcana, k.arcPts, k.alien, k.alienPts);
     }
     {
-        static const char* bn[] = {"", "hall", "house", "farm", "ruin", "mill", "tower", "dock", "mine", "wonder", "monolith", "library", "statue", "temple", "barracks", "market", "well", "dummy", "stockpile", "bonfire", "spire", "battery"};
+        static const char* bn[] = {"", "hall", "house", "farm", "ruin", "mill", "tower", "dock", "mine", "wonder", "monolith", "library", "statue", "temple", "barracks", "market", "well", "dummy", "stockpile", "bonfire", "spire", "battery", "lab", "power", "radar", "wreck"};
         int counts[sizeof bn / sizeof bn[0]] = {};
         for (uint8_t b : w.bld) ++counts[std::min<size_t>(b, sizeof bn / sizeof bn[0] - 1)];
         std::printf("\n  BLDS ");
         for (size_t i = 1; i < sizeof bn / sizeof bn[0]; ++i) std::printf("%s=%d ", bn[i], counts[i]);
     }
+    if (std::getenv("DM_VILLAGES")) for (auto& v : w.villages) if (v.alive && !v.planned) std::printf("\n  VIL %s tier=%d pop=%d stone=%.0f wood=%.0f mines=%d labs=%d radars=%d plants=%d spires=%d batt=%d", v.name.c_str(), v.tier, v.pop, double(v.stone), double(v.wood), v.mines, v.labs, v.radars, v.plants, v.spires, v.batteries);
+    if (std::getenv("DM_VILLAGES")) for (size_t i = 0; i < w.bld.size(); ++i) if (w.bld[i] >= B_LAB) std::printf("\n  AT %zu,%zu bld=%d", i % size_t(w.W), i / size_t(w.W), int(w.bld[i]));
     int gearN[3] = {};
     for (auto& v : w.villages) gearN[v.alive && !v.planned ? v.gear() : 0] += v.alive && !v.planned;
     std::printf("\n  ARMS villages by gear 0/1/2: %d/%d/%d", gearN[0], gearN[1], gearN[2]);
@@ -344,6 +346,36 @@ static int selfTest() {
         for (int i = 0; i < 20000; ++i) h.step();
         for (uint8_t t : h.tile) fungus1 += t == T_FUNGUS;
         CHECK(fungus1 > fungus0 + 3);
+    }
+    { // alien technology: items are ordered, a crashed UFO leaves a wreck, a nearby village salvages it, and wrecks survive a save
+        CHECK(itemDoctrine(13) == DO_ALIEN && itemTier(16) == 3 && itemLabel(16, Q_COMMON, 0, false) == "disintegrator" && itemLabel(13, Q_COMMON, 0, true) == "deflector vest");
+        for (int t = 0; t < 3; ++t) CHECK(weaponPower(13 + t, 0) < weaponPower(14 + t, 0) && armorGuard(13 + t, 0) < armorGuard(14 + t, 0));
+        CHECK(weaponRange(16) > weaponRange(8) && armorGuard(16, 0) > armorGuard(8, 0));
+        World m;
+        m.generate(96, 96, 5, false);
+        m.rules.storms = false;
+        int gx = -1, gy = -1;
+        for (int y = 10; y < m.H - 10 && gx < 0; ++y)
+            for (int x = 10; x < m.W - 10 && gx < 0; ++x) {
+                bool ok = true;
+                for (int dy = -4; dy <= 4 && ok; ++dy)
+                    for (int dx = -4; dx <= 4; ++dx) ok &= m.tile[m.idx(x + dx, y + dy)] == T_GRASS;
+                if (ok) gx = x, gy = y;
+            }
+        CHECK(gx >= 0);
+        for (int i = 0; i < 10; ++i) CHECK(m.spawn(K_HUMAN, float(gx) + i % 3, float(gy) + i / 3));
+        m.crashUfo(float(gx + 8), float(gy));
+        CHECK(m.wrecks.size() == 1 && m.bld[m.wrecks[0].tile] == B_WRECK);
+        for (int i = 0; i < 4 * YEAR; ++i) m.step();
+        float pts = 0;
+        for (auto& k : m.kingdoms) pts += k.alienPts;
+        CHECK(pts > 0);
+        const std::string wf = "/tmp/demiurge-selftest-wreck.dmg";
+        m.crashUfo(float(gx - 8), float(gy));
+        CHECK(m.save(wf));
+        World n;
+        CHECK(n.load(wf) && n.wrecks.size() == m.wrecks.size());
+        std::remove(wf.c_str());
     }
     std::puts("selftest ok");
     return 0;

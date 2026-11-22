@@ -5,33 +5,40 @@
 
 namespace dm {
 
-const char* const kDoctrineNames[DO_COUNT] = {"Martial", "Technology", "Sorcery"};
+const char* const kDoctrineNames[DO_COUNT] = {"Martial", "Technology", "Sorcery", "Alien"};
 const char* const kQualityNames[Q_COUNT] = {"Common", "Fine", "Rare", "Epic", "Legendary"};
 const char* const kTechNames[5] = {"None", "Clockwork crossbows", "Black powder", "Rifling", "Repeating arms"};
 const char* const kArcanaNames[5] = {"None", "Hedge sorcery", "Rune-craft", "Stormcalling", "High arcana"};
+// What each breakthrough means, for the chronicle (index = level reached).
+static const char* const kTechLore[5] = {"", "gearwrights built the first crossbows", "powder mills opened and muskets followed", "rifled barrels let marksmen strike from afar", "repeating mechanisms put a hundred shots in every hand"};
+static const char* const kAlienLore[5] = {"", "scavenged circuitry began to hum in the workshops", "plasma tooling lit the forges blue", "deflector fields now shimmer on the vests of the guard", "phase engineering lets armour step out of the way of harm"};
+const char* const kAlienNames[5] = {"None", "Salvaged circuitry", "Plasma tooling", "Deflector fields", "Phase engineering"};
 
 namespace {
-// Indexed by item - 1 (martial tiers 0-3, then technology, then sorcery).
-const char* const kWeapons[12] = {"club", "bronze sword", "iron sword", "steel blade", "clockwork crossbow", "powder musket", "rifled carbine", "repeating rifle",
-                                  "hedge staff", "runeblade", "stormstaff", "archmage's staff"};
-const char* const kArmors[12] = {"hide jerkin", "bronze mail", "iron plate", "steel harness", "padded vest", "plated coat", "composite armour", "powered frame",
-                                 "charmed cloak", "warded robe", "runed mantle", "aegis vestments"};
-const float kPower[12] = {1.0f, 1.25f, 1.5f, 1.8f, 1.15f, 1.6f, 2.0f, 2.5f, 1.0f, 1.35f, 1.7f, 2.2f};
-const float kRange[12] = {1.5f, 1.5f, 1.5f, 1.5f, 4.f, 5.5f, 7.f, 8.5f, 2.5f, 3.f, 4.f, 5.f};
-const float kGuard[12] = {0.08f, 0.18f, 0.28f, 0.38f, 0.12f, 0.22f, 0.34f, 0.45f, 0.08f, 0.16f, 0.26f, 0.36f};
+constexpr int NITEMS = DO_COUNT * 4;
+// Indexed by item - 1 (martial tiers 0-3, then technology, then sorcery, then alien).
+const char* const kWeapons[NITEMS] = {"club", "bronze sword", "iron sword", "steel blade", "clockwork crossbow", "powder musket", "rifled carbine", "repeating rifle",
+                                  "hedge staff", "runeblade", "stormstaff", "archmage's staff",
+                                  "plasma pistol", "shock carbine", "pulse rifle", "disintegrator"};
+const char* const kArmors[NITEMS] = {"hide jerkin", "bronze mail", "iron plate", "steel harness", "padded vest", "plated coat", "composite armour", "powered frame",
+                                 "charmed cloak", "warded robe", "runed mantle", "aegis vestments",
+                                 "deflector vest", "shield harness", "reflector suit", "phase armour"};
+const float kPower[NITEMS] = {1.0f, 1.25f, 1.5f, 1.8f, 1.15f, 1.6f, 2.0f, 2.5f, 1.0f, 1.35f, 1.7f, 2.2f, 1.5f, 1.9f, 2.5f, 3.2f};
+const float kRange[NITEMS] = {1.5f, 1.5f, 1.5f, 1.5f, 4.f, 5.5f, 7.f, 8.5f, 2.5f, 3.f, 4.f, 5.f, 4.5f, 5.5f, 9.f, 10.5f};
+const float kGuard[NITEMS] = {0.08f, 0.18f, 0.28f, 0.38f, 0.12f, 0.22f, 0.34f, 0.45f, 0.08f, 0.16f, 0.26f, 0.36f, 0.16f, 0.28f, 0.40f, 0.52f};
 const float kQual[Q_COUNT] = {1.f, 1.15f, 1.35f, 1.6f, 2.0f};
 }
 
-float weaponPower(int item, int q) { return item >= 1 && item <= 12 ? kPower[item - 1] * kQual[std::clamp(q, 0, Q_COUNT - 1)] : 1.f; }
-float weaponRange(int item) { return item >= 1 && item <= 12 ? kRange[item - 1] : 1.5f; }
-float armorGuard(int item, int q) { return item >= 1 && item <= 12 ? std::min(0.8f, kGuard[item - 1] * kQual[std::clamp(q, 0, Q_COUNT - 1)]) : 0.f; }
+float weaponPower(int item, int q) { return item >= 1 && item <= NITEMS ? kPower[item - 1] * kQual[std::clamp(q, 0, Q_COUNT - 1)] : 1.f; }
+float weaponRange(int item) { return item >= 1 && item <= NITEMS ? kRange[item - 1] : 1.5f; }
+float armorGuard(int item, int q) { return item >= 1 && item <= NITEMS ? std::min(0.8f, kGuard[item - 1] * kQual[std::clamp(q, 0, Q_COUNT - 1)]) : 0.f; }
 
 std::string itemLabel(int item, int q, uint16_t seed, bool armor) {
-    if (item < 1 || item > 12) return "nothing";
+    if (item < 1 || item > NITEMS) return "nothing";
     const std::string base = armor ? kArmors[item - 1] : kWeapons[item - 1];
     if (q >= Q_LEGEND) {
         static const char* pre[] = {"Ember", "Dawn", "Storm", "Grave", "Iron", "Silver", "Wolf", "Night", "Sun", "Frost", "Oath", "Gale"};
-        static const char* postW[3][5] = {{"fang", "brand", "bane", "edge", "reaver"}, {"thunder", "spark", "whisper", "reaper", "star"}, {"song", "spire", "flame", "oath", "bloom"}};
+        static const char* postW[DO_COUNT][5] = {{"fang", "brand", "bane", "edge", "reaver"}, {"thunder", "spark", "whisper", "reaper", "star"}, {"song", "spire", "flame", "oath", "bloom"}, {"nova", "flare", "lance", "ray", "pulse"}};
         static const char* postA[5] = {"ward", "shroud", "bastion", "aegis", "mantle"};
         const uint32_t h = uint32_t(seed) * 2654435761u + (armor ? 977u : 0u);
         std::string n = std::string(pre[(h >> 6) % 12]) + (armor ? postA[(h >> 14) % 5] : postW[itemDoctrine(item)][(h >> 14) % 5]);
@@ -50,6 +57,7 @@ void World::rollStats(Creature& c) {
 void World::outfit(Creature& c, Village& v) {
     const Kingdom& k = kingdoms[v.kingdom - 1];
     const bool canArc = k.arcana > 0 && (c.calling || c.intel >= 55);
+    const bool canAlien = k.alien > 0 && c.intel >= 40;
     for (int slot = 0; slot < 2; ++slot) { // 0 weapon, 1 armour
         uint8_t& have = slot ? c.armor : c.weapon;
         uint8_t& haveQ = slot ? c.aq : c.wq;
@@ -65,11 +73,12 @@ void World::outfit(Creature& c, Village& v) {
                 }
         const float wT = k.tech ? 1.5f * float(k.tech) * (k.focus == 1 ? 1.5f : 1.f) : 0.f;
         const float wA = canArc ? 1.5f * float(k.arcana) * (k.focus == 2 ? 1.5f : 1.f) : 0.f;
-        float r = rng.range(0.f, 1.f + wT + wA);
-        const int doc = r < 1.f ? DO_MARTIAL : r < 1.f + wT ? DO_TECH : DO_ARCANE;
-        const int tier = doc == DO_MARTIAL ? std::min<int>(3, k.age) : doc == DO_TECH ? k.tech - 1 : k.arcana - 1;
+        const float wL = canAlien ? 1.2f * float(k.alien) : 0.f; // alien kit: a quick mind and salvaged know-how
+        float r = rng.range(0.f, 1.f + wT + wA + wL);
+        const int doc = r < 1.f ? DO_MARTIAL : r < 1.f + wT ? DO_TECH : r < 1.f + wT + wA ? DO_ARCANE : DO_ALIEN;
+        const int tier = doc == DO_MARTIAL ? std::min<int>(3, k.age) : doc == DO_TECH ? k.tech - 1 : doc == DO_ARCANE ? k.arcana - 1 : k.alien - 1;
         const int item = 1 + doc * 4 + tier;
-        const float cost = 0.5f + 0.5f * float(tier);
+        const float cost = (0.5f + 0.5f * float(tier)) * (doc == DO_ALIEN ? 1.6f : 1.f); // alien parts are scarce
         if (item == have && haveQ >= Q_FINE) continue;
         const bool better = !have || (slot ? armorGuard(item, 0) > armorGuard(have, haveQ) * 1.02f : weaponPower(item, 0) > weaponPower(have, haveQ) * 1.02f);
         if (!better || v.arms < cost) continue;
@@ -97,8 +106,8 @@ void World::researchAll() {
     std::vector<float> machinery(kingdoms.size() + 1, 0.f), lore(kingdoms.size() + 1, 0.f);
     for (auto& v : villages) {
         if (!v.alive || v.planned) continue;
-        machinery[v.kingdom] += 0.6f * float(v.mines) + 0.3f * float(v.mills) + 0.15f * float(v.towers) + 0.01f * v.arms;
-        lore[v.kingdom] += 0.4f * float(v.libraries);
+        machinery[v.kingdom] += 0.6f * float(v.mines) + 0.3f * float(v.mills) + 0.15f * float(v.towers) + 0.01f * v.arms + 1.5f * float(v.labs) * (v.plants ? 1.5f : 1.f);
+        lore[v.kingdom] += 0.4f * float(v.libraries) + 1.0f * float(v.labs) * (v.plants ? 1.5f : 1.f) + 0.3f * float(v.radars); // laboratories feed both schools; stargazers add a little lore
     }
     static const float need[4] = {120.f, 700.f, 3000.f, 10000.f};
     for (auto& k : kingdoms) {
@@ -109,7 +118,12 @@ void World::researchAll() {
         k.arcPts += (0.6f * float(sorcerers[k.id]) + lore[k.id] + 0.0012f * intelSum[k.id]) * fa * reader * scholars;
         if (k.tech < 4 && k.techPts >= need[k.tech] && rng.chance(0.4f)) {
             ++k.tech;
-            addLog(k.name + " mastered " + kTechNames[k.tech], 0, 0);
+            addLog(k.name + " mastered " + kTechNames[k.tech] + ": " + kTechLore[k.tech], 0, 0);
+        }
+        static const float needAlien[4] = {80.f, 200.f, 400.f, 700.f};
+        if (k.alien < 4 && k.alienPts >= needAlien[k.alien] && (k.alien < 2 || k.tech >= k.alien) && rng.chance(0.5f)) { // the upper tiers need earthly engineering to make sense of them
+            ++k.alien;
+            addLog(k.name + " unlocked " + kAlienNames[k.alien] + ": " + kAlienLore[k.alien], 0, 0);
         }
         if (k.arcana < 4 && k.arcPts >= need[k.arcana] && rng.chance(0.4f)) {
             ++k.arcana;
