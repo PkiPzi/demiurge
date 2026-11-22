@@ -706,8 +706,10 @@ for n in PEOPLE:
 
 NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'serpent', 'troll', 'golem', 'frog', 'snake', 'turtle', 'penguin', 'crab', 'butterfly', 'undead', 'sheep', 'chicken', 'cat', 'croc', 'raccoon', 'seal', 'ostrich', 'crabzilla', 'hyena', 'bee', 'ufo', 'necromancer', 'snowman', 'evilmage', 'whitemage', 'plaguedoctor'] + PEOPLE
 STYLED = [n + '_s%d' % st for n in PEOPLE for st in (1, 2)]
-import pixel_buildings
+import pixel_buildings, pixel_beasts
 BNAMES = pixel_buildings.register(ART, PAL)
+NAMES = NAMES[:-len(PEOPLE)] + pixel_beasts.register(ART, PAL) + PEOPLE   # colonies, bosses and monsters (pixel_beasts.py)
+BNAMES += pixel_beasts.BUILDINGS
 import pixel_icons
 ART.update(pixel_icons.IART); PAL.update(pixel_icons.IPAL)
 BNAMES += list(pixel_icons.IART)
