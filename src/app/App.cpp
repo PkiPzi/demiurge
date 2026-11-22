@@ -107,6 +107,18 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_APE, "Giant ape", 0, "A forest titan. Hunts big game and people, and pounds the ground to stun everything around it."},
      {TL_SPAWN, K_BANDITLORD, "Bandit lord", 0, "Camps near a settlement, shakes it down for food and gathers a gang of outlaws. Villagers fight them on sight."},
      {TL_SPAWN, K_GOLEM, "Golem", 0, "A stone guardian. Slow and nearly unkillable; smashes dragons, trolls, undead, serpents and wolves, and never harms people."},
+     {TL_SPAWN, K_MIMIC, "Mimic", 0, "Passes for a treasure chest. Villagers do not hunt it until it springs on someone; its hoard spills when it dies."},
+     {TL_SPAWN, K_DUNEWYRM, "Dune wyrm", 0, "A giant worm that burrows out of sight, tunnels under footsteps and erupts: stuns everyone near and turns grass to sand."},
+     {TL_SPAWN, K_NIMBUS, "Cloud spirit", 0, "A drifting spirit that waters the driest land and puts out fires. Hurt, it throws lightning; three that meet become a thunderstorm."},
+     {TL_SPAWN, K_LODESTONE, "Lodestone", 0, "A golem of ore that smashes monsters and devours ore deposits; each metal gives it a trait, and it shatters back into what it ate."},
+     {TL_SPAWN, K_FROSTWYRM, "Frost wyrm", 0, "A winged beast of the cold. Its breath freezes prey solid and turns the ground to tundra; winter follows it."},
+     {TL_SPAWN, K_ROOTWALKER, "Rootwalker", 0, "A walking tree that roots in wasteland and plants forest around it. Entangles woodcutters; fire is its ruin."},
+     {TL_SPAWN, K_BLASTBEETLE, "Blast beetle", 0, "Charges anything that moves and detonates, setting off its kin. Breeds on grass and hills."},
+     {TL_SPAWN, K_LEECH, "Mind leech", 0, "Rides a host and keeps it in a madness that attacks whoever is near. It breeds on its host; Cleanse or a soldier's blade frees it."},
+     {TL_POWER, P_TAME, "Tame", ICON_HEART, "Wild animals under the brush turn gentle for good and drift to the nearest settlement."},
+     {TL_POWER, P_HORDE, "Spawn horde", ICON_PAW, "A horde of the wild animal that suits the ground under the brush: wolves on the plain, penguins on the ice, crocodiles in the swamp."},
+     {TL_POWER, P_EVOLVE, "Evolution", ICON_STAR, "Animals under the brush step up a form (rabbit to fox, ant to blast beetle, snake to dune wyrm...); the rest grow stronger."},
+     {TL_POWER, P_EGGSTORM, "Egg storm", ICON_STAR, "A meteor shower of dragon eggs: each lands in a spark of fire and hatches into a drake, in time a dragon."},
      {TL_GRAB, 0, "Hand", ICON_MOVE, "Pick a creature up, carry it, and drop it anywhere. Anywhere."}},
     {{TL_SPAWN, K_HUMAN, "Humans", 0, "Balanced farmers and builders. Drop a few on land and they found a village."},
      {TL_SPAWN, K_MOSSBORN, "Mossborn", 0, "Long-lived and peaceful. They never clear the forest."},
@@ -1162,6 +1174,10 @@ void App::drawWorld() {
         ImVec2 p = toScreen(c.x, c.y);
         float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.7f : 1.f) * (c.traits & TR_GIANT ? 1.3f : c.traits & TR_FRAIL ? 0.85f : 1.f);
         const Kingdom* realm = c.village && w.villages[c.village - 1].alive ? &w.kingdoms[w.villages[c.village - 1].kingdom - 1] : nullptr;
+        if (c.kind == K_DUNEWYRM && c.amount) { // burrowed: only a mound of sand shows
+            if (rad >= 2.5f) dl->AddCircleFilled({p.x, p.y + rad * 0.3f}, rad * 0.8f, C(196, 160, 100, 170), 14);
+            continue;
+        }
         if (rad < 2.5f) { // zoomed out: a dot you can still see against the land
             ImU32 col = realm ? C(realm->r, realm->g, realm->b) : C(k.r, k.g, k.b);
             if (k.aquatic) dl->AddRectFilled({p.x - 1, p.y - 1}, {p.x + 1, p.y + 1}, C(k.r, k.g, k.b, 110)); // fish: faint, they are background life

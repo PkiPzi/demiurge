@@ -23,7 +23,9 @@ struct TileDef {
 };
 extern const TileDef kTiles[T_COUNT];
 
-enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_ANT, K_ANTSOLDIER, K_BROODMASS, K_MUTANT, K_ACIDBLOB, K_DRAGONEGG, K_DRAKE, K_LEVIATHAN, K_APE, K_BANDITLORD, K_FIREEL, K_STORMEL, K_SPECTRE, K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
+enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_ANT, K_ANTSOLDIER, K_BROODMASS, K_MUTANT, K_ACIDBLOB, K_DRAGONEGG, K_DRAKE, K_LEVIATHAN, K_APE, K_BANDITLORD, K_FIREEL, K_STORMEL, K_SPECTRE,
+    K_MIMIC, K_DUNEWYRM, K_NIMBUS, K_LODESTONE, K_FROSTWYRM, K_ROOTWALKER, K_BLASTBEETLE, K_LEECH, // the menagerie (Menagerie.cpp); at most 8 kinds fit under 64
+    K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
 constexpr uint64_t FOLK_MASK = ((1ull << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
 enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK, B_CIRCLE, B_FORGE, B_ARCHIVE, B_SHRINE, B_COUNT };
@@ -235,7 +237,8 @@ extern const FolkDef kFolk[K_COUNT - K_HUMAN];
 extern const char* kSyllables[K_COUNT - K_HUMAN][10]; // each people's base syllables; cultures speak shifted versions of them
 inline bool isFolk(int kind) { return kind >= K_HUMAN; }
 inline bool isBeast(int kind) { return kind == K_DRAGON || (kind >= K_ANT && kind <= K_BANDITLORD); } // kinds with custom behaviour in Beasts.cpp
-inline bool isMonster(int kind) { return kind == K_DRAGON || kind == K_ANTSOLDIER || kind == K_BROODMASS || kind == K_MUTANT || kind == K_ACIDBLOB || kind == K_DRAKE || kind == K_LEVIATHAN || kind == K_APE || kind == K_BANDITLORD || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
+inline bool isMenagerie(int kind) { return kind >= K_MIMIC && kind <= K_LEECH; } // kinds with custom behaviour in Menagerie.cpp
+inline bool isMonster(int kind) { return kind == K_MIMIC || kind == K_DUNEWYRM || kind == K_FROSTWYRM || kind == K_LEECH || kind == K_DRAGON || kind == K_ANTSOLDIER || kind == K_BROODMASS || kind == K_MUTANT || kind == K_ACIDBLOB || kind == K_DRAKE || kind == K_LEVIATHAN || kind == K_APE || kind == K_BANDITLORD || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
 
 struct Village {
     uint16_t id = 0, kingdom = 0;
@@ -313,7 +316,7 @@ struct Kingdom {
 enum Power : uint8_t {
     P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
-    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_CRASH, P_RUNESTORM, P_CIRCLE, P_SHIPWRECK, P_WHIRLPOOL, P_PROPHET, P_FESTIVAL, P_TOME, P_BABEL,
+    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_CRASH, P_RUNESTORM, P_CIRCLE, P_SHIPWRECK, P_WHIRLPOOL, P_PROPHET, P_FESTIVAL, P_TOME, P_BABEL, P_TAME, P_HORDE, P_EVOLVE, P_EGGSTORM,
     P_WHISPER_REALM, P_WHISPER_CULTURE, P_WHISPER_CLAN, P_WHISPER_FAITH, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
@@ -544,6 +547,13 @@ struct World {
     bool strike(Creature& c, Creature& prey, float hit); // one bite; true if it killed
     std::vector<int> spots_;                 // mound and nest tiles, rescanned now and then; not saved
     int64_t spotsTick_ = -1000000;
+    // The menagerie (Menagerie.cpp): mimics, dune wyrms, nimbus spirits, ore-eating lodestones, frost wyrms, rootwalkers, blast beetles and mind leeches
+    bool menagerieThink(Creature& c);        // custom behaviour for isMenagerie kinds; true = handled
+    void menagerieStep(Creature& c);         // per-tick effects (burrowing, riding a host)
+    void menagerieDeath(Creature& c);        // what a dead one leaves behind: loot, blast, ore, a grove
+    void seedMenagerie();                    // a few of each for a new world
+    void menageriePower(Power p, int cx, int cy, int r); // tame, horde, evolution, egg storm
+    bool disguised(const Creature& c) const { return c.kind == K_MIMIC && c.cool == 0; } // a sleeping mimic passes for a chest: villagers do not hunt it
     void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
     // Sorcery (Arcane.cpp)
     void runeStrike(Creature& att, Creature& def, float dmg); // weapon runes of the striker, armour runes of the struck
