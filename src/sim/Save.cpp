@@ -51,7 +51,7 @@ static bool archive(World& w, Archive& a) {
     for (KindDef& k : w.kinds) { // the editable genes; names and the rest stay as built in
         for (float* g : {&k.size, &k.speed, &k.maxHp, &k.maxAge, &k.attack, &k.sight}) {
             a.pod(*g);
-            a.ok = a.ok && *g >= 0.f && *g <= 2000.f; // also refuses NaN
+            a.ok = a.ok && *g >= 0.f && *g <= 100000.f; // also refuses NaN (boss beasts have thousands of health)
         }
         a.ok = a.ok && k.sight <= 40.f && k.speed <= 2.f;
     }
@@ -103,9 +103,14 @@ bool World::load(const std::string& path) {
     if (!ok) return false;
     // The file is trusted only as far as it is checked: every index it holds must be in range.
     for (uint8_t t : w.tile) ok &= t < T_COUNT;
+    if (!ok) std::fprintf(stderr, "save check: bad tile\n");
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
     for (int i : w.burning) ok &= i >= 0 && size_t(i) < n;
-    for (auto& c : w.cr) ok &= c.kind < K_COUNT && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
+    for (auto& c : w.cr) {
+        const bool good = c.kind < K_COUNT && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
+        if (!good && ok) std::fprintf(stderr, "save check: creature %u kind %d at %.2f,%.2f village %u follow %u\n", c.id, int(c.kind), double(c.x), double(c.y), unsigned(c.village), unsigned(c.follow));
+        ok &= good;
+    }
     for (size_t i = 0; i < w.villages.size(); ++i) {
         const Village& v = w.villages[i];
         ok &= v.id == i + 1 && v.kingdom >= 1 && v.kingdom <= w.kingdoms.size() && isFolk(v.kind) && v.kind < K_COUNT && w.in(v.x, v.y) &&
@@ -119,7 +124,7 @@ bool World::load(const std::string& path) {
         for (uint16_t o : w.kingdoms[i].wars) ok &= o >= 1 && o <= w.kingdoms.size();
         for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
     }
-    if (!ok) return false;
+    if (!ok) { std::fprintf(stderr, "save check: village or realm table is out of range\n"); return false; }
     w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
     w.cellStart.assign(size_t(w.gw) * w.gh + 1, 0);
     *this = std::move(w);
