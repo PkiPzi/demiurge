@@ -694,6 +694,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--roster") o.roster = true;
         else if (a == "--plots") o.plots = true;
         else if (a == "--faiths") o.faiths = true, o.faithTab = atoi(val());
+        else if (a == "--traits") o.traits = true, o.traitTab = atoi(val());
         else if (a == "--fleet") o.fleet = true;
         else if (a == "--shape") o.shape = atoi(val());
         else if (a == "--ticks") o.ticks = atoll(val());
