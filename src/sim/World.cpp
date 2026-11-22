@@ -36,7 +36,7 @@ void World::maybeBranch(Creature& kid, const Creature& parent) {
 }
 
 void World::hurt(Creature& v, float damage) {
-    v.hp -= v.st[ST_SHIELD] ? damage * 0.35f : damage;
+    v.hp -= (v.st[ST_SHIELD] ? damage * 0.35f : damage) * std::max(0.2f, 1.f - traitMod(v, MOD_DEF));
     v.st[ST_SLEEP] = 0;
 }
 
@@ -738,8 +738,9 @@ void World::step() {
         if (c.st[ST_CURSE]) c.food -= k.metab * 0.5f; // the cursed starve faster and do not mend
         if (((tick + c.id) & 31) == 0) { // mood
             float target = 55.f + (c.food > 0.7f ? 12.f : c.food < 0.3f ? -22.f : 0.f) + (c.sick ? -18.f : 0.f) + (c.st[ST_BURN] ? -12.f : 0.f) + (c.st[ST_CURSE] ? -14.f : 0.f) +
-                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + (isFolk(c.kind) && kingdomOf(c) && (kingdoms[kingdomOf(c) - 1].customs & CU_FESTIVE) ? 10.f : 0.f);
+                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + traitMod(c, MOD_JOY); // realm, culture, faith and clan moods
             c.joy = uint8_t(std::clamp(float(c.joy) + (std::clamp(target, 0.f, 100.f) - float(c.joy)) * 0.15f, 0.f, 100.f));
+            traitCreatureStep(c);
         }
         if (tile[ti] == T_LAVA) c.hp -= 25;
         if (tile[ti] == T_GLOW && c.hp < mh) c.hp += mh / 400;

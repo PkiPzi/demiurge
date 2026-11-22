@@ -1954,7 +1954,7 @@ void App::drawUi() {
             ImGui::TextDisabled("      " ICON_COG "  Technology: %s", kTechNames[std::min<int>(k.tech, 4)]), ImGui::TextDisabled("      " ICON_MAGIC "  Sorcery: %s", kArcanaNames[std::min<int>(k.arcana, 4)]);
             if (k.alien || k.alienPts > 0) ImGui::TextDisabled("      " ICON_ROCKET "  Alien tech: %s", kAlienNames[std::min<int>(k.alien, 4)]);
             for (int cb = 0; cb < CUSTOMS; ++cb)
-                if (k.customs >> cb & 1) ImGui::TextDisabled("      " ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
+                if (k.customs >> cb & 1) ImGui::TextDisabled("      " ICON_FLAG "  %s", traitInfo(TS_REALM, cb).name), ImGui::SetItemTooltip("%s", traitInfo(TS_REALM, cb).help);
             if (k.king) {
                 ImGui::TextDisabled("      " ICON_TROPHY "  %s", k.kingName.c_str());
                 if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -2052,7 +2052,7 @@ void App::drawUi() {
             ImGui::TextDisabled(ICON_ROCKET "  Alien tech: %s  (%.0f)", kAlienNames[std::min<int>(k->alien, 4)], k->alienPts), ImGui::SetItemTooltip("Salvaged from crashed UFOs. Villages near a wreck strip it for points (a laboratory and power plant speed it up); the top two tiers also need technology.");
             ImGui::TextDisabled("Leans toward %s", k->focus == 1 ? "technology" : k->focus == 2 ? "sorcery" : "neither: balanced");
             for (int cb = 0; cb < CUSTOMS; ++cb)
-                if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
+                if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", traitInfo(TS_REALM, cb).name), ImGui::SetItemTooltip("%s", traitInfo(TS_REALM, cb).help);
             ImGui::SetItemTooltip("Realms learn as their people live. Each new age makes their fighters hit a quarter harder.");
             if (k->king && ImGui::Selectable((std::string(ICON_TROPHY "  ") + k->kingName).c_str(), false)) selected = k->king, follow = true, zoom = std::max(zoom, 10.f);
             if (k->wars.empty()) ImGui::TextDisabled("At peace");

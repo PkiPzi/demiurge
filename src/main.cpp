@@ -245,7 +245,24 @@ static int selfTest() {
         CHECK(a.pop[K_HUMAN] == 12 && a.pop[K_CINDERFOLK] == 12);
         CHECK(a.removeWalls() == walls && a.passable(kKinds[K_HUMAN], 48.5f, 32.5f));
     }
-    for (int i = 0; i < 200; ++i) { const uint16_t m = c.rollCustoms(); CHECK(m && __builtin_popcount(m & CU_SUCCESSION) <= 1); } // a realm never has two ways to pick its ruler
+    for (int i = 0; i < 200; ++i) { const uint64_t m = c.rollCustoms(); CHECK(m && __builtin_popcountll(m & CU_SUCCESSION) <= 1); } // a realm never has two ways to pick its ruler
+    { // traits: exclusive groups, rarity rolls, caps, god edits with effects, whispers
+        CHECK(traitWith(TS_REALM, CU_ELDER, RI_YOUTH) == CU_YOUTH); // one way to pick a ruler
+        CHECK(traitRoll(TS_REALM, (1ull << CUSTOMS) - 1, 0.5f) == -1 && traitRoll(TS_CLAN, 0, 0.99f) >= 0);
+        const Mods mm = traitMods(TS_REALM, CU_CLOSE | CU_SERENE);
+        CHECK(mm[MOD_HOUSE] == 0.5f && mm[MOD_WAR] < -0.7f);
+        const uint64_t before = c.kingdoms[0].customs;
+        c.kingdoms[0].customs = 0;
+        CHECK(c.editTrait(TS_REALM, 1, RI_DRILL, true, false) && (c.kingdoms[0].customs & CU_DRILL));
+        CHECK(!c.editTrait(TS_REALM, 1, RI_DRILL, true, false) && c.editTrait(TS_REALM, 1, RI_DRILL, false, false) && !c.kingdoms[0].customs);
+        for (int t = 0; t < 12; ++t) c.whisper(TS_REALM, 1);
+        CHECK(__builtin_popcountll(c.kingdoms[0].customs) <= traitCap(TS_REALM) && c.kingdoms[0].customs);
+        c.kingdoms[0].customs = before;
+        c.families.resize(std::max<size_t>(c.families.size(), 1)), c.families[0].traits = 0;
+        CHECK(c.editTrait(TS_CLAN, 1, KI_WARRIORS, true, false) && c.families[0].traits == KT_WARRIORS);
+        CHECK(c.editTrait(TS_FAITH, 1, FI_JOYWORSHIP, true, false) && !c.editTrait(TS_FAITH, 99999, 0, true, false));
+        c.step(); // the effects run without trouble
+    }
     int houses = 0;
     for (auto& v : c.villages) houses += v.houses;
     CHECK(houses >= 3);

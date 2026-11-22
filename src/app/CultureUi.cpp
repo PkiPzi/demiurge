@@ -139,14 +139,14 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
                                         r.parent ? "  -  schism of " : "", r.parent && r.parent <= w.religions.size() ? w.religions[r.parent - 1].name.c_str() : "");
                     std::string t;
                     for (int b = 0; b < FTRAITS; ++b)
-                        if (r.traits >> b & 1) t += (t.empty() ? "" : "  -  ") + std::string(kFaithTraitNames[b]);
+                        if (r.traits >> b & 1) t += (t.empty() ? "" : "  -  ") + std::string(traitInfo(TS_FAITH, b).name);
                     ImGui::Text("%s", t.empty() ? "no blessings" : t.c_str());
                 });
                 if (res.second) {
                     ImGui::BeginTooltip();
                     ImGui::TextUnformatted(kCreedHelp[r.creed % CREEDS]);
                     for (int b = 0; b < FTRAITS; ++b)
-                        if (r.traits >> b & 1) ImGui::Text("%s: %s", kFaithTraitNames[b], kFaithTraitHelp[b]);
+                        if (r.traits >> b & 1) ImGui::Text("%s: %s", traitInfo(TS_FAITH, b).name, traitInfo(TS_FAITH, b).help);
                     ImGui::TextDisabled("Holy day in %s. Temples and shrines carry the faith to neighbouring villages.", kSeasonNames[r.holy % 4]);
                     ImGui::EndTooltip();
                 }
@@ -171,13 +171,13 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
                                         c.parent ? "  -  branch of the " : "", c.parent && c.parent <= w.cultures.size() ? w.cultures[c.parent - 1].name.c_str() : "");
                     std::string t;
                     for (int b = 0; b < CTRAITS; ++b)
-                        if (c.traits >> b & 1) t += (t.empty() ? "" : "  -  ") + std::string(kCultureTraitNames[b]);
+                        if (c.traits >> b & 1) t += (t.empty() ? "" : "  -  ") + std::string(traitInfo(TS_CULTURE, b).name);
                     ImGui::Text("%s", t.c_str());
                 });
                 if (res.second) {
                     ImGui::BeginTooltip();
                     for (int b = 0; b < CTRAITS; ++b)
-                        if (c.traits >> b & 1) ImGui::Text("%s: %s", kCultureTraitNames[b], kCultureTraitHelp[b]);
+                        if (c.traits >> b & 1) ImGui::Text("%s: %s", traitInfo(TS_CULTURE, b).name, traitInfo(TS_CULTURE, b).help);
                     std::string tongue, names;
                     for (int s = 0; s < 8; ++s) tongue += (s ? " . " : "") + std::string(c.eras.back().syl[s]);
                     for (uint32_t s = 0; s < 4; ++s) names += (s ? ", " : "") + w.nameFor(w.nextId + 7 * s, c.kind, uint16_t(i + 1));
@@ -205,7 +205,7 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
                     if (w.religions[i].holy == s && fVil[i + 1] > 0 && w.religions[i].traits) {
                         int first = 0;
                         while (!(w.religions[i].traits >> first & 1)) ++first;
-                        ImGui::BulletText("%s: %s  (%d villages)", w.religions[i].name.c_str(), kFaithTraitNames[first], fVil[i + 1]);
+                        ImGui::BulletText("%s: %s  (%d villages)", w.religions[i].name.c_str(), traitInfo(TS_FAITH, first).name, fVil[i + 1]);
                     }
             }
             ImGui::EndChild();
