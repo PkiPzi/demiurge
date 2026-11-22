@@ -22,8 +22,8 @@ const char* const kFaithTraitHelp[FTRAITS] = {"On the holy day fields yield a fe
                                               "The faith's scholars write faster and the realm learns; the holy day brings a revelation.", "Monsters near its temples and shrines are burned; the holy day shields the faithful."};
 const char* const kSeasonNames[4] = {"spring", "summer", "autumn", "winter"};
 const char* const kFestivalNames[4] = {"Seedtide", "Summer Games", "Harvest Home", "Lantern Night"};
-const char* const kBookTopicNames[BK_COUNT] = {"Husbandry", "Warcraft", "Medicine", "Seafaring", "Mechanics", "Sorcery", "History", "Theology"};
-const char* const kBookTopicHelp[BK_COUNT] = {"Its village's fields give more food.", "Its village forges better arms.", "Cures the sick of its village.", "Docks of its village bring in more fish.",
+const char* const kBookTopicNames[BKT_COUNT] = {"Husbandry", "Warcraft", "Medicine", "Seafaring", "Mechanics", "Sorcery", "History", "Theology"};
+const char* const kBookTopicHelp[BKT_COUNT] = {"Its village's fields give more food.", "Its village forges better arms.", "Cures the sick of its village.", "Docks of its village bring in more fish.",
                                               "Adds to the realm's technology research each year.", "Adds to the realm's sorcery research each year.", "Adds to the realm's lore each year.", "Makes its village's faith spread further."};
 
 // ---- tongues ---------------------------------------------------------------------------------------------------------------------------------------
@@ -147,16 +147,16 @@ void World::writeBook(Village& v, int topic) {
     Kingdom& realm = kingdoms[v.kingdom - 1];
     const Religion* fa = v.faith && v.faith <= religions.size() ? &religions[v.faith - 1] : nullptr;
     if (topic < 0) {
-        float w[BK_COUNT] = {1.f + (v.farms >= 4), 1.f + 2.f * !realm.wars.empty(), 1, 1.f + float(v.docks), 1.f + 2.f * (realm.focus == 1), 1.f + 2.f * (realm.focus == 2), 1.5f, 1.f + (fa && (fa->traits & FT_TEXTS) ? 1.f : 0.f)};
+        float w[BKT_COUNT] = {1.f + (v.farms >= 4), 1.f + 2.f * !realm.wars.empty(), 1, 1.f + float(v.docks), 1.f + 2.f * (realm.focus == 1), 1.f + 2.f * (realm.focus == 2), 1.5f, 1.f + (fa && (fa->traits & FT_TEXTS) ? 1.f : 0.f)};
         float sum = 0;
         for (float x : w) sum += x;
         float roll = rng.range(0.f, sum);
         topic = 0;
-        while (topic < BK_COUNT - 1 && roll >= w[topic]) roll -= w[topic], ++topic;
+        while (topic < BKT_COUNT - 1 && roll >= w[topic]) roll -= w[topic], ++topic;
     }
-    static const char* form[BK_COUNT][2] = {{"Lessons of the ", "The Art of the "}, {"The Book of ", "A Treatise on "}, {"The Healer's ", "Remedies of the "}, {"Charts of the ", "The Sailor's "},
+    static const char* form[BKT_COUNT][2] = {{"Lessons of the ", "The Art of the "}, {"The Book of ", "A Treatise on "}, {"The Healer's ", "Remedies of the "}, {"Charts of the ", "The Sailor's "},
                                             {"Designs of the ", "The Wright's "}, {"Secrets of the ", "The Hidden "}, {"A History of the ", "Songs of the "}, {"The Sacred ", "Hymns of the "}};
-    static const char* noun[BK_COUNT][4] = {{"Furrow", "Sheaf", "Seasons", "Granary"}, {"Spear", "Shield", "Banner", "Siege"}, {"Herb", "Fever", "Bone", "Salve"}, {"Tide", "Gull", "Reef", "Wind"},
+    static const char* noun[BKT_COUNT][4] = {{"Furrow", "Sheaf", "Seasons", "Granary"}, {"Spear", "Shield", "Banner", "Siege"}, {"Herb", "Fever", "Bone", "Salve"}, {"Tide", "Gull", "Reef", "Wind"},
                                             {"Lever", "Gear", "Forge", "Spring"}, {"Star", "Flame", "Veil", "Rune"}, {"Crown", "Road", "Ashes", "Hearth"}, {"Lamp", "Flock", "Altar", "Psalm"}};
     static const char* adj[] = {"Salt", "Silent", "Golden", "Long", "Hollow", "Iron", "Thousand", "Last", "First", "Wandering"};
     Book b;
@@ -241,7 +241,7 @@ void World::holyDayFor(Village& v, const Religion& r) {
     if (r.traits & FT_RAIN && hazards.size() < 80) hazards.push_back({H_RAIN, float(v.x), float(v.y), rng.range(-0.05f, 0.05f), rng.range(-0.05f, 0.05f), 1200, 8});
     if (r.traits & FT_TEXTS) {
         realm.lore += (60.f + 4.f * float(v.books)) * m;
-        if (buildingsOf(v, B_LIBRARY) && rng.chance(0.25f)) writeBook(v, BK_FAITH);
+        if (buildingsOf(v, B_LIBRARY) && rng.chance(0.25f)) writeBook(v, BKT_FAITH);
     }
     forNear(float(v.x), float(v.y), 12.f, [&](Creature& o) {
         if (o.dead || o.village != v.id) return;
@@ -290,18 +290,17 @@ void World::cultureVillageStep(Village& v) {
         if (holy && (ft & FT_HEALING)) forNear(float(v.x), float(v.y), 7.f, [&](Creature& o) { if (!o.dead && o.village == v.id && o.hp < maxHp(o)) o.hp = std::min(maxHp(o), o.hp + 2.f); });
         if (holy && (ft & FT_WARD)) forNear(float(v.x), float(v.y), 10.f, [&](Creature& o) { if (!o.dead && isMonster(o.kind)) o.hp -= 3.f, addFx(FX_SPARK, o.x, o.y, 0.5f); });
     }
-    if (v.faith && v.pop >= 10 && v.houses >= 2 && v.wood >= 8 && rng.chance(0.3f) && !buildingsOf(v, B_TEMPLE) && !buildingsOf(v, B_SHRINE) && place(v, B_SHRINE)) v.wood -= 6;
     // books on the shelves
-    int n[BK_COUNT] = {};
+    int n[BKT_COUNT] = {};
     for (const Book& b : books)
         if (b.state == BS_SHELVED && b.at == v.id) ++n[b.topic];
     int total = 0;
     for (int c : n) total += c;
     v.books = total;
     if (total) {
-        v.food += 0.05f * float(std::min(n[BK_FARMING], 6)) + 0.06f * float(std::min(n[BK_SEA], 6)) * float(v.docks);
-        v.arms = std::min(60.f, v.arms + 0.04f * float(std::min(n[BK_WAR], 6)));
-        if (n[BK_MEDICINE]) forNear(float(v.x), float(v.y), 6.f, [&](Creature& o) { if (!o.dead && o.village == v.id) o.sick = uint16_t(std::max(0, int(o.sick) - 25 * std::min(n[BK_MEDICINE], 4))); });
+        v.food += 0.05f * float(std::min(n[BKT_FARMING], 6)) + 0.06f * float(std::min(n[BKT_SEA], 6)) * float(v.docks);
+        v.arms = std::min(60.f, v.arms + 0.04f * float(std::min(n[BKT_WAR], 6)));
+        if (n[BKT_MEDICINE]) forNear(float(v.x), float(v.y), 6.f, [&](Creature& o) { if (!o.dead && o.village == v.id) o.sick = uint16_t(std::max(0, int(o.sick) - 25 * std::min(n[BKT_MEDICINE], 4))); });
     }
 }
 
@@ -361,7 +360,7 @@ void World::cultureStep() {
         std::vector<float> weight(V, 0.f), faithWeight(V, 0.f);
         std::vector<int> bookCount(religions.size() + 1, 0);
         for (const Book& b : books)
-            if (b.state == BS_SHELVED && b.topic == BK_FAITH)
+            if (b.state == BS_SHELVED && b.topic == BKT_FAITH)
                 if (const Village* h = village(b.at); h && h->faith) ++bookCount[h->faith];
         for (size_t i = 0; i < V; ++i) {
             const Village& v = villages[i];
@@ -481,15 +480,15 @@ void World::cultureStep() {
     { // books: what is shelved adds to its realm's research
         std::vector<int> tech(kingdoms.size() + 1, 0), arc(kingdoms.size() + 1, 0);
         for (const Book& b : books)
-            if (b.state == BS_SHELVED && (b.topic == BK_TECH || b.topic == BK_ARCANE))
-                if (const Village* h = village(b.at)) ++(b.topic == BK_TECH ? tech : arc)[h->kingdom];
+            if (b.state == BS_SHELVED && (b.topic == BKT_TECH || b.topic == BKT_ARCANE))
+                if (const Village* h = village(b.at)) ++(b.topic == BKT_TECH ? tech : arc)[h->kingdom];
         for (auto& k : kingdoms) {
             if (!k.alive) continue;
             k.techPts += 2.5f * float(std::min(tech[k.id], 12));
             k.arcPts += 2.5f * float(std::min(arc[k.id], 12));
         }
         for (const Book& b : books)
-            if (b.state == BS_SHELVED && b.topic == BK_HISTORY)
+            if (b.state == BS_SHELVED && b.topic == BKT_HISTORY)
                 if (const Village* h = village(b.at)) kingdoms[h->kingdom - 1].lore += 6.f;
     }
 }
@@ -527,7 +526,7 @@ void World::culturePower(Power p, int cx, int cy, int r) {
             Book b;
             static const char* noun[] = {"Stars", "Seasons", "Gods", "Deep", "Dawn", "Names"};
             b.title = std::string("The Celestial Book of the ") + noun[rng.below(6)];
-            b.topic = uint8_t(rng.below(BK_COUNT)), b.home = b.at = t->id, b.culture = t->culture, b.kind = t->kind, b.written = tick;
+            b.topic = uint8_t(rng.below(BKT_COUNT)), b.home = b.at = t->id, b.culture = t->culture, b.kind = t->kind, b.written = tick;
             if (books.size() >= 480) {
                 auto it = std::find_if(books.begin(), books.end(), [](const Book& x) { return x.state != BS_SHELVED; });
                 if (it != books.end()) books.erase(it);

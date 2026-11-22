@@ -11,7 +11,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "raise",     "lower", "acid",   "gift",    "strip",
                                           "crown",     "uprising", "drought", "frost",  "storm",
                                           "locusts",
-                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant", "prophet", "festival", "tome", "babel"};
+                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant", "crashsite", "runestorm", "circle", "shipwreck", "whirlpool", "prophet", "festival", "tome", "babel"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
@@ -286,9 +286,10 @@ void World::power(Power p, int cx, int cy, int r) {
             each(float(r), [&](Creature& c) {
                 if (!isFolk(c.kind)) return;
                 for (int slot = 0; slot < 2; ++slot) {
-                    const int item = 1 + rng.below(3) * 4 + rng.below(4);
+                    const int item = 1 + rng.below(DO_COUNT) * 4 + rng.below(4);
                     const float roll = rng.range(0.f, 1.f);
                     (slot ? c.armor : c.weapon) = uint8_t(item);
+                    (slot ? c.arune : c.rune) = 0;
                     (slot ? c.aq : c.wq) = roll < 0.01f ? Q_LEGEND : roll < 0.07f ? Q_EPIC : roll < 0.2f ? Q_RARE : roll < 0.45f ? Q_FINE : Q_COMMON;
                     (slot ? c.aseed : c.wseed) = uint16_t(rng.below(65536));
                 }
@@ -339,6 +340,12 @@ void World::power(Power p, int cx, int cy, int r) {
             break;
         }
         case P_PROPHET: case P_FESTIVAL: case P_TOME: case P_BABEL: culturePower(p, cx, cy, r); break; // Culture.cpp
+        case P_SHIPWRECK: // every boat under the brush goes down; the debris floats for a while
+            sinkBoats(float(cx) + 0.5f, float(cy) + 0.5f, float(r) + 1.f, "was wrecked by the gods");
+            if (tile[idx(cx, cy)] <= T_WATER) flotsam.push_back({float(cx) + 0.5f, float(cy) + 0.5f, tick});
+            addFx(FX_DUST, float(cx), float(cy), float(r));
+            break;
+        case P_WHIRLPOOL: whirlpool(float(cx) + 0.5f, float(cy) + 0.5f, std::max(3, r)); break;
         case P_BUSH: // fruit bushes on grass and in forest: villages and wanderers eat from them
             disc(r, [&](int i, int) {
                 if ((tile[i] == T_GRASS || tile[i] == T_FOREST) && !bld[i] && !ore[i] && rng.chance(0.3f)) ore[i] = 5;
@@ -351,6 +358,11 @@ void World::power(Power p, int cx, int cy, int r) {
             });
             addFx(FX_SPARK, float(cx), float(cy), float(r));
             break;
+        case P_RUNESTORM: runeStorm(cx, cy, r); break;
+        case P_CIRCLE: raiseCircle(cx, cy); break;
+        case P_CRASH: // crash site: a stricken UFO plunges to earth and leaves a wreck for villages to salvage
+            crashUfo(float(cx), float(cy));
+            break;
         case P_LEGEND: { // forge legend: the nearest person is given a legendary weapon and armour of the highest tier
             Creature* best = nullptr;
             float bd = 36.f;
@@ -359,7 +371,7 @@ void World::power(Power p, int cx, int cy, int r) {
                 if (!c.dead && isFolk(c.kind) && d < bd) bd = d, best = &c;
             }
             if (!best) break;
-            const int doc = rng.below(3);
+            const int doc = rng.below(DO_COUNT);
             best->weapon = uint8_t(1 + doc * 4 + 3), best->armor = uint8_t(1 + doc * 4 + 3), best->wq = best->aq = Q_LEGEND;
             best->wseed = uint16_t(rng.below(65536)), best->aseed = uint16_t(rng.below(65536));
             addFx(FX_BLAST, best->x, best->y, 2.f);
@@ -463,6 +475,7 @@ void World::stepHazards() {
             }
             continue;
         }
+        if (h.type == H_WHIRL) continue; // a whirlpool acts in boatsStep
         if (h.type >= H_GEYSER) { // vents stay put
             if (h.life % 4 == 0) {
                 const bool acid = h.type == H_ACIDGEYSER;

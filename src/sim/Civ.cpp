@@ -47,9 +47,10 @@ const char* const kCustomHelp[CUSTOMS] = {"Half as many houses again fit in each
                                           "More of the people take up arms in a war.", "Mines bring up half again as much stone.",
                                           "The realm rarely starts wars.", "Everyone in the realm is a little happier.", "Kings are honoured with statues when they die, and statues are worth double."};
 const char* const kPlanNames[PLANS] = {"Free-growing", "Grid", "Rows", "Rings", "Cross", "Diagonals"};
-const char* const kCallingNames[CL_COUNT] = {"", "Lightweaver", "Emberist", "Wildkeeper", "Seer"};
+const char* const kCallingNames[CL_COUNT] = {"", "Lightweaver", "Emberist", "Wildkeeper", "Seer", "Stormcaller", "Warden"};
 const char* const kCallingHelp[CL_COUNT] = {"", "Mends everyone nearby, of any people, and cures sickness.", "Burns monsters that come near with fire.",
-                                            "Wakes the land: grass thickens and meadows grow into forest around them.", "Adds to the realm's learning."};
+                                            "Wakes the land: grass thickens and meadows grow into forest around them.", "Adds to the realm's learning.",
+                                            "Calls lightning down on the realm's foes, in chains.", "Shields the realm's fighters and sends monsters away."};
 uint16_t World::rollCustoms(uint16_t inherited) {
     uint16_t m = inherited;
     if (m) { // a breakaway realm keeps its parent's ways, now and then swapping one
@@ -82,7 +83,7 @@ Kingdom* World::secede(Village& rebel, int radius) {
     nk.id = uint16_t(kingdoms.size() + 1), nk.kind = rebel.kind, nk.founded = tick;
     nk.creed = rng.chance(0.3f) ? uint8_t(rng.below(CREEDS)) : k.creed; // a schism now and then
     nk.faith = nk.creed == k.creed ? k.faith : newReligion(nk.creed);
-    nk.customs = rollCustoms(k.customs ? k.customs : uint16_t(CU_CLOSE)), nk.plan = rng.chance(0.2f) ? uint8_t(rng.below(PLANS)) : k.plan, nk.focus = k.focus, nk.tech = k.tech, nk.arcana = k.arcana, nk.techPts = k.techPts * 0.5f, nk.arcPts = k.arcPts * 0.5f;
+    nk.customs = rollCustoms(k.customs ? k.customs : uint16_t(CU_CLOSE)), nk.plan = rng.chance(0.2f) ? uint8_t(rng.below(PLANS)) : k.plan, nk.focus = k.focus, nk.tech = k.tech, nk.arcana = k.arcana, nk.alien = k.alien, nk.techPts = k.techPts * 0.5f, nk.arcPts = k.arcPts * 0.5f;
     nk.age = k.age, nk.lore = k.lore * 0.5f; // rebels keep what their old realm had learned
     const uint8_t* col = kRealmColors[kingdoms.size() % 12];
     nk.r = col[0], nk.g = col[1], nk.b = col[2];
@@ -279,42 +280,17 @@ bool World::place(Village& v, Bld b) {
     return false;
 }
 
-// Every half-second or so each sorcerer practises its art on whatever is near.
-void World::sorcerersAct() {
-    for (size_t mi = 0; mi < cr.size(); ++mi) {
-        Creature& m = cr[mi];
-        if (m.dead || !m.calling) continue;
-        Village* mv = village(m.village);
-        if (!mv) continue;
-        if (m.calling == CL_SEER) kingdoms[mv->kingdom - 1].lore += 4.f;
-        else if (m.calling == CL_WILD) {
-            const int x = int(m.x + rng.range(-8.f, 8.f)), y = int(m.y + rng.range(-8.f, 8.f));
-            if (in(x, y) && !bld[idx(x, y)]) {
-                veg[idx(x, y)] = uint8_t(std::min(255, veg[idx(x, y)] + 80));
-                if (tile[idx(x, y)] == T_GRASS && rng.chance(0.08f)) paint(x, y, 0, T_FOREST);
-            }
-        } else {
-            const int calling = m.calling;
-            const float mx = m.x, my = m.y;
-            forNear(mx, my, 9.f, [&](Creature& o) {
-                if (o.dead) return;
-                if (calling == CL_LIGHT && std::fabs(o.x - mx) < 6 && std::fabs(o.y - my) < 6 && o.hp < maxHp(o)) o.hp = std::min(maxHp(o), o.hp + 6.f), o.sick = std::max<int>(0, o.sick - 300);
-                if (calling == CL_EMBER && isMonster(o.kind)) o.hp -= 14.f, addFx(FX_BLAST, o.x, o.y, 0.6f);
-            });
-        }
-    }
-}
-
 void World::stepVillage(Village& v) {
     std::erase_if(v.blds, [&](int i) { return own[i] != v.id || bld[i] == B_NONE || bld[i] == B_RUIN; });
     v.houses = v.farms = v.mills = v.towers = v.docks = v.mines = v.libraries = 0;
-    v.temples = v.barracks = v.markets = v.wells = v.dummies = v.stockpiles = v.bonfires = v.spires = v.batteries = v.statues = 0; // these used to pile up on every step (and were lost on load)
+    v.temples = v.barracks = v.markets = v.wells = v.dummies = v.stockpiles = v.bonfires = v.spires = v.batteries = v.statues = v.labs = v.plants = v.radars = 0; // recount all (these used to pile up every step)
     bool hall = false;
     for (int i : v.blds) {
         v.houses += bld[i] == B_HOUSE, v.farms += bld[i] == B_FARM, hall |= bld[i] == B_HALL;
         v.mills += bld[i] == B_MILL, v.towers += bld[i] == B_TOWER, v.docks += bld[i] == B_DOCK, v.mines += bld[i] == B_MINE, v.libraries += bld[i] == B_LIBRARY, v.statues += bld[i] == B_STATUE;
         v.temples += bld[i] == B_TEMPLE, v.barracks += bld[i] == B_BARRACKS, v.markets += bld[i] == B_MARKET, v.wells += bld[i] == B_WELL, v.dummies += bld[i] == B_DUMMY;
         v.stockpiles += bld[i] == B_STOCKPILE, v.bonfires += bld[i] == B_BONFIRE, v.spires += bld[i] == B_SPIRE, v.batteries += bld[i] == B_BATTERY;
+        v.labs += bld[i] == B_LAB, v.plants += bld[i] == B_POWER, v.radars += bld[i] == B_RADAR;
     }
     if (v.planned) {
         if (tick - v.founded > 5 * YEAR) destroyVillage(v, "");
@@ -356,6 +332,12 @@ void World::stepVillage(Village& v) {
     else if (v.tier >= 1 && !v.stockpiles && v.wood >= 20 && place(v, B_STOCKPILE)) v.wood -= 15;
     else if (v.tier >= 1 && realm.arcana >= 2 && v.libraries && v.spires < (v.tier == 2 && realm.arcana >= 3 ? 2 : 1) && v.stone >= 50 && place(v, B_SPIRE)) v.stone -= 45;
     else if (v.tier >= 1 && realm.tech >= 2 && v.batteries < (v.tier == 2 && realm.tech >= 3 ? 2 : 1) && v.stone >= 60 && place(v, B_BATTERY)) v.stone -= 50;
+    // Advanced works: a laboratory (technology 1) feeds both schools of research, radar (1, needs a lab) watches for raiders, a power plant (2) drives the workshops, batteries and laboratories.
+    else if (v.tier >= 1 && realm.tech >= 1 && v.labs < (v.tier == 2 ? 2 : 1) && v.stone >= 45 && v.wood >= 20 && place(v, B_LAB)) v.stone -= 40, v.wood -= 15;
+    else if (v.tier >= 1 && realm.tech >= 1 && v.labs && !v.radars && v.stone >= 55 && place(v, B_RADAR)) v.stone -= 45;
+    else if (v.tier >= 1 && realm.tech >= 2 && v.labs && v.mines && !v.plants && v.stone >= 70 && place(v, B_POWER)) v.stone -= 60;
+    arcaneBuild(v, realm);
+    const bool wars = !realm.wars.empty();
     // What they do, once a step each.
     for (int i : v.blds) {
         const int bx = i % W, by = i / W;
@@ -391,11 +373,22 @@ void World::stepVillage(Village& v) {
                 if (rng.chance(bld[i] == B_BARRACKS ? 0.05f : 0.04f)) o.warfare = uint8_t(std::min(100, o.warfare + 1));
                 if (bld[i] == B_DUMMY && rng.chance(0.003f)) o.traits = addTraits(o.traits, TR_STRONG);
             });
+        } else if (bld[i] == B_CIRCLE && rng.chance(0.03f * (wars ? 2.5f : 1.f))) { // a summoning circle binds a guardian for the realm, up to a cap
+            int bound = 0;
+            for (auto& o : cr) bound += !o.dead && o.bound == v.kingdom;
+            if (bound < 2 + 2 * v.circles && bound < 10 && v.stone >= 6) {
+                static const Kind kinds3[] = {K_FIREEL, K_STORMEL, K_GOLEM};
+                const Kind kd = kinds3[(unsigned(v.id) + unsigned(bound)) % (realm.arcana >= 3 ? 3u : 2u)];
+                if (summonBound(v.kingdom, kd, float(bx) + 0.5f, float(by) + 1.5f)) {
+                    v.stone -= 6;
+                    if (rng.chance(0.5f)) addLog(v.name + " bound a " + (kd == K_GOLEM ? "stone golem" : kinds[kd].name) + " to the service of " + realm.name, float(bx), float(by));
+                }
+            }
         } else if (bld[i] == B_SPIRE || bld[i] == B_BATTERY) { // heavy defences: bolts of sorcery, or cannon shot with splash
             const bool spire = bld[i] == B_SPIRE;
             const float reach = spire ? 14.f : 16.f;
             const float power = spire ? 10.f + 7.f * float(realm.arcana) : 14.f + 9.f * float(realm.tech);
-            int shots = 2;
+            int shots = 2 + (v.alert ? 1 : 0) + (!spire && v.plants ? 1 : 0); // radar warning and a power plant each add a shot
             forNear(float(bx), float(by), reach, [&](Creature& o) {
                 if (shots <= 0 || o.dead) return;
                 if (!(isFolk(o.kind) ? (atWar(v.kingdom, kingdomOf(o)) || o.st[ST_OUTLAW]) : isMonster(o.kind))) return;
@@ -429,6 +422,7 @@ void World::stepVillage(Village& v) {
                 for (int i : u.blds) has |= bld[i] == B_WONDER;
         if (!has && place(v, B_WONDER)) v.stone -= 120, addLog(v.name + " raised a wonder for " + realm.name, float(v.x), float(v.y));
     }
+    stepTech(v, realm);
     // Armoury: smiths turn spare stone and wood into arms; a village at war wears them out.
     if ((v.mines || v.tier) && v.stone > 25 && v.wood > 20) v.stone -= 0.6f, v.wood -= 0.6f, v.arms = std::min(60.f, v.arms + 0.4f * float(v.mines + v.tier));
     if (v.attack) v.arms = std::max(0.f, v.arms - 0.5f);
@@ -579,6 +573,7 @@ void World::stepVillage(Village& v) {
             for (auto& c : cr)
                 if (c.village == from && sent < 6 && c.age >= kinds[c.kind].adultAge && c.job != J_SOLDIER)
                     c.village = c.follow = nv->id, c.job = J_HOME, c.carry = C_NONE, c.sail = sea, ++sent;
+            if (sea && sent) ferry(v, *nv); // a boat goes with them
         }
     }
 
@@ -682,6 +677,7 @@ void World::diplomacy() {
                 }
             }
         // (rebellions now come from falling village loyalty, in stepVillage)
+        if (tick % YEAR == YEAR / 2) greatRitual(k);
         if (rules.diplomacy) {
             if (rules.rites && tick % YEAR == 0) holdRite(k);
             if (rules.noosphere && tick % YEAR == 0) noosphereDrift(k);
@@ -749,7 +745,7 @@ void World::marchingOrders() {
 }
 
 void World::stepCiv() {
-    if (tick % 32 == 0) sorcerersAct();
+    if (tick % 32 == 0) sorcerersAct(), std::erase_if(wrecks, [&](const Wreck& w) { return w.salvage <= 0 || bld[w.tile] != B_WRECK; });
     for (size_t i = 0; i < villages.size(); ++i) // by index: settling adds villages, which breaks deque iterators
         if (villages[i].alive && (tick + villages[i].id * 7) % 32 == 0) stepVillage(villages[i]);
     if (tick % (YEAR / 2) == 0) diplomacy(), plotsStep();
@@ -825,15 +821,18 @@ void World::thinkFolk(Creature& c) {
     const bool adult = c.age >= k.adultAge;
     if (adult && !v->planned && ((tick + c.id) & 63) == 0) outfit(c, *v);
     Creature* foe = nullptr;
-    float bd = k.sight * k.sight;
+    const float sight = k.sight + (v->radars ? 4.f : 0.f); // a radar tower extends everyone's sight
+    float bd = sight * sight;
     auto consider = [&](Creature& o) {
         float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
         if (o.dead || d >= bd) return;
         if (isFolk(o.kind)) {
             if (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o))) || (rules.raceWars && o.kind != c.kind)) bd = d, foe = &o; // race wars: other peoples are enemies on sight
+        } else if (o.bound) {
+            if (wars && o.bound != mine && atWar(mine, o.bound)) bd = d, foe = &o; // an enemy realm's bound guardians and spectres
         } else if (!rules.peacefulMonsters && (kinds[o.kind].prey >> c.kind & 1) && d < (c.relic ? 45.f : 16.f)) bd = d, foe = &o; // a named hero rides out far after monsters
     };
-    if (wars || rules.raceWars) forNear(c.x, c.y, k.sight, consider); // at war: any neighbour might be the enemy
+    if (wars || rules.raceWars) forNear(c.x, c.y, sight, consider); // at war: any neighbour might be the enemy
     else if (!rules.peacefulMonsters)
         for (int i : hostile) consider(cr[i]); // at peace only the few monsters matter, so skip the crowd around the hall
     if (foe && adult && !(c.traits & TR_GENTLE)) {
@@ -845,10 +844,12 @@ void World::thinkFolk(Creature& c) {
         if (shoot) {
             addFx(FX_HIT, foe->x, foe->y, 0);
             if (c.traits & TR_VENOM) foe->st[ST_POISON] = std::max<uint16_t>(foe->st[ST_POISON], 300);
-            const float guard = isFolk(foe->kind) ? armorGuard(foe->armor, foe->aq) : 0.f;
+            const bool alien = c.weapon && itemDoctrine(c.weapon) == DO_ALIEN;
+            const float guard = (isFolk(foe->kind) ? armorGuard(foe->armor, foe->aq) : 0.f) * (alien && itemTier(c.weapon) == 3 ? 0.5f : 1.f); // disintegrators eat through armour
             const float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * dmgMul(c) * k.attack * (c.traits & TR_STRONG ? 1.4f : 1.f) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
                               (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * (1.f + float(c.warfare) / 200.f) * (1.f - guard);
             foe->hp -= dmg;
+            if (c.rune || (isFolk(foe->kind) && foe->arune)) runeStrike(c, *foe, dmg);
             if (rng.chance(0.01f)) c.warfare = uint8_t(std::min(100, c.warfare + 1)); // practice
             if (c.weapon && itemDoctrine(c.weapon) == DO_ARCANE) { // spells spill onto the enemies around the target, scorching them from the second rank up
                 int extra = itemTier(c.weapon) + 1;
@@ -863,11 +864,31 @@ void World::thinkFolk(Creature& c) {
                 });
                 addFx(FX_SPARK, foe->x, foe->y, 1.f + 0.3f * float(tier));
             }
+            if (alien) { // alien weapons: plasma burns, shock stuns, beams from the pulse rifle up pierce to a second target
+                const int tier = itemTier(c.weapon);
+                if (tier == 0 || tier == 3) foe->st[ST_BURN] = std::max<uint16_t>(foe->st[ST_BURN], 90);
+                if (tier == 1 && rng.chance(0.25f)) foe->st[ST_STUN] = std::max<uint16_t>(foe->st[ST_STUN], 30);
+                if (tier >= 2) {
+                    int extra = tier - 1;
+                    forNear(foe->x, foe->y, 3.f, [&](Creature& o) {
+                        if (&o == foe || o.dead || extra <= 0) return;
+                        const bool enemy = isFolk(o.kind) ? (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o)))) : (kinds[o.kind].prey >> c.kind & 1) != 0;
+                        if (enemy) --extra, o.hp -= dmg * 0.6f;
+                    });
+                }
+                addFx(FX_SPARK, foe->x, foe->y, 0.8f + 0.3f * float(tier));
+            }
+            if (isFolk(foe->kind) && foe->armor && itemDoctrine(foe->armor) == DO_ALIEN) { // alien armour turns beams back on the shooter, and phase armour sometimes lets a blow pass through
+                const int at = itemTier(foe->armor);
+                if (rangeT > 2.5f) c.hp -= dmg * 0.1f * float(at + 1);
+                if (at == 3 && rng.chance(0.12f)) foe->hp += dmg;
+            }
             if (isFolk(foe->kind) && foe->armor && itemDoctrine(foe->armor) == DO_ARCANE && rng.chance(0.08f * float(itemTier(foe->armor) + 1))) foe->st[ST_SHIELD] = 120; // wards flare
         }
         if (shoot && foe->hp <= 0) {
             foe->dead = true, ++c.kills, c.warfare = uint8_t(std::min(100, c.warfare + 2));
             if (isFolk(foe->kind) && !foe->st[ST_OUTLAW]) warLoss(kingdomOf(*foe), mine);
+            else if (foe->bound) warLoss(foe->bound, mine);
             if (isMonster(foe->kind) && foe->kind != K_UNDEAD) {
                 addLog(nameOf(c) + " of " + v->name + (c.relic ? " fulfilled a quest and slew a " : " slew a ") + kinds[foe->kind].name, c.x, c.y);
                 if (c.relic) v->loyalty = std::min(100.f, v->loyalty + 8.f), kingdoms[mine - 1].lore += 60;

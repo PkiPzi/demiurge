@@ -4,3 +4,5 @@ compile_commands.json
 !assets/demiurge.png
 !assets/sprites/*.png
 assets/painted_old/
+.claude/
+__pycache__/

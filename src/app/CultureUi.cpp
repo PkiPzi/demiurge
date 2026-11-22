@@ -20,7 +20,7 @@ ImU32 rgb(float r, float g, float b, float m = 1.f) { return IM_COL32(int(std::m
 void hsv(float h, float s, float v, float& r, float& g, float& b) { ImGui::ColorConvertHSVtoRGB(h, s, v, r, g, b); r *= 255.f, g *= 255.f, b *= 255.f; }
 
 const ImVec4 kCreedCol[CREEDS] = {{0.86f, 0.68f, 0.24f, 1}, {0.80f, 0.30f, 0.26f, 1}, {0.30f, 0.52f, 0.86f, 1}, {0.60f, 0.42f, 0.86f, 1}, {0.42f, 0.78f, 0.56f, 1}};
-const ImU32 kTopicCol[BK_COUNT] = {IM_COL32(120, 190, 90, 255), IM_COL32(220, 100, 90, 255), IM_COL32(120, 210, 190, 255), IM_COL32(90, 150, 230, 255),
+const ImU32 kTopicCol[BKT_COUNT] = {IM_COL32(120, 190, 90, 255), IM_COL32(220, 100, 90, 255), IM_COL32(120, 210, 190, 255), IM_COL32(90, 150, 230, 255),
                                    IM_COL32(190, 190, 200, 255), IM_COL32(180, 120, 240, 255), IM_COL32(230, 190, 90, 255), IM_COL32(240, 230, 150, 255)};
 
 } // namespace
@@ -215,10 +215,10 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
             int shelved = 0, carried = 0, lost = 0, burned = 0;
             for (const Book& b : w.books) ++(b.state == BS_SHELVED ? shelved : b.state == BS_CARRIED ? carried : b.state == BS_LOST ? lost : burned);
             ImGui::TextDisabled("%d shelved, %d on the road, %d lost, %d burned", shelved, carried, lost, burned);
-            static const char* names[BK_COUNT + 1] = {"All topics", "Husbandry", "Warcraft", "Medicine", "Seafaring", "Mechanics", "Sorcery", "History", "Theology"};
+            static const char* names[BKT_COUNT + 1] = {"All topics", "Husbandry", "Warcraft", "Medicine", "Seafaring", "Mechanics", "Sorcery", "History", "Theology"};
             int sel = topic + 1;
             ImGui::SetNextItemWidth(160 * scale);
-            if (ImGui::Combo("##topic", &sel, names, BK_COUNT + 1)) topic = sel - 1;
+            if (ImGui::Combo("##topic", &sel, names, BKT_COUNT + 1)) topic = sel - 1;
             ImGui::BeginChild("books");
             int shown = 0;
             for (size_t i = w.books.size(); i-- > 0 && shown < 250;) {
@@ -233,13 +233,13 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s: %s", kBookTopicNames[b.topic], kBookTopicHelp[b.topic]);
                 ImGui::PopID();
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                dl->AddRectFilled({p.x + 3 * scale, p.y + 3 * scale}, {p.x + 13 * scale, p.y + 29 * scale}, kTopicCol[b.topic % BK_COUNT]);
+                dl->AddRectFilled({p.x + 3 * scale, p.y + 3 * scale}, {p.x + 13 * scale, p.y + 29 * scale}, kTopicCol[b.topic % BKT_COUNT]);
                 dl->AddRect({p.x + 3 * scale, p.y + 3 * scale}, {p.x + 13 * scale, p.y + 29 * scale}, IM_COL32(30, 24, 20, 255));
                 dl->AddRectFilled({p.x + 5 * scale, p.y + 7 * scale}, {p.x + 11 * scale, p.y + 9 * scale}, IM_COL32(250, 244, 226, 230));
                 const bool gone = b.state == BS_LOST || b.state == BS_BURNED;
                 const ImU32 tc = gone ? IM_COL32(150, 150, 160, 255) : IM_COL32(236, 236, 242, 255);
                 char line[200];
-                std::snprintf(line, sizeof line, "\"%s\"  (%s)", b.title.c_str(), kBookTopicNames[b.topic % BK_COUNT]);
+                std::snprintf(line, sizeof line, "\"%s\"  (%s)", b.title.c_str(), kBookTopicNames[b.topic % BKT_COUNT]);
                 dl->AddText({p.x + 20 * scale, p.y + 2 * scale}, tc, line);
                 const std::string author = b.author ? w.nameFor(b.author, b.kind, b.culture) : "the gods";
                 const char* state = b.state == BS_SHELVED ? "shelved in " : b.state == BS_CARRIED ? "on the road to " : b.state == BS_LOST ? "lost near " : "burned in ";
