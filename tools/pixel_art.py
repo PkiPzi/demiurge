@@ -489,6 +489,42 @@ K...K....K..K..K.
 ART['crabzilla'] = '\n'.join(r + r[::-1] for r in HALF_CRAB.strip('\n').split('\n'))
 PAL['crabzilla'] = {'R': (214, 70, 52), 'C': (244, 130, 70), 'D': (150, 40, 34), 'W': (250, 220, 190), 'E': (250, 240, 120), 'K': (60, 20, 20)}
 
+ART['hyena'] = """
+..D.D........D.....BB.B.
+.DDDDDDDDDDDDDD...BBBBBB.
+DDBBDDBBDDBBDDBBBBBBEBBN
+.DBBBBBBBBBBBBBBBBBBBBBB
+..BBBBBBBBBBBBBBBBBWWWW.
+..BBBBBBBBBBBBBBBBBWWW..
+...BBBBBBBBBBBBBBB......
+...BDB.BDB..BDB.BDB.....
+...BDB.BDB..BDB.BDB.....
+...KK..KK...KK..KK......
+"""
+PAL['hyena'] = {'B': (200, 168, 100), 'D': (112, 82, 50), 'W': (236, 218, 180), 'E': (250, 230, 90), 'N': (30, 24, 24), 'K': (60, 44, 30)}
+
+ART['bee'] = """
+....wwww..
+...wwwww..
+.yKyKyKyk.
+yyyyyyyyyE
+.yKyKyKyk.
+..kk......
+"""
+PAL['bee'] = {'y': (250, 212, 60), 'K': (40, 30, 24), 'k': (40, 30, 24), 'w': (230, 244, 255), 'E': (30, 24, 24)}
+
+ART['ufo'] = """
+.........zzzz..........
+.......zzzzzzzz.........
+......zzzWzzWzzz........
+..gggggggggggggggggg....
+.gjjjjjjjjjjjjjjjjjjg...
+gjjyjjyjjyjjyjjyjjyjjg..
+.ghhhhhhhhhhhhhhhhhhg...
+...hh..........hh.......
+"""
+PAL['ufo'] = {'z': (140, 240, 220), 'W': (240, 255, 250), 'g': (150, 156, 176), 'j': (206, 212, 230), 'h': (96, 100, 120), 'y': (255, 224, 90)}
+
 # ---- the peoples (front view, 14 x 24): M tunic on the tint layer ---------------------------------------------------------
 PEOPLE_BASE = """
 ....HHHHHH....
@@ -568,7 +604,7 @@ for n in PEOPLE:
     for st in (1, 2):
         ART[n + '_s%d' % st] = restyle(n, st); PAL[n + '_s%d' % st] = PAL[n]
 
-NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'serpent', 'troll', 'golem', 'frog', 'snake', 'turtle', 'penguin', 'crab', 'butterfly', 'undead', 'sheep', 'chicken', 'cat', 'croc', 'raccoon', 'seal', 'ostrich', 'crabzilla'] + PEOPLE
+NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'serpent', 'troll', 'golem', 'frog', 'snake', 'turtle', 'penguin', 'crab', 'butterfly', 'undead', 'sheep', 'chicken', 'cat', 'croc', 'raccoon', 'seal', 'ostrich', 'crabzilla', 'hyena', 'bee', 'ufo'] + PEOPLE
 STYLED = [n + '_s%d' % st for n in PEOPLE for st in (1, 2)]
 import pixel_buildings
 BNAMES = pixel_buildings.register(ART, PAL)

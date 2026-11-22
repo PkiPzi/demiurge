@@ -92,6 +92,10 @@ const KindDef kKinds[K_COUNT] = {
     {"Ostrich", 60, 56, 66, 0.42f, 0.14f, 70, 35, 3.f, 9, D_GRAZER, false, 9, 1.f / 1600, 1500, 3, 0, 1.f},
     // Crabzilla: a colossal crab from the wiki's roster of boss beasts. Slow, enormous, and it tramples whatever stands in its way.
     {"Crabzilla", 214, 70, 52, 1.7f, 0.06f, 4000, 400, 5, 55, D_PREDATOR, false, 14, 1.f / 4000, 0, 0, BIT(K_DEER) | BIT(K_BOAR) | BIT(K_SHEEP) | FOLK_MASK, 3.f},
+    // More of the wiki's roster: hyenas hunt in packs, bees pollinate (the land greens where they hover), and UFOs snatch people and set them down far away.
+    {"Hyena", 200, 168, 100, 0.30f, 0.15f, 35, 12, 1.5f, 11, D_PREDATOR, false, 9, 1.f / 1200, 1100, 4, BIT(K_RABBIT) | BIT(K_DEER) | BIT(K_SHEEP) | BIT(K_CHICKEN), 0.6f},
+    {"Bee", 250, 212, 60, 0.12f, 0.20f, 2, 2, 0.2f, 0, D_NONE, false, 6, 0.f, 500, 6, 0, 0.1f, true},
+    {"UFO", 150, 230, 200, 0.9f, 0.14f, 400, 200, 5, 0, D_PREDATOR, false, 16, 0.f, 0, 0, FOLK_MASK, 1.f, true},
     // Peoples: fed from their village's stores, born in villages (cool/crowd unused).
     {"Human", 236, 196, 160, 0.36f, 0.11f, 30, 45, 5, 5, D_FOLK, false, 6, 1.f / 900, 0, 0, 0, 0.6f},
     {"Mossborn", 150, 210, 140, 0.34f, 0.12f, 32, 80, 7, 6, D_FOLK, false, 7, 1.f / 1100, 0, 0, 0, 0.6f},
@@ -178,7 +182,7 @@ void World::seedWildlife() {
             float x = rng.range(0, float(W)), y = rng.range(0, float(H));
             Tile t = at(x, y);
             int r = rng.below(20);
-            int k = t == T_GRASS ? (r < 8 ? K_RABBIT : r < 12 ? K_DEER : r < 13 ? K_FOX : r < 14 ? K_CAT : r < 16 ? K_BUTTERFLY : r < 17 ? K_TURTLE : r < 18 ? K_OSTRICH : K_SHEEP)
+            int k = t == T_GRASS ? (r < 8 ? K_RABBIT : r < 12 ? K_DEER : r < 13 ? K_FOX : r < 14 ? K_CAT : r < 15 ? K_BUTTERFLY : r < 16 ? K_BEE : r < 17 ? K_TURTLE : r < 18 ? K_OSTRICH : r < 19 ? K_HYENA : K_SHEEP)
                     : t == T_FOREST ? (r < 9 ? K_DEER : r < 12 ? K_BOAR : r < 15 ? K_WOLF : r < 16 ? K_FOX : r < 17 ? K_RACCOON : r < 18 ? K_SNAKE : K_BEAR)
                     : t == T_SWAMP ? (r < 5 ? K_BOAR : r < 11 ? K_FROG : r < 14 ? K_SNAKE : r < 16 ? K_TURTLE : r < 17 ? K_CROC : -1)
                     : t == T_TUNDRA ? (r < 8 ? K_PENGUIN : r < 11 ? K_FOX : r < 14 ? K_SEAL : -1)
@@ -713,6 +717,28 @@ void World::step() {
                         const int bi = idx(int(c.x) + ox, int(c.y) + oy);
                         if (bld[bi] != B_RUIN && bld[bi] != B_MONOLITH) bld[bi] = bld[bi] == B_FARM ? B_NONE : B_RUIN; // a monster ignores Gaia's covenant
                     }
+        }
+        if (c.kind == K_BEE && ((tick + c.id) & 31) == 0 && in(int(c.x), int(c.y))) { // pollinating: whatever grows under a bee grows faster
+            const int bi = idx(int(c.x), int(c.y));
+            if (tile[bi] == T_GRASS || tile[bi] == T_FOREST) veg[bi] = uint8_t(std::min(255, veg[bi] + 40));
+        }
+        if (c.kind == K_UFO && ((tick + c.id) & 31) == 0) { // abduction: the nearest person within reach is set down somewhere else entirely
+            Creature* victim = nullptr;
+            float bd = 36.f;
+            forNear(c.x, c.y, 6.f, [&](Creature& o) {
+                const float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
+                if (!o.dead && isFolk(o.kind) && d < bd) bd = d, victim = &o;
+            });
+            if (victim)
+                for (int tries = 0; tries < 30; ++tries) {
+                    const float nx = rng.range(2.f, float(W) - 2.f), ny = rng.range(2.f, float(H) - 2.f);
+                    if (std::hypot(nx - victim->x, ny - victim->y) < 40.f || !passable(kinds[victim->kind], nx, ny)) continue;
+                    if (rng.chance(0.3f)) addLog(nameOf(*victim) + " was abducted by a UFO", victim->x, victim->y);
+                    addFx(FX_SPARK, victim->x, victim->y, 2.f);
+                    victim->x = victim->tx = nx, victim->y = victim->ty = ny, victim->follow = 0, victim->sail = false;
+                    addFx(FX_SPARK, nx, ny, 2.f);
+                    break;
+                }
         }
         if (((tick + c.id) & 7) == 0) think(c);
         if (k.diet != D_NONE || ((tick + c.id) & 1)) move(c); // fish are background life: half the steps

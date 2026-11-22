@@ -101,6 +101,7 @@ The same seed and script always give the same world (the `hash` in the report).
 - **Town plans:** each realm lays out its settlements by its own plan (free-growing, grid, rows, rings, cross, diagonals), so towns look different. Breakaways usually keep their parent's plan.
 - **Bestiary:** a window (left panel) listing every kind that has ever lived in the world, with its portrait and stats; kinds not yet seen stay "Undiscovered".
 - **Hero statues:** when a hero (one who took up a named relic) dies, their village raises a statue to them; statues make a village more loyal.
+- **Hyena, Bee, UFO:** hyenas hunt grasslands, bees green the land where they hover, UFOs snatch the nearest person and set them down far away (villagers shoot them).
 - **Crabzilla:** a colossal pixel-art crab boss from the Creatures tab; slow, 4000 hp, tramples buildings and swallows people.
 - **Gods and loot:** Loot rain gives everyone under the brush random kit; Forge legend arms the nearest person with a named legendary weapon and armour. With the rites law on, a realm at war may turn its yearly rite on the enemy (thorns, tornado, flood, lies).
 - **New buildings:** every settlement can now raise a bonfire, well (puts out fires, mends), temple (calm and learning), barracks and training dummies (fighters get better), markets (up to three), and a stockpile (guards the stores); sorcery realms build Arcane Spires and technology realms Cannon Batteries that shoot enemies from afar. All buildings are hand-drawn pixel art (`tools/pixel_buildings.py`).

@@ -74,4 +74,5 @@ Source of ideas: the public Worldbox wiki index (statuses, happiness, economy, e
 - [x] Pixel-art buildings: every building redrawn by hand (`tools/pixel_buildings.py` -> `assets/sprites/b_*.png`, drawn by `PixelBuildings`), per-people houses and halls, windmill and bonfire animation, realm-coloured roofs
 - [x] New wiki buildings: bonfire, well, temple, barracks, market (x3), training dummies (x3), stockpile; plus doctrine buildings: Arcane Spire (sorcery realms) and Cannon Battery (technology realms); civic ones add house room
 - [x] Wrathful war rites (rites law), Loot rain and Forge legend powers, Crabzilla boss (tramples buildings; save v27)
+- [x] Roster creatures: Hyena (pack hunter), Bee (pollinates), UFO (abducts people), pixel art for all; save v28
 - [ ] Next: more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)
