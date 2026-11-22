@@ -25,6 +25,7 @@
 #include "app/Options.hpp"
 #include "imgui.h"
 #include "app/CultureUi.hpp"
+#include "app/TraitUi.hpp"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "sim/World.hpp"
@@ -107,6 +108,18 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_APE, "Giant ape", 0, "A forest titan. Hunts big game and people, and pounds the ground to stun everything around it."},
      {TL_SPAWN, K_BANDITLORD, "Bandit lord", 0, "Camps near a settlement, shakes it down for food and gathers a gang of outlaws. Villagers fight them on sight."},
      {TL_SPAWN, K_GOLEM, "Golem", 0, "A stone guardian. Slow and nearly unkillable; smashes dragons, trolls, undead, serpents and wolves, and never harms people."},
+     {TL_SPAWN, K_MIMIC, "Mimic", 0, "Passes for a treasure chest. Villagers do not hunt it until it springs on someone; its hoard spills when it dies."},
+     {TL_SPAWN, K_DUNEWYRM, "Dune wyrm", 0, "A giant worm that burrows out of sight, tunnels under footsteps and erupts: stuns everyone near and turns grass to sand."},
+     {TL_SPAWN, K_NIMBUS, "Cloud spirit", 0, "A drifting spirit that waters the driest land and puts out fires. Hurt, it throws lightning; three that meet become a thunderstorm."},
+     {TL_SPAWN, K_LODESTONE, "Lodestone", 0, "A golem of ore that smashes monsters and devours ore deposits; each metal gives it a trait, and it shatters back into what it ate."},
+     {TL_SPAWN, K_FROSTWYRM, "Frost wyrm", 0, "A winged beast of the cold. Its breath freezes prey solid and turns the ground to tundra; winter follows it."},
+     {TL_SPAWN, K_ROOTWALKER, "Rootwalker", 0, "A walking tree that roots in wasteland and plants forest around it. Entangles woodcutters; fire is its ruin."},
+     {TL_SPAWN, K_BLASTBEETLE, "Blast beetle", 0, "Charges anything that moves and detonates, setting off its kin. Breeds on grass and hills."},
+     {TL_SPAWN, K_LEECH, "Mind leech", 0, "Rides a host and keeps it in a madness that attacks whoever is near. It breeds on its host; Cleanse or a soldier's blade frees it."},
+     {TL_POWER, P_TAME, "Tame", ICON_HEART, "Wild animals under the brush turn gentle for good and drift to the nearest settlement."},
+     {TL_POWER, P_HORDE, "Spawn horde", ICON_PAW, "A horde of the wild animal that suits the ground under the brush: wolves on the plain, penguins on the ice, crocodiles in the swamp."},
+     {TL_POWER, P_EVOLVE, "Evolution", ICON_STAR, "Animals under the brush step up a form (rabbit to fox, ant to blast beetle, snake to dune wyrm...); the rest grow stronger."},
+     {TL_POWER, P_EGGSTORM, "Egg storm", ICON_STAR, "A meteor shower of dragon eggs: each lands in a spark of fire and hatches into a drake, in time a dragon."},
      {TL_GRAB, 0, "Hand", ICON_MOVE, "Pick a creature up, carry it, and drop it anywhere. Anywhere."}},
     {{TL_SPAWN, K_HUMAN, "Humans", 0, "Balanced farmers and builders. Drop a few on land and they found a village."},
      {TL_SPAWN, K_MOSSBORN, "Mossborn", 0, "Long-lived and peaceful. They never clear the forest."},
@@ -140,6 +153,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_PROPHET, "Prophet", ICON_STAR, "A prophet rises in the village under the brush and founds a new faith (a schism of its old one); neighbours of the old faith follow."},
      {TL_POWER, P_FESTIVAL, "Festival", ICON_GIFT, "The villages under the brush hold their culture's festival now: a feast, games or lanterns, and merrier, more loyal people."},
      {TL_POWER, P_TOME, "Tome", ICON_LIST, "A rare book falls from the heavens into the nearest library: a topic of knowledge and a burst of learning."},
+     {TL_POWER, P_WHISPER_REALM, "Whisper realm", ICON_MAGIC, "Whispers a random trait (a custom: succession, town plan, warfare, learning, fate...) into the realm under the brush. Common ones are likelier; a full realm forgets one first."},
+     {TL_POWER, P_WHISPER_CULTURE, "Whisper culture", ICON_MAGIC, "Whispers a random culture trait into the culture of the village under the brush."},
+     {TL_POWER, P_WHISPER_CLAN, "Whisper clan", ICON_MAGIC, "Whispers a random clan trait into the family of the nearest person under the brush: warrior, merchant, scholar, healer, giant-blooded..."},
+     {TL_POWER, P_WHISPER_FAITH, "Whisper faith", ICON_MAGIC, "Whispers a random blessing or doctrine into the faith of the village under the brush."},
      {TL_POWER, P_BABEL, "Babel", ICON_RANDOM, "Confounds the tongue of the village under the brush and its neighbours: they become a new culture with a new language."},
      {TL_POWER, P_PLAGUE, "Plague", ICON_BUG, "Infects creatures. It spreads among their own sort; survivors become immune."},
      {TL_POWER, P_MADNESS, "Madness", ICON_MAGIC, "Victims attack whoever is nearest, friend or foe."},
@@ -236,6 +253,7 @@ struct App {
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
     bool showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false;
     int faithTab = -1;
+    bool showTraits = false; TraitEditorState traitEd; uint16_t lastSelK = 0, lastSelV = 0; uint32_t lastSelC = 0; // Trait editor (TraitUi.cpp) and the selection it last followed
     int rosterRealm = 0;
     bool showRecords = false, spectate = false, wantShot = false, gliding = false;
     float glideX = 0, glideY = 0;
@@ -461,7 +479,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
-    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, faithTab = opt.faiths ? opt.faithTab : -1;
+    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
     return true;
@@ -1194,6 +1212,10 @@ void App::drawWorld() {
         ImVec2 p = toScreen(c.x, c.y);
         float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.7f : 1.f) * (c.traits & TR_GIANT ? 1.3f : c.traits & TR_FRAIL ? 0.85f : 1.f);
         const Kingdom* realm = c.village && w.villages[c.village - 1].alive ? &w.kingdoms[w.villages[c.village - 1].kingdom - 1] : nullptr;
+        if (c.kind == K_DUNEWYRM && c.amount) { // burrowed: only a mound of sand shows
+            if (rad >= 2.5f) dl->AddCircleFilled({p.x, p.y + rad * 0.3f}, rad * 0.8f, C(196, 160, 100, 170), 14);
+            continue;
+        }
         if (rad < 2.5f) { // zoomed out: a dot you can still see against the land
             ImU32 col = realm ? C(realm->r, realm->g, realm->b) : C(k.r, k.g, k.b);
             if (k.aquatic) dl->AddRectFilled({p.x - 1, p.y - 1}, {p.x + 1, p.y + 1}, C(k.r, k.g, k.b, 110)); // fish: faint, they are background life
@@ -2026,11 +2048,11 @@ void App::drawUi() {
             ImGui::TextDisabled("      %d people in %d village%s", pop, vil, vil == 1 ? "" : "s");
             ImGui::TextDisabled("      " ICON_STAR "  %s", kCreedNames[k.creed % CREEDS]);
             ImGui::SetItemTooltip("%s", kCreedHelp[k.creed % CREEDS]);
-            ImGui::TextDisabled("      " ICON_FLAG "  Town plan: %s", kPlanNames[k.plan % PLANS]);
+            ImGui::TextDisabled("      " ICON_FLAG "  Town plan: %s", kPlanNames[planOf(k) % PLANS]);
             ImGui::TextDisabled("      " ICON_COG "  Technology: %s", kTechNames[std::min<int>(k.tech, 4)]), ImGui::TextDisabled("      " ICON_MAGIC "  Sorcery: %s", kArcanaNames[std::min<int>(k.arcana, 4)]);
             if (k.alien || k.alienPts > 0) ImGui::TextDisabled("      " ICON_ROCKET "  Alien tech: %s", kAlienNames[std::min<int>(k.alien, 4)]);
             for (int cb = 0; cb < CUSTOMS; ++cb)
-                if (k.customs >> cb & 1) ImGui::TextDisabled("      " ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
+                if (k.customs >> cb & 1) ImGui::TextDisabled("      " ICON_FLAG "  %s", traitInfo(TS_REALM, cb).name), ImGui::SetItemTooltip("%s", traitInfo(TS_REALM, cb).help);
             if (k.king) {
                 ImGui::TextDisabled("      " ICON_TROPHY "  %s", k.kingName.c_str());
                 if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -2074,6 +2096,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_STAR "  Achievements", &showAch);
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         ImGui::Checkbox(ICON_STAR "  Faiths and cultures", &showFaiths);
+        ImGui::Checkbox(ICON_MAGIC "  Trait editor", &showTraits);
         if (showStats) {
             auto plot = [&](const char* label, const std::vector<float>& h, ImU32 col) {
                 ImGui::PushStyleColor(ImGuiCol_PlotLines, col);
@@ -2122,13 +2145,14 @@ void App::drawUi() {
             ImGui::SameLine(0, 14 * scale);
             ImGui::Text(ICON_STAR "  %s", k->faith && k->faith <= w.religions.size() ? w.religions[k->faith - 1].name.c_str() : kCreedNames[k->creed % CREEDS]);
             ImGui::SetItemTooltip("%s", kCreedHelp[k->creed % CREEDS]);
-            ImGui::TextDisabled(ICON_FLAG "  Town plan: %s", kPlanNames[k->plan % PLANS]);
+            ImGui::TextDisabled(ICON_FLAG "  Town plan: %s", kPlanNames[planOf(*k) % PLANS]);
+            if (k->royal && k->royal <= w.families.size()) ImGui::TextDisabled(ICON_TROPHY "  Royal house: %s%s", w.families[k->royal - 1].name.c_str(), k->heir ? ("  (heir " + w.nameFor(k->heir, k->kind) + ")").c_str() : "");
             if (const uint16_t rc = w.realmCulture(k->id)) ImGui::TextDisabled(ICON_USERS "  %s culture", w.cultures[rc - 1].name.c_str());
             ImGui::TextDisabled(ICON_COG "  Technology: %s  (%.0f)", kTechNames[std::min<int>(k->tech, 4)], k->techPts), ImGui::TextDisabled(ICON_MAGIC "  Sorcery: %s  (%.0f)", kArcanaNames[std::min<int>(k->arcana, 4)], k->arcPts);
             ImGui::TextDisabled(ICON_ROCKET "  Alien tech: %s  (%.0f)", kAlienNames[std::min<int>(k->alien, 4)], k->alienPts), ImGui::SetItemTooltip("Salvaged from crashed UFOs. Villages near a wreck strip it for points (a laboratory and power plant speed it up); the top two tiers also need technology.");
             ImGui::TextDisabled("Leans toward %s", k->focus == 1 ? "technology" : k->focus == 2 ? "sorcery" : "neither: balanced");
             for (int cb = 0; cb < CUSTOMS; ++cb)
-                if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
+                if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", traitInfo(TS_REALM, cb).name), ImGui::SetItemTooltip("%s", traitInfo(TS_REALM, cb).help);
             ImGui::SetItemTooltip("Realms learn as their people live. Each new age makes their fighters hit a quarter harder.");
             if (k->king && ImGui::Selectable((std::string(ICON_TROPHY "  ") + k->kingName).c_str(), false)) selected = k->king, follow = true, zoom = std::max(zoom, 10.f);
             if (k->wars.empty()) ImGui::TextDisabled("At peace");
@@ -2463,6 +2487,17 @@ void App::drawUi() {
     drawLaws();
     drawAffairs();
     if (float fx, fy; drawFaithsWindow(w, showFaiths, scale, faithTab, fx, fy)) camX = fx, camY = fy, follow = gliding = false;
+    if (selectedKingdom != lastSelK) lastSelK = selectedKingdom, traitEd.sel[TS_REALM] = selectedKingdom; // the editor follows what the god has selected
+    if (selectedVillage != lastSelV) {
+        lastSelV = selectedVillage;
+        if (const Village* sv = w.village(selectedVillage)) traitEd.sel[TS_CULTURE] = sv->culture, traitEd.sel[TS_FAITH] = sv->faith, traitEd.sel[TS_REALM] = sv->kingdom;
+    }
+    if (selected != lastSelC) {
+        lastSelC = selected;
+        for (const Creature& c : w.cr)
+            if (c.id == selected && c.fam) traitEd.sel[TS_CLAN] = c.fam;
+    }
+    if (float fx, fy; drawTraitEditor(w, showTraits, scale, traitEd, fx, fy)) camX = fx, camY = fy, follow = gliding = false;
 }
 
 // Who is at war or allied with whom, as a ring of realms joined by red (war) and green (alliance) lines.
@@ -2704,6 +2739,8 @@ void App::drawAffairs() {
                     ImGui::TextColored(f.clan ? ImVec4(0.99f, 0.82f, 0.25f, 1) : ImVec4(0.8f, 0.82f, 0.88f, 1), "%s House %s", f.clan ? ICON_TROPHY : " ", f.name.c_str());
                     ImGui::SameLine();
                     ImGui::TextDisabled("%s, %d living%s", kKinds[f.kind].name, f.members, f.clan ? " (a clan: hits a tenth harder)" : "");
+                    for (int t = 0; t < KTRAITS; ++t)
+                        if (f.traits >> t & 1) ImGui::TextDisabled("      %s", traitInfo(TS_CLAN, t).name), ImGui::SetItemTooltip("%s", traitInfo(TS_CLAN, t).help);
                 }
             if (!shown) ImGui::TextDisabled("Families appear as people are born. Ten living members make a clan.");
             ImGui::EndChild();

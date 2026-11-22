@@ -230,6 +230,7 @@ const char* spriteFile(int kind) {
         case K_GOLEM: return "golem"; case K_FOX: return "fox"; case K_FROG: return "frog"; case K_SNAKE: return "snake"; case K_TURTLE: return "turtle";
         case K_PENGUIN: return "penguin"; case K_CRAB: return "crab"; case K_BUTTERFLY: return "butterfly"; case K_SHEEP: return "sheep"; case K_CHICKEN: return "chicken"; case K_CAT: return "cat"; case K_CROC: return "croc"; case K_RACCOON: return "raccoon"; case K_SEAL: return "seal"; case K_OSTRICH: return "ostrich"; case K_CRABZILLA: return "crabzilla"; case K_HYENA: return "hyena"; case K_BEE: return "bee"; case K_UFO: return "ufo"; case K_NECROMANCER: return "necromancer"; case K_SNOWMAN: return "snowman"; case K_EVILMAGE: return "evilmage"; case K_WHITEMAGE: return "whitemage"; case K_PLAGUEDOCTOR: return "plaguedoctor";
         case K_ANT: return "ant"; case K_ANTSOLDIER: return "antsoldier"; case K_BROODMASS: return "broodmass"; case K_MUTANT: return "mutant"; case K_ACIDBLOB: return "acidblob"; case K_DRAGONEGG: return "dragonegg"; case K_DRAKE: return "drake"; case K_LEVIATHAN: return "leviathan"; case K_APE: return "ape"; case K_BANDITLORD: return "banditlord"; case K_FIREEL: return "fireel"; case K_STORMEL: return "stormel"; case K_SPECTRE: return "spectre";
+        case K_MIMIC: return "mimic"; case K_DUNEWYRM: return "dunewyrm"; case K_NIMBUS: return "nimbus"; case K_LODESTONE: return "lodestone"; case K_FROSTWYRM: return "frostwyrm"; case K_ROOTWALKER: return "rootwalker"; case K_BLASTBEETLE: return "blastbeetle"; case K_LEECH: return "leech";
         case K_HUMAN: return "human"; case K_MOSSBORN: return "mossborn"; case K_CINDERFOLK: return "cinderfolk"; case K_DEEPWRIGHT: return "deepwright";
         case K_DAWNKIN: return "dawnkin"; case K_TIDECALLER: return "tidecaller"; case K_FROSTBORN: return "frostborn"; case K_SANDSTRIDER: return "sandstrider";
         default: return nullptr;
@@ -268,6 +269,7 @@ void paintedMetrics(int kind, float& widthS, float& feetS) {
         case K_FIREEL: case K_SPECTRE: widthS = 2.8f; break;
         case K_STORMEL: widthS = 3.4f, feetS = 0.6f; break;
         case K_LEVIATHAN: widthS = 9.f, feetS = 0.7f; break;
+        case K_NIMBUS: case K_FROSTWYRM: case K_LEECH: widthS = 3.f, feetS = 0.5f; break; // flyers
         case K_SEAL: widthS = 3.8f; break;
         case K_OSTRICH: widthS = 3.0f; break;
         default: widthS = 3.0f; break; // the peoples

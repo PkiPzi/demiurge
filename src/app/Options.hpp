@@ -8,7 +8,7 @@ struct World;
 
 struct Options {
     bool headless = false, selftest = false, help = false, wildlife = true;
-    bool inspect = false, tree = false, bestiary = false, roster = false, plots = false, fleet = false, faiths = false; int faithTab = 0; // tree: screenshots: open the family tree of the most recent birth; faiths: open the Faiths and cultures window on a tab
+    bool inspect = false, tree = false, bestiary = false, roster = false, plots = false, fleet = false, faiths = false; int faithTab = 0; bool traits = false; int traitTab = 0; // traits: screenshots: open the Trait editor on a tab (0 realms .. 3 faiths); // tree: screenshots: open the family tree of the most recent birth; faiths: open the Faiths and cultures window on a tab
     // screenshots: select the creature nearest to --at
     int64_t ticks = 9000;
     uint64_t seed = 0; // 0 = random
