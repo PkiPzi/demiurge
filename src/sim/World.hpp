@@ -22,10 +22,11 @@ struct TileDef {
 };
 extern const TileDef kTiles[T_COUNT];
 
-enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_FIREEL, K_STORMEL, K_SPECTRE, K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
+enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_ANT, K_ANTSOLDIER, K_BROODMASS, K_MUTANT, K_ACIDBLOB, K_DRAGONEGG, K_DRAKE, K_LEVIATHAN, K_APE, K_BANDITLORD, K_FIREEL, K_STORMEL, K_SPECTRE, K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
 constexpr uint64_t FOLK_MASK = ((1ull << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
-enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_CIRCLE, B_FORGE, B_ARCHIVE, B_COUNT };
+enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK, B_CIRCLE, B_FORGE, B_ARCHIVE, B_COUNT };
+enum BldWild : uint8_t { B_MOUND1 = 40, B_MOUND2, B_MOUND3, B_NEST }; // ant mound in three stages, and a dragon's nest (Beasts.cpp); a separate block so other building ids can keep appending above
 enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER };
 enum Carry : uint8_t { C_NONE, C_FOOD, C_WOOD, C_STONE };
 struct KindDef {
@@ -99,12 +100,13 @@ struct Subspecies { // a strain that branched off: its own look and an inherited
 
 // Arms and arcana. Every realm fights with martial kit (tied to its age), and may also master technology (crossbows to repeating rifles) or sorcery
 // (hedge staves to archmage's staves). An item id is 1 + doctrine * 4 + tier; 0 is nothing.
-enum Doctrine : uint8_t { DO_MARTIAL, DO_TECH, DO_ARCANE, DO_COUNT };
+enum Doctrine : uint8_t { DO_MARTIAL, DO_TECH, DO_ARCANE, DO_ALIEN, DO_COUNT }; // alien kit is reverse-engineered from crashed UFOs (Kingdom::alien)
 enum Quality : uint8_t { Q_COMMON, Q_FINE, Q_RARE, Q_EPIC, Q_LEGEND, Q_COUNT };
 extern const char* const kDoctrineNames[DO_COUNT];
 extern const char* const kQualityNames[Q_COUNT];
 extern const char* const kTechNames[5];   // what each technology level is called (0 = none)
 extern const char* const kArcanaNames[5]; // and each sorcery level
+extern const char* const kAlienNames[5];  // and each level of alien technology (0 = none)
 inline int itemDoctrine(int item) { return (item - 1) / 4; }
 inline int itemTier(int item) { return (item - 1) % 4; }
 float weaponPower(int item, int q);
@@ -166,6 +168,11 @@ extern const TraitDef kTraits[TR_COUNT];
 // Add traits to a set; where two contradict (swift and slow), the newly added one wins.
 uint16_t addTraits(uint16_t have, uint16_t add);
 
+struct Wreck { // a crashed UFO that villages near it pick over for alien technology
+    int tile = 0;
+    float salvage = 0; // points left to recover
+};
+
 struct Fx { // something for the screen to animate; never saved, never part of the simulation
     uint8_t type;
     float x, y, r;
@@ -187,7 +194,8 @@ struct FolkDef {
 };
 extern const FolkDef kFolk[K_COUNT - K_HUMAN];
 inline bool isFolk(int kind) { return kind >= K_HUMAN; }
-inline bool isMonster(int kind) { return kind == K_DRAGON || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
+inline bool isBeast(int kind) { return kind == K_DRAGON || (kind >= K_ANT && kind <= K_BANDITLORD); } // kinds with custom behaviour in Beasts.cpp
+inline bool isMonster(int kind) { return kind == K_DRAGON || kind == K_ANTSOLDIER || kind == K_BROODMASS || kind == K_MUTANT || kind == K_ACIDBLOB || kind == K_DRAKE || kind == K_LEVIATHAN || kind == K_APE || kind == K_BANDITLORD || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
 
 struct Village {
     uint16_t id = 0, kingdom = 0;
@@ -208,6 +216,7 @@ struct Village {
     int books = 0;        // written in its library
     int libraries = 0;    // recounted every village step, not saved
     int forges = 0, circles = 0, archives = 0;       // arcane works, recounted every village step, not saved
+    int labs = 0, plants = 0, radars = 0, alert = 0; // laboratories, power plants and radars (recounted every village step); alert = ticks of raider warning left. Not saved
     int temples = 0, barracks = 0, markets = 0, wells = 0, dummies = 0, stockpiles = 0, bonfires = 0, spires = 0, batteries = 0; // recounted every village step, not saved
     int statues = 0;      // likewise: monuments to fallen heroes, each makes the people prouder (and more loyal)
     float joySum = 0;     // summed over its people every tick, not saved
@@ -251,12 +260,14 @@ struct Kingdom {
     uint8_t focus = 0;            // 0 balanced, 1 favours technology, 2 favours sorcery
     float techPts = 0, arcPts = 0; // research so far
     int64_t ritualTick = 0;        // when it last worked a great ritual
+    uint8_t alien = 0;             // 0..4: mastery of salvaged alien technology (plasma pistols to disintegrators, deflector vests to phase armour)
+    float alienPts = 0;            // points salvaged from crashed UFOs
 };
 
 enum Power : uint8_t {
     P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
-    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_RUNESTORM, P_CIRCLE, P_COUNT
+    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_CRASH, P_RUNESTORM, P_CIRCLE, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
 extern const char* const kAgeNames[4];
@@ -397,6 +408,8 @@ struct World {
     std::vector<Family> families;
     std::vector<Heirloom> heirlooms;
     std::vector<Plot> plots;
+    std::vector<Wreck> wrecks;
+    void crashUfo(float x, float y); // a UFO comes down: leaves a wreck on the nearest free land (Arms.cpp)
     bool startPlot(PlotType type, uint16_t kingdom, uint16_t target);
     bool realmsConnected(uint16_t a, uint16_t b) const; // can anyone of one realm walk to a village of the other? (a great wall says no)
     void plotsStep(); // every half-year: plots ripen, and realms start new ones
@@ -423,6 +436,15 @@ struct World {
     void lawsStep(); // the rolling, world-wide events the laws switch on (Laws.cpp)
     void stealBorders(), holdRite(Kingdom& k), noosphereDrift(Kingdom& k), plot();
     uint16_t rollCustoms(uint16_t inherited = 0); // picks 1-2 customs for a new realm, or lets a breakaway keep its parent's with a change
+    // Colonies, bosses and the dragon life cycle (Beasts.cpp)
+    bool beastThink(Creature& c);            // custom behaviour for isBeast kinds; true = handled, false = fall back to the usual hunting and roaming
+    void beastStep(Creature& c);             // per-tick effects: hatching, spreading, dissolving, pounding
+    void seedBeasts();                       // ant mounds, leviathans, apes and acid blobs for a new world
+    int spotNear(float x, float y, float r, int lo, int hi); // nearest tile whose building id is in [lo, hi] among the mounds and nests (-1 = none)
+    Creature* later(Kind k, float x, float y); // a newborn that joins at the end of this step
+    bool strike(Creature& c, Creature& prey, float hit); // one bite; true if it killed
+    std::vector<int> spots_;                 // mound and nest tiles, rescanned now and then; not saved
+    int64_t spotsTick_ = -1000000;
     void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
     // Sorcery (Arcane.cpp)
     void runeStrike(Creature& att, Creature& def, float dmg); // weapon runes of the striker, armour runes of the struck
@@ -440,7 +462,7 @@ struct World {
     void setWar(uint16_t a, uint16_t b, bool war);
     Village* foundVillage(Kind kind, int x, int y, uint16_t kingdom, bool planned);
     void destroyVillage(Village& v, const char* why);
-    bool flammable(int i) const { return kTiles[tile[i]].burn > 0.f || (bld[i] && bld[i] != B_RUIN); }
+    bool flammable(int i) const { return bld[i] < B_MOUND1 && (kTiles[tile[i]].burn > 0.f || (bld[i] && bld[i] != B_RUIN && bld[i] != B_WRECK)); } // mounds and nests are bare earth
     Creature* nearest(float x, float y, float r);
     uint64_t hash() const; // cheap state fingerprint for regression checks
     bool save(const std::string& path); // Save.cpp
@@ -469,6 +491,7 @@ private:
     void thinkBound(Creature& c);
     void stepCiv();
     void stepVillage(Village& v);
+    void stepTech(Village& v, Kingdom& realm); // Tech.cpp: wreck salvage, radar, power
     void diplomacy();
     void marchingOrders();
     void stepHazards();
