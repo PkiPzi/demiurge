@@ -319,6 +319,8 @@ void World::stepVillage(Village& v) {
     for (int i : v.blds) {
         v.houses += bld[i] == B_HOUSE, v.farms += bld[i] == B_FARM, hall |= bld[i] == B_HALL;
         v.mills += bld[i] == B_MILL, v.towers += bld[i] == B_TOWER, v.docks += bld[i] == B_DOCK, v.mines += bld[i] == B_MINE, v.libraries += bld[i] == B_LIBRARY, v.statues += bld[i] == B_STATUE;
+        v.temples += bld[i] == B_TEMPLE, v.barracks += bld[i] == B_BARRACKS, v.markets += bld[i] == B_MARKET, v.wells += bld[i] == B_WELL, v.dummies += bld[i] == B_DUMMY;
+        v.stockpiles += bld[i] == B_STOCKPILE, v.bonfires += bld[i] == B_BONFIRE, v.spires += bld[i] == B_SPIRE, v.batteries += bld[i] == B_BATTERY;
     }
     if (v.planned) {
         if (tick - v.founded > 5 * YEAR) destroyVillage(v, "");
@@ -333,7 +335,8 @@ void World::stepVillage(Village& v) {
     static const int capBase[] = {8, 14, 22}; // houses a village, town and city can hold: about 37, 61 and 93 people
     const uint16_t cu = kingdoms[v.kingdom - 1].customs;
     const int capN = cu & CU_CLOSE ? 3 : cu & CU_SPACIOUS ? 4 : 1, capD = cu & CU_CLOSE ? 2 : cu & CU_SPACIOUS ? 5 : 1; // x1.5, x0.8 or x1
-    const int cap[] = {capBase[0] * capN / capD, capBase[1] * capN / capD, capBase[2] * capN / capD};
+    const int civic = 2 * v.temples + 3 * std::min(1, v.wells) + 3 * std::min(2, v.statues) + std::min(3, v.dummies); // wiki: temples, wells, statues and dummies all make room for more houses
+    const int cap[] = {capBase[0] * capN / capD + civic, capBase[1] * capN / capD + civic, capBase[2] * capN / capD + civic};
     if (v.tier < 2 && v.houses >= cap[v.tier] && v.stone >= (v.tier ? 80 : 30)) { // quarried stone turns a village into a town
         v.stone -= v.tier ? 80 : 30, ++v.tier;
         addLog(v.name + (v.tier == 1 ? " grew into a town" : " grew into a city"), float(v.x), float(v.y));
@@ -348,6 +351,50 @@ void World::stepVillage(Village& v) {
     if (v.tier && v.towers < v.tier * 2 + (cu & CU_TOWERS ? 2 : 0) && v.stone >= 40 && place(v, B_TOWER)) v.stone -= 15;
     Kingdom& realm = kingdoms[v.kingdom - 1];
     if (v.tier >= 1 && !v.libraries && v.stone >= 50 && place(v, B_LIBRARY)) v.stone -= 40; // towns raise a library
+    // Civic works from the wiki's list: bonfire, well, temple, barracks, markets, training dummies, stockpile; and the realm's own doctrine buildings.
+    if (!v.bonfires && v.houses >= 1 && v.wood >= 2 && place(v, B_BONFIRE)) v.wood -= 2;
+    else if (!v.wells && v.pop >= 8 && v.wood >= 6 && place(v, B_WELL)) v.wood -= 6;
+    else if (v.tier >= 1 && !v.temples && v.pop >= 20 && v.stone >= 30 && place(v, B_TEMPLE)) v.stone -= 25;
+    else if (v.tier >= 1 && !v.barracks && v.pop >= 20 && v.stone >= 25 && v.wood >= 15 && place(v, B_BARRACKS)) v.stone -= 20, v.wood -= 12;
+    else if (v.tier >= 1 && v.markets < 3 && v.pop >= 16 * (v.markets + 1) && v.wood >= 14 && place(v, B_MARKET)) v.wood -= 12;
+    else if (v.barracks && v.dummies < 3 && v.wood >= 10 && place(v, B_DUMMY)) v.wood -= 8;
+    else if (v.tier >= 1 && !v.stockpiles && v.wood >= 20 && place(v, B_STOCKPILE)) v.wood -= 15;
+    else if (v.tier >= 1 && realm.arcana >= 2 && v.libraries && v.spires < (v.tier == 2 && realm.arcana >= 3 ? 2 : 1) && v.stone >= 50 && place(v, B_SPIRE)) v.stone -= 45;
+    else if (v.tier >= 1 && realm.tech >= 2 && v.batteries < (v.tier == 2 && realm.tech >= 3 ? 2 : 1) && v.stone >= 60 && place(v, B_BATTERY)) v.stone -= 50;
+    // What they do, once a step each.
+    for (int i : v.blds) {
+        const int bx = i % W, by = i / W;
+        if (bld[i] == B_WELL) { // puts out fires around it and mends whoever drinks
+            for (int y = by - 6; y <= by + 6; ++y)
+                for (int x = bx - 6; x <= bx + 6; ++x)
+                    if (in(x, y)) fire[idx(x, y)] = 0;
+            forNear(float(bx), float(by), 5.f, [&](Creature& o) { if (!o.dead && o.hp < maxHp(o)) o.hp = std::min(maxHp(o), o.hp + 2.f); });
+        } else if (bld[i] == B_TEMPLE) { // calm and learning
+            forNear(float(bx), float(by), 10.f, [&](Creature& o) { if (!o.dead && isFolk(o.kind)) o.joy = uint8_t(std::min(100, o.joy + 3)); });
+            realm.lore += 0.5f;
+        } else if (bld[i] == B_BARRACKS || bld[i] == B_DUMMY) { // drill: fighters nearby sharpen up, dummies sometimes leave a lasting trait
+            const float rad = bld[i] == B_BARRACKS ? 8.f : 5.f;
+            forNear(float(bx), float(by), rad, [&](Creature& o) {
+                if (o.dead || !isFolk(o.kind) || o.village != v.id || o.age < kinds[o.kind].adultAge) return;
+                if (rng.chance(bld[i] == B_BARRACKS ? 0.05f : 0.04f)) o.warfare = uint8_t(std::min(100, o.warfare + 1));
+                if (bld[i] == B_DUMMY && rng.chance(0.003f)) o.traits = addTraits(o.traits, TR_STRONG);
+            });
+        } else if (bld[i] == B_SPIRE || bld[i] == B_BATTERY) { // heavy defences: bolts of sorcery, or cannon shot with splash
+            const bool spire = bld[i] == B_SPIRE;
+            const float reach = spire ? 14.f : 16.f;
+            const float power = spire ? 10.f + 7.f * float(realm.arcana) : 14.f + 9.f * float(realm.tech);
+            int shots = 2;
+            forNear(float(bx), float(by), reach, [&](Creature& o) {
+                if (shots <= 0 || o.dead) return;
+                if (!(isFolk(o.kind) ? (atWar(v.kingdom, kingdomOf(o)) || o.st[ST_OUTLAW]) : isMonster(o.kind))) return;
+                --shots, o.hp -= power;
+                addFx(spire ? FX_BOLT : FX_BLAST, o.x, o.y, spire ? 1.f : 1.4f);
+                if (spire && realm.arcana >= 3) o.st[ST_BURN] = std::max<uint16_t>(o.st[ST_BURN], 150);
+                if (!spire) forNear(o.x, o.y, 2.f, [&](Creature& p) { if (&p != &o && !p.dead && (isFolk(p.kind) ? atWar(v.kingdom, kingdomOf(p)) : isMonster(p.kind))) p.hp -= power * 0.5f; });
+            });
+        }
+    }
+    v.food += 0.25f * float(v.markets) + (v.stockpiles ? 0.02f * float(v.pop) : 0.f); // traders bring goods; a stockpile wastes less
     if (v.libraries && rng.chance(0.02f) && v.pop >= 6) { // a scholar finishes a book
         static const char* form[] = {"Songs of the ", "A History of the ", "The Art of ", "Tales from the ", "The Book of ", "Lessons of the "};
         static const char* adj[] = {"Salt", "Silent", "Golden", "Long", "Hollow", "Iron", "Thousand", "Last", "First", "Wandering"};
@@ -415,7 +462,7 @@ void World::stepVillage(Village& v) {
         if (!kr.wars.empty()) target -= 8.f;
         if (v.pop > 0) target += (v.joySum / float(v.pop) - 55.f) * 0.5f; // content people stay
         if (kr.creed == 4) target += 6.f; // mercy keeps the peace
-        target += (kr.customs & CU_STATUES ? 4.f : 2.f) * float(std::min(v.statues, 5)); // proud of its heroes
+        target += (kr.customs & CU_STATUES ? 4.f : 2.f) * float(std::min(v.statues, 5)) + (v.bonfires ? 2.f : 0.f); // proud of its heroes; the bonfire is home
         v.loyalty += (std::clamp(target, 0.f, 100.f) - v.loyalty) * 0.06f;
         if (rules.rebellions && rules.diplomacy && v.loyalty < 24.f && rng.chance(0.03f) && secede(v, 30)) {
             for (auto& u : villages)
@@ -707,7 +754,7 @@ void World::thinkFolk(Creature& c) {
         }
         c.village = c.follow = 0, c.job = J_IDLE;
         if (mark && md < 16.f) { // at the hall: take food, then slip away
-            const float take = std::min(mark->food, 2.f);
+            const float take = std::min(mark->food, mark->stockpiles ? 0.8f : 2.f); // a stockpile guards the stores
             mark->food -= take, c.food = std::min(1.f, c.food + 0.4f), mark->loyalty = std::max(0.f, mark->loyalty - 0.8f);
             if (take > 0.5f && rng.chance(0.08f)) addLog("Outlaws raided the stores of " + mark->name, c.x, c.y);
             roam(12);
@@ -881,7 +928,7 @@ void World::thinkFolk(Creature& c) {
         c.job = J_HOME;
         return;
     }
-    if (rules.armies && v->attack && (c.id % 5 < (kingdoms[v->kingdom - 1].customs & CU_DRILL ? 3u : 2u) || (c.traits & TR_FIERCE)) && !(c.traits & TR_GENTLE) && v->pop >= 6) {
+    if (rules.armies && v->attack && (c.id % 5 < (kingdoms[v->kingdom - 1].customs & CU_DRILL ? 3u : 2u) + (v->barracks ? 1u : 0u) || (c.traits & TR_FIERCE)) && !(c.traits & TR_GENTLE) && v->pop >= 6) {
         c.job = J_SOLDIER;
         return;
     }

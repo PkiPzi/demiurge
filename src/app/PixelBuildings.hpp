@@ -1,0 +1,29 @@
+#pragma once
+// Hand-drawn pixel-art buildings (assets/sprites/b_*.png, made by tools/pixel_buildings.py). One source pixel is 1/16 of a tile.
+// Each sprite is uploaded at 4x, 2x and 1x (nearest-neighbour) so it stays crisp whatever the zoom; roofs, banners and awnings sit on a
+// tint layer that takes the realm's colour.
+#include <string>
+#include <unordered_map>
+
+#include "imgui.h"
+
+namespace dm {
+
+class PixelBuildings {
+public:
+    static PixelBuildings& instance();
+    void load(); // needs a GL context
+    bool has(const std::string& name) const { return sprites_.count(name) != 0; }
+    // foot = bottom-centre of the building on screen, z = pixels per tile. Returns false if there is no such sprite.
+    bool draw(ImDrawList* dl, const std::string& name, ImVec2 foot, float z, ImU32 night, ImU32 realm) const;
+
+private:
+    struct Sprite {
+        int w = 0, h = 0;
+        unsigned tex[3] = {0, 0, 0}, tint[3] = {0, 0, 0};
+        bool hasTint = false;
+    };
+    std::unordered_map<std::string, Sprite> sprites_;
+};
+
+} // namespace dm

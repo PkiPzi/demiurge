@@ -547,6 +547,8 @@ for n in PEOPLE:
 
 NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'serpent', 'troll', 'golem', 'frog', 'snake', 'turtle', 'penguin', 'crab', 'butterfly', 'undead', 'sheep', 'chicken', 'cat', 'croc', 'raccoon', 'seal', 'ostrich'] + PEOPLE
 STYLED = [n + '_s%d' % st for n in PEOPLE for st in (1, 2)]
+import pixel_buildings
+BNAMES = pixel_buildings.register(ART, PAL)
 
 def cl(v): return max(0, min(255, int(v)))
 DEFAULT = {'B': (150, 150, 150), 'D': (100, 100, 110), 'L': (200, 200, 205), 'W': (246, 240, 226), 'E': (26, 22, 26), 'N': (40, 30, 36), 'P': (236, 150, 160),
@@ -567,7 +569,7 @@ def build(name):
             if ch == '.': continue
             if ch not in pal: raise SystemExit('unknown letter %r in %s row %d' % (ch, name, y))
             px[(x + 1, y + 1)] = pal[ch]
-            if ch in 'Mmn' and name.split('_')[0] in PEOPLE: tint.add((x + 1, y + 1))
+            if ch in 'Mmn' and (name.split('_')[0] in PEOPLE or name.startswith('b_')): tint.add((x + 1, y + 1))
     base = dict(px)
     for (x, y), c in px.items():
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -590,7 +592,7 @@ def layer(w, h, base, tint, want_tint):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'preview':
-        names = [sys.argv[3]] if len(sys.argv) > 3 and sys.argv[3] != 'styles' else (NAMES[-8:] + STYLED if len(sys.argv) > 3 else NAMES)
+        names = [sys.argv[3]] if len(sys.argv) > 3 and sys.argv[3] not in ('styles', 'buildings') else (NAMES[-8:] + STYLED if len(sys.argv) > 3 and sys.argv[3] == 'styles' else BNAMES if len(sys.argv) > 3 else NAMES)
         sc = 12 if len(names) == 1 else 5; pad = 6
         sp = {n: build(n) for n in names}
         cw = max(s[0] for s in sp.values()) * sc + pad * 2; chh = max(s[1] for s in sp.values()) * sc + pad * 2
@@ -609,8 +611,8 @@ if __name__ == '__main__':
         png(sys.argv[2], W, H, out); print('wrote', sys.argv[2])
     elif sys.argv[1] == 'export':
         d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'sprites'); os.makedirs(d, exist_ok=True)
-        for n in NAMES + STYLED:
+        for n in NAMES + STYLED + BNAMES:
             w, h, base, tint = build(n)
             png(os.path.join(d, n + '.png'), w, h, layer(w, h, base, tint, False))
-            if n in PEOPLE: png(os.path.join(d, n + '_tint.png'), w, h, layer(w, h, base, tint, True))
-        print('exported', len(NAMES) + len(STYLED))
+            if n in PEOPLE or n.startswith('b_'): png(os.path.join(d, n + '_tint.png'), w, h, layer(w, h, base, tint, True))
+        print('exported', len(NAMES) + len(STYLED) + len(BNAMES))

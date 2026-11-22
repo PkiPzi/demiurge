@@ -17,6 +17,7 @@
 
 #include "app/Icons.hpp"
 #include "app/Audio.hpp"
+#include "app/PixelBuildings.hpp"
 #include "app/MapShader.hpp"
 #include "app/Sprites.hpp"
 #include "app/Options.hpp"
@@ -352,6 +353,7 @@ bool App::init(const Options& o) {
         SpriteAtlas::instance().bake();
         SceneAtlas::instance().bake();
         BuildingAtlas::instance().bake();
+        PixelBuildings::instance().load();
         if (getenv("DM_TIMING")) std::fprintf(stderr, "sprite atlas baked in %.0f ms\n", double(SDL_GetTicksNS() - t0) / 1e6);
     }
 
@@ -623,6 +625,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
     const float z = zoom, season = w.season();
     const float winter = clamp01(1.f - std::fabs(season - 0.875f) / 0.125f), autumn = clamp01(1.f - std::fabs(season - 0.625f) / 0.125f);
     const bool trees = z >= 7, detail = z >= 12;
+    const bool pixelArt = PixelBuildings::instance().has("b_house_human"); // the hand-drawn sprites are installed
     auto C = [&](float r, float g, float b, int a = 255) { return IM_COL32(int(clampf(r, 0, 255) * nt[0]), int(clampf(g, 0, 255) * nt[1]), int(clampf(b, 0, 255) * nt[2]), a); };
     const ImU32 ink = C(34, 26, 22), lamp = IM_COL32(255, 214, 110, 255);
     const int x0 = std::max(0, int(lo.x) - 1), x1 = std::min(W - 1, int(hi.x) + 1), y0 = std::max(0, int(lo.y) - 1), y1 = std::min(H - 1, int(hi.y) + 2);
@@ -637,6 +640,63 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                     if (detail)
                         for (int k = 1; k <= 3; ++k) dl->AddLine({a.x + 1, a.y + z * k * 0.25f}, {a.x + z - 1, a.y + z * k * 0.25f}, IM_COL32(60, 40, 20, 70));
                     continue;
+                }
+                if (pixelArt) { // hand-drawn pixel buildings: the sprite's foot sits on the bottom edge of the tile
+                    const Village* pv = w.own[i] ? &w.villages[w.own[i] - 1] : nullptr;
+                    static const char* people[] = {"human", "mossborn", "cinderfolk", "deepwright", "dawnkin", "tidecaller", "frostborn", "sandstrider"};
+                    const int pk = pv ? std::clamp(int(pv->kind) - K_HUMAN, 0, 7) : 0;
+                    std::string nm;
+                    switch (b) {
+                        case B_HOUSE: nm = std::string("b_house_") + people[pk]; break;
+                        case B_HALL: nm = std::string("b_hall_") + people[pk]; break;
+                        case B_MILL: nm = (int(time * 3.f + n * 7.f) & 1) ? "b_mill_1" : "b_mill"; break;
+                        case B_TOWER: nm = "b_tower"; break;
+                        case B_DOCK: nm = "b_dock"; break;
+                        case B_MINE: nm = "b_mine"; break;
+                        case B_WONDER: nm = "b_wonder"; break;
+                        case B_MONOLITH: nm = "b_monolith"; break;
+                        case B_RUIN: nm = "b_ruin"; break;
+                        case B_LIBRARY: nm = "b_library"; break;
+                        case B_STATUE: nm = "b_statue"; break;
+                        case B_TEMPLE: nm = "b_temple"; break;
+                        case B_BARRACKS: nm = "b_barracks"; break;
+                        case B_MARKET: nm = "b_market"; break;
+                        case B_WELL: nm = "b_well"; break;
+                        case B_DUMMY: nm = "b_dummy"; break;
+                        case B_STOCKPILE: nm = "b_stockpile"; break;
+                        case B_BONFIRE: nm = (int(time * 6.f + n * 9.f) & 1) ? "b_bonfire_1" : "b_bonfire"; break;
+                        case B_SPIRE: nm = "b_spire"; break;
+                        case B_BATTERY: nm = "b_battery"; break;
+                        default: break;
+                    }
+                    if (!nm.empty() && PixelBuildings::instance().has(nm)) {
+                        const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
+                        const ImU32 realmCol = pv ? C(w.kingdoms[pv->kingdom - 1].r, w.kingdoms[pv->kingdom - 1].g, w.kingdoms[pv->kingdom - 1].b) : nightTint;
+                        const ImVec2 foot(c.x, c.y + z * 0.5f);
+                        if (z >= 8 && b != B_RUIN) dl->AddEllipseFilled({foot.x + z * 0.12f, foot.y - z * 0.04f}, {z * (b == B_HALL || b == B_WONDER || b == B_TEMPLE ? 0.8f : 0.5f), z * 0.14f}, IM_COL32(0, 0, 0, 52), 0, 12);
+                        PixelBuildings& pb = PixelBuildings::instance();
+                        pb.draw(dl, nm, foot, z, nightTint, realmCol);
+                        if (b == B_HALL && pv && pv->tier) // towns and cities raise stone towers beside the hall
+                            for (int side = pv->tier == 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f, foot.y}, z, nightTint, realmCol);
+                        const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f));
+                        if (litB) {
+                            dl->AddCircleFilled({c.x, foot.y - z * 0.25f}, z * 0.45f, IM_COL32(255, 200, 100, 22), 14);
+                        }
+                        if (b == B_BONFIRE || b == B_SPIRE || b == B_MONOLITH || b == B_WONDER) { // things that glow
+                            const float pulse = 0.5f + 0.5f * std::sin(time * 2.f + n * 6.f);
+                            const ImU32 gl = b == B_BONFIRE ? IM_COL32(255, 170, 70, 0) : b == B_WONDER ? IM_COL32(255, 220, 90, 0) : IM_COL32(120, 232, 255, 0);
+                            const float gy = b == B_BONFIRE ? foot.y - z * 0.25f : b == B_WONDER ? foot.y - z * 2.0f : b == B_SPIRE ? foot.y - z * 1.7f : foot.y - z * 0.9f;
+                            const int alpha = int((b == B_BONFIRE ? 50 + 40 * nightAmt : 25 + 40 * pulse) * (b == B_BONFIRE ? 1.f : 1.f));
+                            dl->AddCircleFilled({c.x, gy}, z * (0.5f + 0.25f * pulse), (gl & 0x00FFFFFF) | (ImU32(alpha) << IM_COL32_A_SHIFT), 16);
+                        }
+                        if (b == B_HALL && z >= 8)
+                            for (int s = 0; s < 3; ++s) { // smoke from the hearth
+                                float ph = time * 0.25f + s / 3.f + n;
+                                ph -= std::floor(ph);
+                                dl->AddCircleFilled({c.x + z * 0.35f + std::sin(ph * 6.f + s) * z * 0.15f, foot.y - z * 1.3f - ph * z * 1.4f}, z * (0.08f + 0.14f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))), 8);
+                            }
+                        continue;
+                    }
                 }
                 if (b == B_RUIN) {
                     dl->AddRectFilled({c.x - z * 0.4f, c.y + z * 0.1f}, {c.x - z * 0.05f, c.y + z * 0.45f}, C(112, 106, 100));

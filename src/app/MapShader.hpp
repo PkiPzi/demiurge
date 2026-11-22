@@ -141,16 +141,9 @@ void main() {
         if (bld == 3) {
             c = mix(vec3(150, 112, 70), vec3(232, 200, 84), a.b / 255.0);
             c *= 0.93 + 0.07 * step(0.5, fract(f.y * 4.0)); // furrows
-        } else if (bld == 2) c = vec3(196, 160, 120);
-        else if (bld == 5) c = vec3(206, 190, 150);
-        else if (bld == 6) c = vec3(150, 150, 160);
-        else if (bld == 7) c = vec3(150, 108, 68);
-        else if (bld == 8) c = vec3(84, 72, 66);
-        else if (bld == 1) c = k.rgb * 255.0;
-        else if (bld == 9) c = vec3(236, 214, 120);
+        } else if (bld != 0) c = mix(c, vec3(158, 132, 100), 0.6); // trampled earth under a pixel-art building
     }
-    if (bld == 4) c = vec3(96, 90, 86);
-    if (bld == 10) c = vec3(70, 72, 84);
+    if (bld == 4 || bld == 10) c = mix(c, vec3(110, 104, 98), 0.55);
     if (a.a > 0.5) {
         float fl = tn(ivec2(floor(wp * 3.0)) + ivec2(int(uTime * 12.0), 0));
         c = vec3(255.0, mix(90.0, 220.0, fl), mix(20.0, 70.0, fl));

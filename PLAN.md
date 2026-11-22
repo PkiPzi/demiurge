@@ -70,4 +70,7 @@ Source of ideas: the public Worldbox wiki index (statuses, happiness, economy, e
 - [x] Seven new achievements (sorcerer, statue, naturalist, morph, outlaw, four generations, every beast)
 - [x] Strain genes (`Subspecies::genes`, `GN_*`): high fecundity, long lifespan, accelerated healing, Fenix born (rise again), butterfly metamorphosis, small population cap; inspector lists them; save v25
 - [x] Arms and arcana: per-person Intellect/Warfare/Stewardship (+Diplomacy), weapon and armour sets in three doctrines (martial, technology, sorcery) with five qualities up to Legendary (named), heirlooms; realms research technology and sorcery yearly (focus tilts them), unlocking crossbows to repeating rifles and hedge staves to archmage's staves; ranged and spell-splash combat; inspector edits skills and kit; sortable Roster window (`--roster`); save v26
-- [ ] Next: walled two-realm box world, new wiki buildings with pixel-art sprites and spires, more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)
+- [x] Arena: walled box world, `T_WALL`, Remove every wall, Max speed, `arena`/`breach` script verbs
+- [x] Pixel-art buildings: every building redrawn by hand (`tools/pixel_buildings.py` -> `assets/sprites/b_*.png`, drawn by `PixelBuildings`), per-people houses and halls, windmill and bonfire animation, realm-coloured roofs
+- [x] New wiki buildings: bonfire, well, temple, barracks, market (x3), training dummies (x3), stockpile; plus doctrine buildings: Arcane Spire (sorcery realms) and Cannon Battery (technology realms); civic ones add house room
+- [ ] Next: more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)
