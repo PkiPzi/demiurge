@@ -18,6 +18,7 @@
 #include "app/Icons.hpp"
 #include "app/Audio.hpp"
 #include "app/PixelBuildings.hpp"
+#include "app/Fleet.hpp"
 #include "app/MapShader.hpp"
 #include "app/Sprites.hpp"
 #include "app/Options.hpp"
@@ -152,6 +153,8 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_LEGEND, "Forge legend", ICON_STAR, "Arms the nearest person with a legendary weapon and armour of the highest tier."},
      {TL_POWER, P_MONOLITH, "Monolith", ICON_CUBE, "Raises a standing stone. With the monoliths law on it mutates and evolves creatures nearby."},
      {TL_POWER, P_FLOOD, "Flood", ICON_TINT, "The sea rises over low coast: beaches and lowland drown, houses wash away. Hills and peaks stay dry."},
+     {TL_POWER, P_SHIPWRECK, "Shipwreck", ICON_TINT, "Sinks every boat under the brush and leaves floating wreckage. Ferries drown their settlers."},
+     {TL_POWER, P_WHIRLPOOL, "Whirlpool", ICON_REFRESH, "A whirlpool opens in the sea for a minute: it drags boats in and crushes them at the eye."},
      {TL_POWER, P_TORNADO, "Tornado", ICON_REFRESH, "Wanders about, flinging creatures and tearing up forest and houses."},
      {TL_POWER, P_LOCUST, "Locusts", ICON_BUG, "A swarm that wanders for a year, stripping plants and crops. Famine follows."}},
     {{TL_POWER, P_VERDANT, "Verdant surge", ICON_LEAF, "Bare ground greens over and grass grows into forest. Hold to keep it coming."},
@@ -203,7 +206,7 @@ struct App {
     std::string savePath, toast;
     double toastUntil = 0;
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
-    bool showBestiary = false, showRoster = false, showPlots = false;
+    bool showBestiary = false, showRoster = false, showPlots = false, showFleet = false;
     int rosterRealm = 0;
     bool showRecords = false, spectate = false, wantShot = false, gliding = false;
     float glideX = 0, glideY = 0;
@@ -425,7 +428,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
-    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots;
+    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
     return true;
@@ -450,6 +453,7 @@ void App::startGame() {
 }
 
 void App::newWorld(int ww, int hh, uint64_t seed) {
+    if (opt.shape >= 0) w.gen.shape = opt.shape;
     w.generate(ww, hh, seed, opt.wildlife);
     worldChanged();
 }
@@ -1055,6 +1059,7 @@ void App::drawWorld() {
         }
     if (const Village* v = w.village(selectedVillage)) dl->AddCircle(toScreen(v->x + 0.5f, v->y + 0.5f), 7 * zoom, IM_COL32(255, 255, 255, 200), 0, 2.f);
 
+    drawSeaLife(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, disp, time, nt); // boats, wrecks and whirlpools sit under the creatures (settlers ride in them)
     auto C = [&](int r, int g, int b, int a = 255) { return IM_COL32(int(r * nt[0]), int(g * nt[1]), int(b * nt[2]), a); };
     const Creature* sel = nullptr;
     const Creature* hover = nullptr; // whoever is under the mouse gets a name tag
@@ -1077,11 +1082,6 @@ void App::drawWorld() {
             else if (isMonster(c.kind)) dl->AddNgonFilled(p, 3.f, C(k.r, k.g, k.b), 4);
             else dl->AddRectFilled({p.x - 1.5f, p.y - 1.5f}, {p.x + 1.5f, p.y + 1.5f}, c.sail ? C(250, 250, 250) : col);
             continue;
-        }
-        if (c.sail && w.at(c.x, c.y) <= T_WATER) { // a little boat under a settler at sea
-            dl->PathArcTo({p.x, p.y + rad * 0.5f}, rad * 1.7f, 0, PI, 10), dl->PathFillConvex(C(122, 82, 50));
-            dl->AddLine({p.x - rad * 1.7f, p.y + rad * 0.5f}, {p.x + rad * 1.7f, p.y + rad * 0.5f}, C(60, 40, 26), std::max(1.f, rad * 0.2f));
-            dl->AddTriangleFilled({p.x + rad * 0.9f, p.y - rad * 2.6f}, {p.x + rad * 0.9f, p.y + rad * 0.3f}, {p.x + rad * 2.3f, p.y + rad * 0.2f}, C(240, 234, 214));
         }
         const bool folk = isFolk(c.kind);
         uint8_t& crowd = shadows[size_t(std::clamp(int(c.y * 2), 0, w.H * 2 - 1)) * size_t(w.W) * 2 + size_t(std::clamp(int(c.x * 2), 0, w.W * 2 - 1))];
@@ -1891,6 +1891,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_LIST "  Bestiary", &showBestiary);
         ImGui::Checkbox(ICON_CROSSHAIRS "  Roster", &showRoster);
         ImGui::Checkbox(ICON_SITEMAP "  Plots", &showPlots);
+        ImGui::Checkbox(ICON_GLOBE "  Fleet", &showFleet);
         ImGui::Checkbox(ICON_STAR "  Achievements", &showAch);
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         if (showStats) {
@@ -2054,6 +2055,15 @@ void App::drawUi() {
                 ImGui::EndGroup();
                 ImGui::Separator();
             }
+        }
+        ImGui::End();
+    }
+    if (showFleet) { // every boat: where it is going, how hurt it is; click a row to fly there
+        ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({760 * scale, 420 * scale}, ImGuiCond_Appearing);
+        if (ImGui::Begin(ICON_GLOBE "  Fleet", &showFleet, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+            float fx = 0, fy = 0;
+            if (fleetTable(w, scale, fx, fy)) camX = fx, camY = fy, follow = false;
         }
         ImGui::End();
     }
