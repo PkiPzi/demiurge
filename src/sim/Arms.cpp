@@ -74,7 +74,8 @@ void World::outfit(Creature& c, Village& v) {
         const bool better = !have || (slot ? armorGuard(item, 0) > armorGuard(have, haveQ) * 1.02f : weaponPower(item, 0) > weaponPower(have, haveQ) * 1.02f);
         if (!better || v.arms < cost) continue;
         v.arms -= cost;
-        const float lk = 1.f + float(v.gear()) + float(c.warfare) / 100.f; // forges and fighters both help the odds
+        const float lk = 1.f + float(v.gear()) + float(c.warfare) / 100.f + std::min(3.f, v.rare / 15.f); // forges, fighters and rare metals all help the odds
+        v.rare = std::max(0.f, v.rare - 1.f);
         const float roll = rng.range(0.f, 1.f);
         const uint8_t q = roll < 0.0006f * lk ? Q_LEGEND : roll < 0.006f * lk ? Q_EPIC : roll < 0.04f * lk ? Q_RARE : roll < 0.18f * lk ? Q_FINE : Q_COMMON;
         have = uint8_t(item), haveQ = q, haveSeed = uint16_t(rng.below(65536));

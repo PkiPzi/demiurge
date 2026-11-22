@@ -125,6 +125,11 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_MUSE, "Muse", ICON_STAR, "Inspiration: a third faster, and happier, for a minute."},
      {TL_POWER, P_VENOM, "Venom", ICON_BUG, "Poisons everyone under the brush: steady damage for thirty seconds."},
      {TL_POWER, P_HEX, "Hex", ICON_SKULL, "A curse: slower, weaker, unhappy, and they stop healing."},
+     {TL_POWER, P_GOLD, "Gold", ICON_STAR, "Scatters gold deposits on the land. Miners carry them home: richer villages forge finer kit."},
+     {TL_POWER, P_SILVER, "Silver", ICON_STAR, "Scatters silver deposits. Mossborn prize it double."},
+     {TL_POWER, P_MYTHRIL, "Mythril", ICON_STAR, "Scatters mythril deposits. Deepwrights prize it double."},
+     {TL_POWER, P_ADAMANT, "Adamantine", ICON_STAR, "Scatters adamantine, the finest metal: six times gold, double for Cinderfolk."},
+     {TL_POWER, P_CLONE, "Clone rain", ICON_COPY, "Everyone under the brush gets a twin with the same traits, skills and kit."},
      {TL_POWER, P_LOOT, "Loot rain", ICON_GIFT, "Everyone under the brush finds a weapon and armour, of any doctrine, sometimes epic or even legendary."},
      {TL_POWER, P_LEGEND, "Forge legend", ICON_STAR, "Arms the nearest person with a legendary weapon and armour of the highest tier."},
      {TL_POWER, P_MONOLITH, "Monolith", ICON_CUBE, "Raises a standing stone. With the monoliths law on it mutates and evolves creatures nearby."},
@@ -641,6 +646,11 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
             const float n = tileNoise(x, y), n2 = tileNoise(y + 91, x + 17);
             const ImVec2 a = toScreen(float(x), float(y));
             ImVec2 c(a.x + z * 0.5f, a.y + z * 0.5f);
+            if (pixelArt && w.ore[i] && !w.bld[i] && z >= 5) { // an ore deposit glinting on the hill
+                static const char* oreName[] = {"", "b_ore_gold", "b_ore_silver", "b_ore_mythril", "b_ore_adamantine"};
+                PixelBuildings::instance().draw(dl, oreName[std::min<int>(w.ore[i], 4)], {c.x, c.y + z * 0.36f}, z, IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);
+                if (z >= 10 && std::fmod(time * 1.3f + n * 9.f, 2.f) < 0.25f) dl->AddCircleFilled({c.x + (n - 0.5f) * z * 0.5f, c.y - z * 0.1f}, std::max(1.5f, z * 0.06f), IM_COL32(255, 255, 255, 220), 6);
+            }
             if (uint8_t b = w.bld[i]) {
                 if (b == B_FARM) {
                     if (detail)
@@ -1207,8 +1217,13 @@ bool App::toolButton(const Tool& t) {
         drawCreature(dl, {mid.x, mid.y + (tall ? 4 : 2) * scale}, (tall ? 8.5f : t.arg == K_DRAGON ? 9 : 7 + d.size * 6) * scale, t.arg, IM_COL32(d.r, d.g, d.b, 255),
                      t.arg == K_UNDEAD ? IM_COL32(70, 84, 70, 255) : kAccent, 1, 0, 0, day);
     } else {
-        ImVec2 ts = ImGui::CalcTextSize(t.icon);
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.5f, {mid.x - ts.x * 0.75f, mid.y - ts.y * 0.75f}, kAccent, t.icon);
+        std::string iconName = "i_";
+        for (const char* ch = t.name; *ch; ++ch)
+            if (*ch != '\'') iconName += *ch == ' ' ? '_' : char(std::tolower(static_cast<unsigned char>(*ch)));
+        if (!PixelBuildings::instance().drawIcon(dl, iconName, mid, 40 * scale)) { // no pixel icon yet: fall back to the font glyph
+            ImVec2 ts = ImGui::CalcTextSize(t.icon);
+            dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.5f, {mid.x - ts.x * 0.75f, mid.y - ts.y * 0.75f}, kAccent, t.icon);
+        }
     }
     ImVec2 ts = ImGui::CalcTextSize(t.name);
     dl->AddText({(a.x + b.x - ts.x) * 0.5f, b.y - ts.y - 5 * scale}, ImGui::GetColorU32(ImGuiCol_Text), t.name);
@@ -1734,6 +1749,8 @@ void App::drawUi() {
         ImGui::Text("Houses %d   Farms %d", v->houses, v->farms);
         ImGui::Text("Food %.0f   Wood %.0f   Stone %.0f", v->food, v->wood, v->stone);
         ImGui::Text("Armoury: %s  (%.0f)", v->gear() == 2 ? "forged arms" : v->gear() == 1 ? "iron kit" : "rough tools", v->arms);
+        ImGui::TextDisabled("Mined: gold %d  silver %d  mythril %d  adamantine %d", v->metal[0], v->metal[1], v->metal[2], v->metal[3]);
+        ImGui::SetItemTooltip("Rare metals in store (%.0f) raise the odds of fine, rare, epic and legendary kit as it is forged. Mines turn up deposits in the hills; you can scatter more with the Gold, Silver, Mythril and Adamantine powers.", v->rare);
         ImGui::SetItemTooltip("Towns and mining villages forge arms from stone and wood. Better arms make soldiers hit harder and take less damage; war wears them out.");
         ImGui::Text("Loyalty");
         ImGui::ProgressBar(clamp01(v->loyalty / 100.f), {-1, 0}, v->loyalty < 25.f ? "restless" : v->loyalty < 50.f ? "uneasy" : "loyal");

@@ -210,6 +210,7 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
     bld.assign(tile.size(), B_NONE);
     own.assign(tile.size(), 0);
     road.assign(tile.size(), 0);
+    ore.assign(tile.size(), 0);
     gw = (W + CS - 1) / CS, gh = (H + CS - 1) / CS;
     cellStart.assign(size_t(gw) * gh + 1, 0);
 
@@ -338,6 +339,13 @@ void World::generateBox(int w, int h, uint64_t s, Kind west, Kind east, int wall
     std::fill(pop, pop + K_COUNT, 0);
     for (auto& c : cr) ++pop[c.kind];
     addLog("An arena was raised: a great wall divides the west from the east", W * 0.5f, H * 0.5f);
+}
+
+float World::oreValue(int type, int people) {
+    static const float base[5] = {0.f, 1.f, 1.5f, 3.f, 6.f};
+    const float b = base[std::clamp(type, 0, 4)];
+    const bool loved = (type == 2 && people == K_MOSSBORN) || (type == 3 && people == K_DEEPWRIGHT) || (type == 1 && (people == K_DAWNKIN || people == K_HUMAN)) || (type == 4 && people == K_CINDERFOLK);
+    return loved ? b * 2.f : b;
 }
 
 void World::paint(int cx, int cy, int r, Tile t) {

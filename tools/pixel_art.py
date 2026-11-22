@@ -608,6 +608,9 @@ NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'ser
 STYLED = [n + '_s%d' % st for n in PEOPLE for st in (1, 2)]
 import pixel_buildings
 BNAMES = pixel_buildings.register(ART, PAL)
+import pixel_icons
+ART.update(pixel_icons.IART); PAL.update(pixel_icons.IPAL)
+BNAMES += list(pixel_icons.IART)
 
 def cl(v): return max(0, min(255, int(v)))
 DEFAULT = {'B': (150, 150, 150), 'D': (100, 100, 110), 'L': (200, 200, 205), 'W': (246, 240, 226), 'E': (26, 22, 26), 'N': (40, 30, 36), 'P': (236, 150, 160),
@@ -628,7 +631,7 @@ def build(name):
             if ch == '.': continue
             if ch not in pal: raise SystemExit('unknown letter %r in %s row %d' % (ch, name, y))
             px[(x + 1, y + 1)] = pal[ch]
-            if ch in 'Mmn' and (name.split('_')[0] in PEOPLE or name.startswith('b_')): tint.add((x + 1, y + 1))
+            if ch in 'Mmn' and (name.split('_')[0] in PEOPLE or name.startswith('b_')) and not name.startswith('i_'): tint.add((x + 1, y + 1))
     base = dict(px)
     for (x, y), c in px.items():
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):

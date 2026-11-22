@@ -75,4 +75,6 @@ Source of ideas: the public Worldbox wiki index (statuses, happiness, economy, e
 - [x] New wiki buildings: bonfire, well, temple, barracks, market (x3), training dummies (x3), stockpile; plus doctrine buildings: Arcane Spire (sorcery realms) and Cannon Battery (technology realms); civic ones add house room
 - [x] Wrathful war rites (rites law), Loot rain and Forge legend powers, Crabzilla boss (tramples buildings; save v27)
 - [x] Roster creatures: Hyena (pack hunter), Bee (pollinates), UFO (abducts people), pixel art for all; save v28
+- [x] Pixel icons on tool buttons (`tools/pixel_icons.py` -> `i_<name>.png`, matched by tool name; font glyph is the fallback). Every new feature gets one; converting the old SVG-style icons and adding images for everything else is a later task
+- [x] Ore deposits (gold, silver, mythril, adamantine): mines turn them up, miners carry them home, rare metals raise odds of fine/epic/legendary kit; peoples prize their own metal double; four powers scatter them; Clone rain power; save v29
 - [ ] Next: more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)

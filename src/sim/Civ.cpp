@@ -364,6 +364,23 @@ void World::stepVillage(Village& v) {
     // What they do, once a step each.
     for (int i : v.blds) {
         const int bx = i % W, by = i / W;
+        if (bld[i] == B_MINE) { // a mine turns up deposits in the hills around it, and the miners carry them home
+            if (rng.chance(0.02f)) {
+                const int ox = bx + rng.below(15) - 7, oy = by + rng.below(15) - 7;
+                if (in(ox, oy) && tile[idx(ox, oy)] == T_HILL && !bld[idx(ox, oy)] && !ore[idx(ox, oy)]) {
+                    const int roll = rng.below(100);
+                    ore[idx(ox, oy)] = uint8_t(roll < 55 ? 1 : roll < 85 ? 2 : roll < 97 ? 3 : 4);
+                }
+            }
+            for (int s = 0; s < 6; ++s) {
+                const int ox = bx + rng.below(15) - 7, oy = by + rng.below(15) - 7;
+                if (in(ox, oy) && ore[idx(ox, oy)]) {
+                    const int type = ore[idx(ox, oy)];
+                    ore[idx(ox, oy)] = 0, ++v.metal[type - 1], v.rare += oreValue(type, v.kind);
+                    break;
+                }
+            }
+        }
         if (bld[i] == B_WELL) { // puts out fires around it and mends whoever drinks
             for (int y = by - 6; y <= by + 6; ++y)
                 for (int x = bx - 6; x <= bx + 6; ++x)

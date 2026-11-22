@@ -16,6 +16,8 @@ public:
     bool has(const std::string& name) const { return sprites_.count(name) != 0; }
     // foot = bottom-centre of the building on screen, z = pixels per tile. Returns false if there is no such sprite.
     bool draw(ImDrawList* dl, const std::string& name, ImVec2 foot, float z, ImU32 night, ImU32 realm) const;
+    // A pixel icon (i_*) centred in a square box of `box` screen pixels, scaled by a whole number where it can be.
+    bool drawIcon(ImDrawList* dl, const std::string& name, ImVec2 centre, float box) const;
 
 private:
     struct Sprite {

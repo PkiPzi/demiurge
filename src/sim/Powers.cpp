@@ -11,7 +11,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "raise",     "lower", "acid",   "gift",    "strip",
                                           "crown",     "uprising", "drought", "frost",  "storm",
                                           "locusts",
-                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend"};
+                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "gold", "silver", "mythril", "adamant"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
@@ -290,6 +290,25 @@ void World::power(Power p, int cx, int cy, int r) {
                 }
             });
             addFx(FX_SPARK, float(cx), float(cy), float(r) + 1.f);
+            break;
+        case P_CLONE: { // clone rain: every creature under the brush gets a twin: same traits, skills and kit
+            std::vector<Creature> twins;
+            each(float(r), [&](Creature& c) {
+                if (!c.dead && twins.size() < 40 && cr.size() + twins.size() < 14000) {
+                    Creature t = c;
+                    t.id = nextId++, t.x += rng.range(-0.8f, 0.8f), t.y += rng.range(-0.8f, 0.8f), t.tx = t.x, t.ty = t.y, t.kills = 0, t.relic = 0, t.follow = 0;
+                    if (passable(kinds[t.kind], t.x, t.y)) twins.push_back(t);
+                }
+            });
+            for (auto& t : twins) born_.push_back(t), ++births[t.kind];
+            addFx(FX_SPARK, float(cx), float(cy), float(r) + 1.f);
+            break;
+        }
+        case P_GOLD: case P_SILVER: case P_MYTHRIL: case P_ADAMANT: // ore deposits on the land under the brush
+            disc(r, [&](int i, int) {
+                if (land(i) && tile[i] != T_WALL && tile[i] != T_LAVA && !bld[i] && rng.chance(0.35f)) ore[i] = uint8_t(p == P_GOLD ? 1 : p == P_SILVER ? 2 : p == P_MYTHRIL ? 3 : 4);
+            });
+            addFx(FX_SPARK, float(cx), float(cy), float(r));
             break;
         case P_LEGEND: { // forge legend: the nearest person is given a legendary weapon and armour of the highest tier
             Creature* best = nullptr;

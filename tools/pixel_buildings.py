@@ -408,7 +408,7 @@ def register(ART, PAL):
     names = []
     for n, g in BART.items():
         ART[n] = g
-        PAL[n] = dict(BP)
+        PAL[n] = dict(BPAL.get(n, BP))
         names.append(n)
     for i, p in enumerate(PEOPLE_ORDER):
         hn = 'b_house_' + p
@@ -420,3 +420,36 @@ def register(ART, PAL):
         PAL[gn] = dict(BP); PAL[gn].update(WALLS[p])
         names.append(gn)
     return names
+
+
+# ---- ore deposits (drawn on a hill tile) -------------------------------------------------------------------------------------
+BART['b_ore_gold'] = """
+...yy...
+..yFFy..
+.yFyyFy.
+yFyYYyFy
+.yYYYYy.
+"""
+BART['b_ore_silver'] = """
+...jj...
+..jWWj..
+.jWjjWj.
+jWjggjWj
+.jggggj.
+"""
+BART['b_ore_mythril'] = """
+...zz...
+..zWWz..
+.zWzzWz.
+zWzZZzWz
+.zZZZZz.
+"""
+BART['b_ore_adamantine'] = """
+...pp...
+..pqqp..
+.pqppqp.
+pqpPPpqp
+.pPPPPp.
+"""
+for _n, _c in (('gold', {}), ('silver', {}), ('mythril', {}), ('adamantine', {'q': (255, 170, 230)})):
+    BPAL['b_ore_' + _n] = dict(BP, **_c)

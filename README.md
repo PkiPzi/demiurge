@@ -101,6 +101,7 @@ The same seed and script always give the same world (the `hash` in the report).
 - **Town plans:** each realm lays out its settlements by its own plan (free-growing, grid, rows, rings, cross, diagonals), so towns look different. Breakaways usually keep their parent's plan.
 - **Bestiary:** a window (left panel) listing every kind that has ever lived in the world, with its portrait and stats; kinds not yet seen stay "Undiscovered".
 - **Hero statues:** when a hero (one who took up a named relic) dies, their village raises a statue to them; statues make a village more loyal.
+- **Ore and metals:** deposits of gold, silver, mythril and adamantine glint on the hills. Mines turn them up and miners carry them home; a village with rare metals forges better kit (Mossborn prize silver, Deepwrights mythril, Dawnkin and Humans gold, Cinderfolk adamantine, all double). Four powers scatter deposits; **Clone rain** gives everyone under the brush a twin. Tool buttons for new features use hand-drawn pixel icons.
 - **Hyena, Bee, UFO:** hyenas hunt grasslands, bees green the land where they hover, UFOs snatch the nearest person and set them down far away (villagers shoot them).
 - **Crabzilla:** a colossal pixel-art crab boss from the Creatures tab; slow, 4000 hp, tramples buildings and swallows people.
 - **Gods and loot:** Loot rain gives everyone under the brush random kit; Forge legend arms the nearest person with a named legendary weapon and armour. With the rites law on, a realm at war may turn its yearly rite on the enemy (thorns, tornado, flood, lies).
