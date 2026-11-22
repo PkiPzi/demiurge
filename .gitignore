@@ -5,3 +5,4 @@ compile_commands.json
 !assets/sprites/*.png
 assets/painted_old/
 .claude/
+__pycache__/
