@@ -90,6 +90,16 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_NECROMANCER, "Necromancer", 0, "A lone sorcerer who raises the fallen from their graves to serve. Villagers hunt it."},
      {TL_SPAWN, K_SNOWMAN, "Snowman", 0, "Harmless and cheerful. Melts away if it wanders out of the cold lands."},
      {TL_SPAWN, K_CRABZILLA, "Crabzilla", 0, "A colossal crab. Slow, nearly unkillable, and it tramples buildings and swallows anyone in reach."},
+     {TL_SPAWN, K_ANT, "Ant", 0, "Forages for its colony's mound, which grows into a great hill and breeds more ants. Frogs, raccoons and bears eat them."},
+     {TL_SPAWN, K_ANTSOLDIER, "Ant soldier", 0, "Guards its mound: every soldier near it swarms anything that comes close, with a stinging bite."},
+     {TL_SPAWN, K_BROODMASS, "Brood mass", 0, "A giant tumour that never moves. It turns the ground to mycelium, breeds mutants and, when old, buds new growths."},
+     {TL_SPAWN, K_MUTANT, "Mutant", 0, "A hunting horror spawned by a brood mass. What it kills is often remade as another mutant."},
+     {TL_SPAWN, K_ACIDBLOB, "Acid blob", 0, "A slow slime that dissolves the ground it crawls over, buildings included, and splits in two. Water dilutes it."},
+     {TL_SPAWN, K_DRAGONEGG, "Dragon egg", 0, "Hatches into a drake after three years (half that on a nest), and the drake grows into a dragon."},
+     {TL_SPAWN, K_DRAKE, "Drake", 0, "A young dragon that cannot fly yet. Hunts and burns what it bites; in six years it grows wings."},
+     {TL_SPAWN, K_LEVIATHAN, "Leviathan", 0, "A colossal beast of the deep ocean. Sinks settlers' boats, drags docks under, and takes anyone on the beach. Place it on deep water."},
+     {TL_SPAWN, K_APE, "Giant ape", 0, "A forest titan. Hunts big game and people, and pounds the ground to stun everything around it."},
+     {TL_SPAWN, K_BANDITLORD, "Bandit lord", 0, "Camps near a settlement, shakes it down for food and gathers a gang of outlaws. Villagers fight them on sight."},
      {TL_SPAWN, K_GOLEM, "Golem", 0, "A stone guardian. Slow and nearly unkillable; smashes dragons, trolls, undead, serpents and wolves, and never harms people."},
      {TL_GRAB, 0, "Hand", ICON_MOVE, "Pick a creature up, carry it, and drop it anywhere. Anywhere."}},
     {{TL_SPAWN, K_HUMAN, "Humans", 0, "Balanced farmers and builders. Drop a few on land and they found a village."},
@@ -712,6 +722,10 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_POWER: nm = (int(time * 4.f + n * 5.f) & 1) ? "b_power_1" : "b_power"; break;
                         case B_RADAR: nm = (int(time * 2.f + n * 3.f) & 1) ? "b_radar_1" : "b_radar"; break;
                         case B_WRECK: nm = (int(time * 5.f + n * 11.f) & 1) ? "b_wreck_1" : "b_wreck"; break;
+                        case B_MOUND1: nm = "b_mound1"; break;
+                        case B_MOUND2: nm = "b_mound2"; break;
+                        case B_MOUND3: nm = "b_mound3"; break;
+                        case B_NEST: nm = "b_nest"; break;
                         default: break;
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {

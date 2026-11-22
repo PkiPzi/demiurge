@@ -21,10 +21,11 @@ struct TileDef {
 };
 extern const TileDef kTiles[T_COUNT];
 
-enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
+enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_ANT, K_ANTSOLDIER, K_BROODMASS, K_MUTANT, K_ACIDBLOB, K_DRAGONEGG, K_DRAKE, K_LEVIATHAN, K_APE, K_BANDITLORD, K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
 constexpr uint64_t FOLK_MASK = ((1ull << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
 enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK };
+enum BldWild : uint8_t { B_MOUND1 = 40, B_MOUND2, B_MOUND3, B_NEST }; // ant mound in three stages, and a dragon's nest (Beasts.cpp); a separate block so other building ids can keep appending above
 enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER };
 enum Carry : uint8_t { C_NONE, C_FOOD, C_WOOD, C_STONE };
 struct KindDef {
@@ -189,7 +190,8 @@ struct FolkDef {
 };
 extern const FolkDef kFolk[K_COUNT - K_HUMAN];
 inline bool isFolk(int kind) { return kind >= K_HUMAN; }
-inline bool isMonster(int kind) { return kind == K_DRAGON || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
+inline bool isBeast(int kind) { return kind == K_DRAGON || (kind >= K_ANT && kind <= K_BANDITLORD); } // kinds with custom behaviour in Beasts.cpp
+inline bool isMonster(int kind) { return kind == K_DRAGON || kind == K_ANTSOLDIER || kind == K_BROODMASS || kind == K_MUTANT || kind == K_ACIDBLOB || kind == K_DRAKE || kind == K_LEVIATHAN || kind == K_APE || kind == K_BANDITLORD || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
 
 struct Village {
     uint16_t id = 0, kingdom = 0;
@@ -428,6 +430,15 @@ struct World {
     void lawsStep(); // the rolling, world-wide events the laws switch on (Laws.cpp)
     void stealBorders(), holdRite(Kingdom& k), noosphereDrift(Kingdom& k), plot();
     uint16_t rollCustoms(uint16_t inherited = 0); // picks 1-2 customs for a new realm, or lets a breakaway keep its parent's with a change
+    // Colonies, bosses and the dragon life cycle (Beasts.cpp)
+    bool beastThink(Creature& c);            // custom behaviour for isBeast kinds; true = handled, false = fall back to the usual hunting and roaming
+    void beastStep(Creature& c);             // per-tick effects: hatching, spreading, dissolving, pounding
+    void seedBeasts();                       // ant mounds, leviathans, apes and acid blobs for a new world
+    int spotNear(float x, float y, float r, int lo, int hi); // nearest tile whose building id is in [lo, hi] among the mounds and nests (-1 = none)
+    Creature* later(Kind k, float x, float y); // a newborn that joins at the end of this step
+    bool strike(Creature& c, Creature& prey, float hit); // one bite; true if it killed
+    std::vector<int> spots_;                 // mound and nest tiles, rescanned now and then; not saved
+    int64_t spotsTick_ = -1000000;
     void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
     void rollStats(Creature& c);              // random skills for a new person
     void outfit(Creature& c, Village& v);     // hand a villager the best kit their realm can make
@@ -438,7 +449,7 @@ struct World {
     void setWar(uint16_t a, uint16_t b, bool war);
     Village* foundVillage(Kind kind, int x, int y, uint16_t kingdom, bool planned);
     void destroyVillage(Village& v, const char* why);
-    bool flammable(int i) const { return kTiles[tile[i]].burn > 0.f || (bld[i] && bld[i] != B_RUIN && bld[i] != B_WRECK); }
+    bool flammable(int i) const { return bld[i] < B_MOUND1 && (kTiles[tile[i]].burn > 0.f || (bld[i] && bld[i] != B_RUIN && bld[i] != B_WRECK)); } // mounds and nests are bare earth
     Creature* nearest(float x, float y, float r);
     uint64_t hash() const; // cheap state fingerprint for regression checks
     bool save(const std::string& path); // Save.cpp
