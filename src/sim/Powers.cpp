@@ -11,7 +11,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "raise",     "lower", "acid",   "gift",    "strip",
                                           "crown",     "uprising", "drought", "frost",  "storm",
                                           "locusts",
-                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "gold", "silver", "mythril", "adamant"};
+                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "gold", "silver", "mythril", "adamant"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
@@ -169,8 +169,12 @@ void World::power(Power p, int cx, int cy, int r) {
         case P_STORM:
             hazards.push_back({H_RAIN, float(cx), float(cy), rng.range(-0.08f, 0.08f), rng.range(-0.08f, 0.08f), 1800, std::max(6, r + 4)});
             break;
-        case P_SNOWCLOUD: case P_ACIDCLOUD: case P_HELLCLOUD: case P_LIFECLOUD: {
-            const uint8_t type = p == P_SNOWCLOUD ? H_SNOWC : p == P_ACIDCLOUD ? H_ACIDC : p == P_HELLCLOUD ? H_HELLC : H_LIFEC;
+        case P_GEYSER: case P_ACIDGEYSER: // a vent that spouts for a few years: water douses fires and mends, acid eats everything near
+            hazards.push_back({uint8_t(p == P_GEYSER ? H_GEYSER : H_ACIDGEYSER), float(cx) + 0.5f, float(cy) + 0.5f, 0, 0, 2700, 4});
+            addFx(p == P_GEYSER ? FX_RAIN : FX_ACID, float(cx), float(cy), 3.f);
+            break;
+        case P_SNOWCLOUD: case P_ACIDCLOUD: case P_HELLCLOUD: case P_LIFECLOUD: case P_RAGECLOUD: case P_MAGICCLOUD: case P_ASHCLOUD: case P_LAVACLOUD: {
+            const uint8_t type = p == P_SNOWCLOUD ? H_SNOWC : p == P_ACIDCLOUD ? H_ACIDC : p == P_HELLCLOUD ? H_HELLC : p == P_LIFECLOUD ? H_LIFEC : p == P_RAGECLOUD ? H_RAGEC : p == P_MAGICCLOUD ? H_MAGICC : p == P_ASHCLOUD ? H_ASHC : H_LAVAC;
             hazards.push_back({type, float(cx), float(cy), rng.range(-0.06f, 0.06f), rng.range(-0.06f, 0.06f), 2400, std::max(6, r + 4)});
             break;
         }
@@ -422,6 +426,26 @@ void World::stepHazards() {
             }
             continue;
         }
+        if (h.type >= H_GEYSER) { // vents stay put
+            if (h.life % 4 == 0) {
+                const bool acid = h.type == H_ACIDGEYSER;
+                for (int y = int(h.y) - 5; y <= int(h.y) + 5; ++y)
+                    for (int x = int(h.x) - 5; x <= int(h.x) + 5; ++x)
+                        if (in(x, y) && (x - int(h.x)) * (x - int(h.x)) + (y - int(h.y)) * (y - int(h.y)) <= 25) {
+                            if (!acid) fire[idx(x, y)] = 0;
+                            else if ((x - int(h.x)) * (x - int(h.x)) + (y - int(h.y)) * (y - int(h.y)) <= 9) {
+                                veg[idx(x, y)] = 0;
+                                if (bld[idx(x, y)] && bld[idx(x, y)] != B_RUIN && rng.chance(0.01f)) wreck(idx(x, y));
+                            }
+                        }
+                forNear(float(h.x), float(h.y), 4.f, [&](Creature& c) {
+                    if (c.dead) return;
+                    if (acid) c.hp -= 3.f, c.st[ST_POISON] = std::max<uint16_t>(c.st[ST_POISON], 300);
+                    else c.hp = std::min(maxHp(c), c.hp + 3.f);
+                });
+            }
+            continue;
+        }
         h.vx = clampf(h.vx + rng.range(-0.03f, 0.03f), -0.3f, 0.3f), h.vy = clampf(h.vy + rng.range(-0.03f, 0.03f), -0.3f, 0.3f);
         h.x += h.vx, h.y += h.vy;
         if (h.x < 2 || h.x > W - 3) h.vx = -h.vx, h.x = clampf(h.x, 2, W - 3.f);
@@ -439,6 +463,12 @@ void World::stepHazards() {
                     if (rng.chance(0.08f)) power(P_ACID, x, y, 1);
                 } else if (h.type == H_HELLC) {
                     if (!bld[i] && rng.chance(0.12f)) ignite(x, y);
+                } else if (h.type == H_ASHC) {
+                    if ((tile[i] == T_GRASS || tile[i] == T_FOREST || tile[i] == T_SWAMP) && !bld[i] && rng.chance(0.05f)) tile[i] = T_ASH, veg[i] = 0;
+                } else if (h.type == H_LAVAC) {
+                    if (tile[i] > T_WATER && tile[i] != T_WALL && tile[i] != T_MOUNTAIN && tile[i] != T_SNOW && rng.chance(0.03f)) wreck(i), tile[i] = T_LAVA, veg[i] = 0, elev[i] = uint8_t(kTiles[T_LAVA].elev);
+                } else if (h.type == H_RAGEC || h.type == H_MAGICC) {
+                    if (h.type == H_MAGICC && tile[i] == T_GRASS && !bld[i] && rng.chance(0.01f)) tile[i] = T_GLOW;
                 } else {
                     veg[i] = uint8_t(std::min(255, veg[i] + 40));
                     if (tile[i] == T_GRASS && !bld[i] && rng.chance(0.04f)) tile[i] = T_FOREST;
@@ -446,6 +476,13 @@ void World::stepHazards() {
                     else if (tile[i] == T_BLIGHT && !rules.foreverCreep && rng.chance(0.1f)) tile[i] = T_ASH;
                 }
             }
+            if ((h.type == H_RAGEC || h.type == H_MAGICC || h.type == H_ASHC) && h.life % 8 == 0)
+                forNear(h.x, h.y, float(h.r), [&](Creature& c) {
+                    if (c.dead) return;
+                    if (h.type == H_RAGEC) c.st[ST_RAGE] = std::max<uint16_t>(c.st[ST_RAGE], 300);
+                    else if (h.type == H_MAGICC) c.st[ST_ENCHANT] = std::max<uint16_t>(c.st[ST_ENCHANT], 240), c.joy = uint8_t(std::min(100, c.joy + 2));
+                    else if (!(c.traits & TR_FIREPROOF)) c.hp -= maxHp(c) * 0.01f; // ash chokes
+                });
             if (h.type == H_LIFEC && h.life % 8 == 0) {
                 forNear(h.x, h.y, float(h.r), [&](Creature& c) { if (!c.dead) c.hp = std::min(maxHp(c), c.hp + 3.f), c.sick = std::max<int>(0, c.sick - 100); });
                 if (rng.chance(0.05f)) {

@@ -239,7 +239,7 @@ struct Kingdom {
 enum Power : uint8_t {
     P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
-    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_COUNT
+    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
 extern const char* const kAgeNames[4];
@@ -255,7 +255,7 @@ constexpr int CREEDS = 5;
 extern const char* const kCreedNames[CREEDS];
 extern const char* const kCreedHelp[CREEDS];
 
-enum HazardType : uint8_t { H_TORNADO, H_VENT, H_RAIN, H_LOCUST, H_WARD, H_SNOWC, H_ACIDC, H_HELLC, H_LIFEC }; // the last four are weather clouds with their own rain
+enum HazardType : uint8_t { H_TORNADO, H_VENT, H_RAIN, H_LOCUST, H_WARD, H_SNOWC, H_ACIDC, H_HELLC, H_LIFEC, H_RAGEC, H_MAGICC, H_ASHC, H_LAVAC, H_GEYSER, H_ACIDGEYSER }; // the last four are weather clouds with their own rain
 struct Hazard { // a disaster that keeps going for a while
     uint8_t type;
     float x, y, vx, vy;

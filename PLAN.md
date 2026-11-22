@@ -77,4 +77,5 @@ Source of ideas: the public Worldbox wiki index (statuses, happiness, economy, e
 - [x] Roster creatures: Hyena (pack hunter), Bee (pollinates), UFO (abducts people), pixel art for all; save v28
 - [x] Pixel icons on tool buttons (`tools/pixel_icons.py` -> `i_<name>.png`, matched by tool name; font glyph is the fallback). Every new feature gets one; converting the old SVG-style icons and adding images for everything else is a later task
 - [x] Ore deposits (gold, silver, mythril, adamantine): mines turn them up, miners carry them home, rare metals raise odds of fine/epic/legendary kit; peoples prize their own metal double; four powers scatter them; Clone rain power; save v29
+- [x] More weather clouds (rage, magic, ash, lava) and geysers (water, acid) with pixel icons and animated pixel plumes
 - [ ] Next: more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)

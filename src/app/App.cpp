@@ -109,6 +109,12 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_ACIDCLOUD, "Acid cloud", ICON_TINT, "A drifting cloud that rains acid: stinging, ground-eating droplets."},
      {TL_POWER, P_HELLCLOUD, "Hell cloud", ICON_FIRE, "A drifting cloud that rains fire onto the land beneath."},
      {TL_POWER, P_LIFECLOUD, "Life cloud", ICON_HEART, "A drifting cloud that heals, greens the ground and scatters new animals."},
+     {TL_POWER, P_RAGECLOUD, "Rage cloud", ICON_FIRE, "A drifting cloud that whips everyone beneath into a rage."},
+     {TL_POWER, P_MAGICCLOUD, "Magic cloud", ICON_MAGIC, "A drifting cloud that enchants everyone beneath and sprouts glowwood."},
+     {TL_POWER, P_ASHCLOUD, "Ash cloud", ICON_FIRE, "A drifting cloud of ash: the green land greys and the living cough."},
+     {TL_POWER, P_LAVACLOUD, "Lava cloud", ICON_FIRE, "A drifting cloud that rains lava. Doom."},
+     {TL_POWER, P_GEYSER, "Geyser", ICON_TINT, "A vent that spouts water for a few years: douses fires and mends whoever stands near."},
+     {TL_POWER, P_ACIDGEYSER, "Acid geyser", ICON_TINT, "A vent that spews acid: poisons the living and strips the ground bare."},
      {TL_POWER, P_BLESS, "Blessing", ICON_HEART, "Heals and feeds everyone, cures plague and madness, fills village stores."},
      {TL_POWER, P_PLAGUE, "Plague", ICON_BUG, "Infects creatures. It spreads among their own sort; survivors become immune."},
      {TL_POWER, P_MADNESS, "Madness", ICON_MAGIC, "Victims attack whoever is nearest, friend or foe."},
@@ -1090,20 +1096,21 @@ void App::drawWorld() {
         selected = 0, follow = false;
 
     for (const Hazard& h : w.hazards) { // rain cloud: streaks under a bank of grey puffs
-        if (h.type != H_RAIN && h.type < H_SNOWC) continue;
+        if (h.type != H_RAIN && (h.type < H_SNOWC || h.type > H_LAVAC)) continue;
         const ImVec2 p = toScreen(h.x, h.y);
         const float R = h.r * zoom;
         if (p.x < -2 * R || p.y < -2 * R || p.x > disp.x + 2 * R || p.y > disp.y + 2 * R) continue;
         const float fade = clamp01(h.life / 120.f);
-        static const ImU32 dropCol[5] = {IM_COL32(150, 190, 255, 170), IM_COL32(246, 250, 255, 220), IM_COL32(150, 230, 90, 190), IM_COL32(255, 140, 50, 220), IM_COL32(255, 170, 220, 200)};
-        static const float puff[5][3] = {{196, 202, 214}, {232, 238, 248}, {150, 188, 120}, {104, 58, 52}, {226, 196, 240}};
+        static const ImU32 dropCol[9] = {IM_COL32(150, 190, 255, 170), IM_COL32(246, 250, 255, 220), IM_COL32(150, 230, 90, 190), IM_COL32(255, 140, 50, 220), IM_COL32(255, 170, 220, 200),
+                                         IM_COL32(255, 70, 60, 220), IM_COL32(200, 150, 255, 220), IM_COL32(150, 140, 130, 200), IM_COL32(255, 90, 20, 230)};
+        static const float puff[9][3] = {{196, 202, 214}, {232, 238, 248}, {150, 188, 120}, {104, 58, 52}, {226, 196, 240}, {190, 70, 64}, {170, 130, 230}, {96, 92, 90}, {160, 60, 30}};
         const int kindIdx = h.type == H_RAIN ? 0 : h.type - H_SNOWC + 1;
         if (zoom >= 3)
             for (int s = 0; s < 40; ++s) {
                 const float fall = tileNoise(s, 11) + time * (h.type == H_SNOWC ? 0.6f : 1.6f);
                 const ImVec2 q(p.x + (tileNoise(s, 4) - 0.5f) * 1.8f * R + (h.type == H_SNOWC ? std::sin(time + s) * zoom * 0.3f : 0.f), p.y + (tileNoise(s, 8) - 0.5f) * 1.6f * R + (fall - std::floor(fall)) * zoom * 2);
                 const ImU32 dc = (dropCol[kindIdx] & ~IM_COL32_A_MASK) | (ImU32(int(float((dropCol[kindIdx] >> IM_COL32_A_SHIFT) & 255) * fade)) << IM_COL32_A_SHIFT);
-                if (h.type == H_SNOWC || h.type == H_LIFEC) dl->AddCircleFilled(q, std::max(1.5f, zoom * 0.1f), dc, 6);
+                if (h.type == H_SNOWC || h.type == H_LIFEC || h.type == H_MAGICC || h.type == H_ASHC) dl->AddCircleFilled(q, std::max(1.5f, zoom * 0.1f), dc, 6);
                 else dl->AddLine({q.x + zoom * 0.2f, q.y - zoom * 0.8f}, q, dc, 1.5f);
             }
         for (int s = 0; s < 9; ++s) {
@@ -1111,6 +1118,13 @@ void App::drawWorld() {
             dl->AddCircleFilled({p.x + std::cos(a) * rr + std::sin(time * 0.3f + s) * 4, p.y + std::sin(a) * rr * 0.6f - R * 0.2f}, R * (0.38f + 0.2f * tileNoise(s, 31)),
                                 IM_COL32(int(puff[kindIdx][0] * nt[0]), int(puff[kindIdx][1] * nt[1]), int(puff[kindIdx][2] * nt[2]), int(120 * fade)), 16);
         }
+    }
+    for (const Hazard& h : w.hazards) { // geysers: a pixel plume bubbling up from a stone vent
+        if (h.type != H_GEYSER && h.type != H_ACIDGEYSER) continue;
+        const ImVec2 p = toScreen(h.x, h.y);
+        if (p.x < -3 * zoom || p.y < -4 * zoom || p.x > disp.x + 3 * zoom || p.y > disp.y + 3 * zoom) continue;
+        const std::string nm = std::string(h.type == H_GEYSER ? "b_geyser_" : "b_acid_geyser_") + std::to_string(int(time * 7.f + h.x) % 3);
+        PixelBuildings::instance().draw(dl, nm, {p.x, p.y + zoom * 0.5f}, zoom * 2.2f, IM_COL32_WHITE, IM_COL32_WHITE);
     }
     for (const Hazard& h : w.hazards) { // ward: a shimmering dome with runes circling its rim
         if (h.type != H_WARD) continue;
