@@ -121,6 +121,8 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_MUSE, "Muse", ICON_STAR, "Inspiration: a third faster, and happier, for a minute."},
      {TL_POWER, P_VENOM, "Venom", ICON_BUG, "Poisons everyone under the brush: steady damage for thirty seconds."},
      {TL_POWER, P_HEX, "Hex", ICON_SKULL, "A curse: slower, weaker, unhappy, and they stop healing."},
+     {TL_POWER, P_LOOT, "Loot rain", ICON_GIFT, "Everyone under the brush finds a weapon and armour, of any doctrine, sometimes epic or even legendary."},
+     {TL_POWER, P_LEGEND, "Forge legend", ICON_STAR, "Arms the nearest person with a legendary weapon and armour of the highest tier."},
      {TL_POWER, P_MONOLITH, "Monolith", ICON_CUBE, "Raises a standing stone. With the monoliths law on it mutates and evolves creatures nearby."},
      {TL_POWER, P_FLOOD, "Flood", ICON_TINT, "The sea rises over low coast: beaches and lowland drown, houses wash away. Hills and peaks stay dry."},
      {TL_POWER, P_TORNADO, "Tornado", ICON_REFRESH, "Wanders about, flinging creatures and tearing up forest and houses."},

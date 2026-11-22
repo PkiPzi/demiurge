@@ -19,7 +19,7 @@ const LawDef kLaws[] = {
     {"war", "Diplomacy", "Wars", "Realms declare war on each other.", &Rules::war},
     {"betrayal", "Diplomacy", "Betrayers", "Allies sometimes stab each other in the back; a skilled ruler is likelier to keep faith.", &Rules::betrayal},
     {"plots", "Diplomacy", "Plots", "Rulers hire assassins against rivals.", &Rules::plots},
-    {"rites", "Diplomacy", "Religious rites", "Each year a realm holds a rite shaped by its creed: a feast, a war dance, a healing vigil.", &Rules::rites},
+    {"rites", "Diplomacy", "Religious rites", "Each year a realm holds a rite shaped by its creed: a feast, a war dance, a healing vigil. At war its faith may turn the rite on the enemy: thorns, a tornado, a flood, lies.", &Rules::rites},
     {"rebellions", "Diplomacy", "Rebellions", "Villages with low loyalty break away. Needs diplomacy.", &Rules::rebellions},
     {"bordertheft", "Diplomacy", "Border theft", "Strong villages creep their borders over weaker neighbours.", &Rules::borderTheft},
     // Civilisation
@@ -297,6 +297,34 @@ void World::holdRite(Kingdom& k) {
             }
     addFx(FX_SPARK, float(seat->x), float(seat->y), 4.f);
     addLog(k.name + " held its " + names[k.creed % CREEDS], float(seat->x), float(seat->y));
+    // Wrathful rites: at war, the faith turns its rite on the enemy's nearest village.
+    if (k.wars.empty() || !rng.chance(0.6f)) return;
+    Village* mark = nullptr;
+    float best = 1e9f;
+    for (auto& u : villages)
+        if (u.alive && !u.planned && atWar(k.id, u.kingdom)) {
+            const float d = float((u.x - seat->x) * (u.x - seat->x) + (u.y - seat->y) * (u.y - seat->y));
+            if (d < best) best = d, mark = &u;
+        }
+    if (!mark) return;
+    const float mx = float(mark->x), my = float(mark->y);
+    switch (k.creed) {
+        case 0: // thorns and tangles slow every soldier in the village
+            forNear(mx, my, 10.f, [&](Creature& o) { if (!o.dead && isFolk(o.kind) && atWar(k.id, kingdomOf(o))) o.st[ST_CURSE] = 900; });
+            addLog(k.name + " called the Rite of Thorns on " + mark->name, mx, my);
+            break;
+        case 1: power(P_TORNADO, mark->x, mark->y, 4), addLog(k.name + " summoned a tornado over " + mark->name, mx, my); break;
+        case 2: power(P_FLOOD, mark->x, mark->y, 6), addLog(k.name + " called the Rite of Floods on " + mark->name, mx, my); break;
+        case 3: // lies spread through the streets
+            mark->loyalty = std::max(0.f, mark->loyalty - 30.f);
+            addLog(k.name + " whispered the Rite of Dissent into " + mark->name, mx, my);
+            break;
+        default: // mercy mends its own
+            for (auto& o : cr)
+                if (!o.dead && isFolk(o.kind) && kingdomOf(o) == k.id) o.hp = std::min(maxHp(o), o.hp + maxHp(o) * 0.6f), o.sick = 0;
+            addLog(k.name + " held the Rite of Mending for its wounded", float(seat->x), float(seat->y));
+            break;
+    }
 }
 
 // Ideas run loose: a realm's faith drifts, and its villages' names drift with its tongue.
