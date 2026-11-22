@@ -11,7 +11,7 @@ static const uint8_t kRealmColors[][3] = {
     {228, 70, 70},  {70, 130, 232}, {240, 200, 60}, {170, 90, 220},  {60, 200, 190}, {240, 140, 50},
     {236, 110, 180}, {150, 210, 70}, {120, 120, 240}, {200, 160, 120}, {250, 250, 250}, {130, 200, 255},
 };
-static const char* kSyllables[K_COUNT - K_HUMAN][10] = {
+const char* kSyllables[K_COUNT - K_HUMAN][10] = {
     {"Al", "bren", "cor", "dun", "el", "ford", "gar", "ham", "mar", "wyn"},
     {"Ae", "lia", "syl", "thi", "wen", "nia", "lor", "ell", "ith", "ora"},
     {"Gra", "zok", "ur", "mak", "dra", "kol", "vash", "rek", "thar", "og"},
@@ -22,27 +22,18 @@ static const char* kSyllables[K_COUNT - K_HUMAN][10] = {
     {"Zah", "ira", "mal", "qas", "dun", "sar", "fey", "kal", "abu", "nir"},
 };
 
-std::string World::makeName(int kind) {
+std::string World::makeName(int kind, uint16_t culture) {
     std::string n;
+    const Tongue* t = culture && culture <= cultures.size() ? &cultures[culture - 1].eras.back() : nullptr; // a culture names its villages in its own (current) tongue
     for (int tries = 0; tries < 30; ++tries) { // realms are named after villages, so a repeat gives two realms one name
         n.clear();
-        for (int parts = 2 + rng.below(2); parts > 0; --parts) n += kSyllables[kind - K_HUMAN][rng.below(10)];
+        for (int parts = 2 + rng.below(2); parts > 0; --parts) n += t ? t->syl[rng.below(10)] : kSyllables[kind - K_HUMAN][rng.below(10)];
         for (auto& ch : n) ch = char(tolower(ch));
         n[0] = char(toupper(n[0]));
         bool taken = false;
         for (auto& v : villages) taken |= v.name == n;
         if (!taken) break;
     }
-    return n;
-}
-
-std::string World::nameOf(const Creature& c) { return nameFor(c.id, c.kind); }
-std::string World::nameFor(uint32_t id, int kind) {
-    if (!isFolk(kind)) return kKinds[kind].name;
-    uint32_t h = id * 2654435761u;
-    std::string n = std::string(kSyllables[kind - K_HUMAN][(h >> 4) % 10]) + kSyllables[kind - K_HUMAN][(h >> 12) % 10];
-    for (auto& ch : n) ch = char(tolower(ch));
-    n[0] = char(toupper(n[0]));
     return n;
 }
 
@@ -102,7 +93,7 @@ Kingdom* World::secede(Village& rebel, int radius) {
     const uint16_t old = k.id;
     for (auto& v : villages)
         if (v.alive && v.kingdom == old && (&v == &rebel || (&v != seat && (v.x - rebel.x) * (v.x - rebel.x) + (v.y - rebel.y) * (v.y - rebel.y) < radius * radius)))
-            v.kingdom = nk.id;
+            v.kingdom = nk.id, v.faith = nk.faith ? nk.faith : v.faith; // a schism takes the rebels' villages with it
     kingdoms.push_back(nk); // deque: existing references stay valid
     return &kingdoms.back();
 }
@@ -226,6 +217,7 @@ Village* World::foundVillage(Kind kind, int x, int y, uint16_t kid, bool planned
     v.name = makeName(kind);
     villages.push_back(v);
     Village& r = villages.back();
+    cultureInit(r);
     Kingdom& k = kingdoms[kid - 1];
     if (k.name.empty()) {
         char buf[64];
@@ -239,6 +231,7 @@ Village* World::foundVillage(Kind kind, int x, int y, uint16_t kid, bool planned
 
 void World::destroyVillage(Village& v, const char* why) {
     if (!v.planned) addLog(v.name + " " + why, float(v.x), float(v.y));
+    loseBooks(v, false);
     v.alive = false;
     for (int i : v.blds)
         if (own[i] == v.id && bld[i]) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
@@ -315,6 +308,7 @@ void World::sorcerersAct() {
 void World::stepVillage(Village& v) {
     std::erase_if(v.blds, [&](int i) { return own[i] != v.id || bld[i] == B_NONE || bld[i] == B_RUIN; });
     v.houses = v.farms = v.mills = v.towers = v.docks = v.mines = v.libraries = 0;
+    v.temples = v.barracks = v.markets = v.wells = v.dummies = v.stockpiles = v.bonfires = v.spires = v.batteries = v.statues = 0; // these used to pile up on every step (and were lost on load)
     bool hall = false;
     for (int i : v.blds) {
         v.houses += bld[i] == B_HOUSE, v.farms += bld[i] == B_FARM, hall |= bld[i] == B_HALL;
@@ -327,6 +321,7 @@ void World::stepVillage(Village& v) {
         return;
     }
     if (v.pop == 0) return destroyVillage(v, "lies abandoned");
+    cultureVillageStep(v);
     if (tick - v.distTick > 3000) buildField(v);
     if (!hall && v.wood >= 10 && !fire[idx(v.x, v.y)] && passable(kinds[K_HUMAN], float(v.x), float(v.y))) v.wood -= 10, raiseHall(v);
 
@@ -422,18 +417,8 @@ void World::stepVillage(Village& v) {
         }
     }
     v.food += 0.25f * float(v.markets) + (v.stockpiles ? 0.02f * float(v.pop) : 0.f); // traders bring goods; a stockpile wastes less
-    if (v.libraries && rng.chance(0.02f) && v.pop >= 6) { // a scholar finishes a book
-        static const char* form[] = {"Songs of the ", "A History of the ", "The Art of ", "Tales from the ", "The Book of ", "Lessons of the "};
-        static const char* adj[] = {"Salt", "Silent", "Golden", "Long", "Hollow", "Iron", "Thousand", "Last", "First", "Wandering"};
-        static const char* noun[] = {"Tide", "Hearth", "Harvest", "Crown", "Stars", "Road", "Forge", "Mountain", "Ashes", "Seasons"};
-        ++v.books, realm.lore += 30.f;
-        const std::string title = std::string(form[rng.below(6)]) + adj[rng.below(10)] + " " + noun[rng.below(10)];
-        if (v.books % 4 == 1) addLog(v.name + " wrote \"" + title + "\"", float(v.x), float(v.y)); // only now and then: they write a lot
-    }
-    if (!v.libraries && v.books > 0) { // the library is gone, and the books with it
-        addLog("The library of " + v.name + " was lost, and " + std::to_string(v.books) + " books with it", float(v.x), float(v.y));
-        v.books = 0;
-    }
+    if (v.libraries && v.pop >= 6 && rng.chance(0.02f * (v.culture && (cultures[v.culture - 1].traits & CT_LOREKEEPERS) ? 1.7f : 1.f) * (v.faith && (religions[v.faith - 1].traits & FT_TEXTS) ? 1.3f : 1.f))) writeBook(v); // a scholar finishes a book
+    if (!v.libraries && v.books > 0) loseBooks(v, true); // the library is gone, and the books with it
     realm.lore += 0.04f * float(v.books); // learning accumulates
     for (int i : v.blds)
         if (bld[i] == B_WONDER) realm.lore += 12; // a wonder keeps a realm's scholars busy
@@ -536,7 +521,7 @@ void World::stepVillage(Village& v) {
     if (rules.civBabies && roomForPeople() && v.pop < room && v.adults >= 2 && v.food > v.pop * 1.2f + 3 &&
         tick - v.lastBirth >= f.birthEvery * 2 / std::max(1, v.adults / 8)) {
         if (Creature* c = spawn(Kind(v.kind), v.x + 0.5f, v.y + 0.5f, false)) {
-            c->village = v.id, v.food -= 3, v.lastBirth = tick, ++births[v.kind];
+            c->village = v.id, c->cult = v.culture, v.food -= 3, v.lastBirth = tick, ++births[v.kind];
             uint16_t pa = 0, pb = 0, fa = 0; // two villagers picked at random are the parents
             uint32_t ia = 0, ib = 0;
             const Creature *p1 = nullptr, *p2 = nullptr;
@@ -547,7 +532,7 @@ void World::stepVillage(Village& v) {
                 auto mix = [&](uint8_t Creature::*f) { const float m = p2 ? (float(p1->*f) + float(p2->*f)) * 0.5f : float(p1->*f); return uint8_t(std::clamp(m * 0.85f + 7.5f + rng.range(-12.f, 12.f), 5.f, 100.f)); };
                 c->intel = mix(&Creature::intel), c->warfare = mix(&Creature::warfare), c->steward = mix(&Creature::steward);
             }
-            if (ia) lineage.push_back({c->id, ia, ib});
+            if (ia) lineage.push_back({c->id, ia, ib, v.culture});
             c->traits = inherit(pa, pb), c->hp = maxHp(*c);
             if (fa) c->fam = fa;
         }
@@ -599,6 +584,7 @@ void World::stepVillage(Village& v) {
 
     if (v.capture >= 30 && kingdom(v.captor) && v.captor != v.kingdom) {
         addLog(kingdoms[v.captor - 1].name + " captured " + v.name, float(v.x), float(v.y));
+        lootBooks(v, v.captor); // the soldiers carry the library away
         v.kingdom = v.captor, v.capture = 0, v.attack = 0;
     } else
         v.capture = std::max(0, v.capture - 3);
@@ -673,6 +659,7 @@ void World::diplomacy() {
         for (uint16_t o : k.allies) // allies share a faith: the smaller realm now and then takes up the larger one's
             if (kingdoms[o - 1].pop > k.pop && kingdoms[o - 1].creed != k.creed && rng.chance(0.08f)) {
                 k.creed = kingdoms[o - 1].creed, k.faith = kingdoms[o - 1].faith;
+                for (auto& v : villages) if (v.alive && v.kingdom == k.id) v.faith = k.faith;
                 addLog(k.name + " adopted the " + kCreedNames[k.creed] + " of " + kingdoms[o - 1].name, 0, 0);
             }
         // The nearest village of another realm that fits, within marching distance.
@@ -769,6 +756,7 @@ void World::stepCiv() {
     if (rules.diplomacy && rules.borderTheft && tick % (YEAR / 2) == 0) stealBorders();
     if (tick % (YEAR / 4) == 0) trade();
     if (tick % YEAR == 0) yearlyRecords(), researchAll();
+    cultureStep();
     if (log.size() > 400) log.erase(log.begin(), log.begin() + 200);
 }
 
@@ -1004,6 +992,7 @@ void World::trade() {
                 const float mult = rich->kind == K_SANDSTRIDER || poor->kind == K_SANDSTRIDER ? 2.f : 1.f; // desert caravans carry twice as much
                 const float amount = std::min(20.f * mult, (rich->food - poor->food) * 0.3f * mult);
                 rich->food -= amount, poor->food += amount * 0.9f, rich->stone += 3, poor->wood += 3;
+                shareBooks(*rich, *poor);
                 if (rng.chance(0.2f)) addLog("Caravans from " + rich->name + " reached " + poor->name, float(poor->x), float(poor->y));
             }
         }
@@ -1011,15 +1000,26 @@ void World::trade() {
 }
 
 
-uint16_t World::newReligion(uint8_t creed) {
+uint16_t World::newReligion(uint8_t creed, uint16_t parent) {
     static const char* pat[CREEDS][4] = {
         {"Rite of the ", "Golden ", "Green ", "Ripening "}, {"Cult of the ", "Red ", "Iron ", "Crowned "},
         {"Faith of the ", "Salt ", "Deep ", "Grey "}, {"Way of the ", "Open ", "Silver ", "Quiet "}, {"Vigil of the ", "Gentle ", "Pale ", "Healing "}};
     static const char* noun[CREEDS][3] = {{"Sheaf", "Field", "Furrow"}, {"Blade", "Banner", "Wolf"}, {"Tide", "Wave", "Gull"}, {"Book", "Lamp", "Mind"}, {"Hand", "Dove", "Lantern"}};
+    static const uint8_t favoured[CREEDS] = {FT_HARVEST, FT_MARTYR, FT_RAIN, FT_TEXTS, FT_HEALING}; // what each creed's faiths tend to bless
     const int c = creed % CREEDS;
     Religion r;
-    r.creed = uint8_t(c);
+    r.creed = uint8_t(c), r.parent = parent;
     r.name = std::string(pat[c][0]) + pat[c][1 + rng.below(3)] + noun[c][rng.below(3)];
+    if (parent && parent <= religions.size()) { // a schism keeps its parent's blessings, with one swapped
+        r.traits = religions[parent - 1].traits;
+        const uint8_t bit = uint8_t(1u << rng.below(FTRAITS));
+        r.traits = uint8_t(r.traits & bit && (r.traits & ~bit) ? r.traits & ~bit : r.traits | bit);
+        r.name = (rng.chance(0.5f) ? "New " : "Reformed ") + r.name;
+    } else {
+        r.traits = rng.chance(0.6f) ? favoured[c] : uint8_t(1u << rng.below(FTRAITS));
+        if (rng.chance(0.35f)) r.traits |= uint8_t(1u << rng.below(FTRAITS));
+    }
+    r.holy = uint8_t(rng.below(4));
     if (religions.size() >= 300) return uint16_t(religions.size()); // too many faiths: reuse the newest
     religions.push_back(r);
     return uint16_t(religions.size());

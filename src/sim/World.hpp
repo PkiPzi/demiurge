@@ -24,7 +24,7 @@ extern const TileDef kTiles[T_COUNT];
 enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
 constexpr uint64_t FOLK_MASK = ((1ull << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
-enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY };
+enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_SHRINE };
 enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER };
 enum Carry : uint8_t { C_NONE, C_FOOD, C_WOOD, C_STONE };
 struct KindDef {
@@ -67,6 +67,7 @@ struct Family { // a bloodline; with enough living members it becomes a clan
 };
 struct Lineage { // who a villager's parents were; only people born in villages have one (founders and settlers' children of founders start the tree)
     uint32_t id, mother, father;
+    uint16_t cult;
 };
 // Plots (from the wiki): realms scheme in secret before they act. With the plots law on, alliances, wars and peace talks are plots that
 // take a few years to ripen; a ruler's diplomacy speeds them, and they fail if circumstances change.
@@ -79,10 +80,50 @@ struct Plot {
     float progress = 0;               // 0..60
     int64_t start = 0;
 };
+// Faiths grant their followers blessings (traits); a holy day each year the faith casts them, and temples and shrines spread the faith to neighbours.
+enum FaithTrait : uint8_t { FT_HARVEST = 1, FT_RAIN = 2, FT_MARTYR = 4, FT_HEALING = 8, FT_TEXTS = 16, FT_WARD = 32 };
+constexpr int FTRAITS = 6;
+extern const char* const kFaithTraitNames[FTRAITS];
+extern const char* const kFaithTraitHelp[FTRAITS];
 struct Religion { // a faith: a named expression of one of the creeds
     std::string name;
     uint8_t creed = 0;
-    int followers = 0; // people in realms that hold it
+    int followers = 0; // people in villages that follow it
+    uint8_t traits = 0, holy = 0; // FaithTrait bits; the season (0-3) of its holy day
+    uint16_t parent = 0;          // 1-based faith it split from, 0 = original
+};
+
+// Cultures: a people's ways, apart from the realm. A culture has a language (syllables that name its villages and the people born into it, drifting over
+// the years), culture traits, and a yearly festival. It spreads between neighbouring villages (bonfires and temples carry it); two cultures in one realm chafe.
+enum CultureTrait : uint16_t { CT_HEARTH = 1, CT_SEAFARERS = 2, CT_LOREKEEPERS = 4, CT_MARTIAL = 8, CT_CRAFT = 16, CT_PILGRIMS = 32, CT_HOSPITABLE = 64, CT_FESTIVE = 128, CT_HERBWISE = 256, CT_PROUD = 512 };
+constexpr int CTRAITS = 10;
+extern const char* const kCultureTraitNames[CTRAITS];
+extern const char* const kCultureTraitHelp[CTRAITS];
+extern const char* const kSeasonNames[4];
+extern const char* const kFestivalNames[4];
+struct Tongue { char syl[10][6]; }; // ten lower-case syllables
+struct Culture {
+    std::string name;
+    uint8_t kind = 0;            // the people it belongs to
+    uint16_t traits = 0;         // CultureTrait bits (2-4)
+    uint8_t festSeason = 0;      // season (0 spring .. 3 winter) of its festival
+    uint16_t parent = 0;         // 1-based culture it branched from
+    int64_t founded = 0;
+    std::vector<Tongue> eras;    // the language, one entry per drift; a person's name uses the era they were born in
+    std::vector<uint32_t> eraFrom; // creature id at which each era began
+    int villages = 0, people = 0;  // recounted every year, saved only for the window
+};
+// Books: written in libraries, with a topic that gives the village (and its realm) a bonus while shelved; copies travel with caravans; fire and war lose them.
+enum BookTopic : uint8_t { BK_FARMING, BK_WAR, BK_MEDICINE, BK_SEA, BK_TECH, BK_ARCANE, BK_HISTORY, BK_FAITH, BK_COUNT };
+enum BookState : uint8_t { BS_SHELVED, BS_CARRIED, BS_LOST, BS_BURNED };
+extern const char* const kBookTopicNames[BK_COUNT];
+extern const char* const kBookTopicHelp[BK_COUNT];
+struct Book {
+    std::string title;
+    uint32_t author = 0;   // creature id of the writer
+    uint16_t home = 0, at = 0, culture = 0; // village that wrote it, village it is in (or travelling to), culture of its writer
+    uint8_t topic = 0, state = 0, kind = 0; // BookTopic, BookState, the author's people
+    int64_t written = 0, arrive = 0;
 };
 
 enum Gene : uint8_t { GN_FECUND = 1, GN_LONG = 2, GN_HEAL = 4, GN_FENIX = 8, GN_FLUTTER = 16, GN_SMALL = 32 };
@@ -135,6 +176,7 @@ struct Creature {
     uint16_t traits; // bit per Trait
     bool sail;       // a settler crossing the sea: may move over deep water until it lands
     uint16_t frozen; // ticks left in stasis: it neither moves, eats nor ages
+    uint16_t cult;   // 1-based index into World::cultures: the culture it was raised in (its name is spoken in that tongue)
     uint8_t dip;     // diplomacy skill 0..100: how well it talks, trades and holds a crown
     uint16_t fam;    // 1-based index into World::families
     uint16_t relic;  // 1-based index into World::relics: a hero's named weapon
@@ -182,6 +224,7 @@ struct FolkDef {
     const char* blurb;
 };
 extern const FolkDef kFolk[K_COUNT - K_HUMAN];
+extern const char* kSyllables[K_COUNT - K_HUMAN][10]; // each people's base syllables; cultures speak shifted versions of them
 inline bool isFolk(int kind) { return kind >= K_HUMAN; }
 inline bool isMonster(int kind) { return kind == K_DRAGON || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
 
@@ -204,6 +247,8 @@ struct Village {
     int books = 0;        // written in its library
     int libraries = 0;    // recounted every village step, not saved
     int temples = 0, barracks = 0, markets = 0, wells = 0, dummies = 0, stockpiles = 0, bonfires = 0, spires = 0, batteries = 0; // recounted every village step, not saved
+    uint16_t culture = 0, faith = 0; // 1-based indices into World::cultures and World::religions: what its people live by and believe
+    uint16_t festival = 0;           // ticks of festival left (everyone is merrier)
     int statues = 0;      // likewise: monuments to fallen heroes, each makes the people prouder (and more loyal)
     float joySum = 0;     // summed over its people every tick, not saved
     uint16_t parent = 0;  // village its settlers came from
@@ -250,7 +295,7 @@ struct Kingdom {
 enum Power : uint8_t {
     P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
-    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_COUNT
+    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_PROPHET, P_FESTIVAL, P_TOME, P_BABEL, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
 extern const char* const kAgeNames[4];
@@ -376,8 +421,9 @@ struct World {
     Kingdom* kingdom(uint16_t id) { return id && kingdoms[id - 1].alive ? &kingdoms[id - 1] : nullptr; }
     uint16_t kingdomOf(const Creature& c) { Village* v = village(c.village); return v ? v->kingdom : 0; }
     // Names are derived from the creature's id, so they cost no memory and survive saving.
-    static std::string nameOf(const Creature& c);
-    static std::string nameFor(uint32_t id, int kind); // the same name from an id, so the dead can still be named
+    // (not static any more: a culture's tongue shapes the names of those born into it, so they need the world; Culture.cpp)
+    std::string nameOf(const Creature& c) const { return nameFor(c.id, c.kind, c.cult); }
+    std::string nameFor(uint32_t id, int kind, uint16_t cult = 0) const; // the same name from an id, so the dead can still be named
     float season() const { return rules.foreverCold ? 0.875f : float(tick % YEAR) / YEAR; } // 0 spring, .25 summer, .5 autumn, .75 winter
     void traceRoad(Village& v);
     void crown(Creature& c);
@@ -400,10 +446,26 @@ struct World {
         return it != lineage.end() && it->id == id ? &*it : nullptr;
     }
     std::vector<Religion> religions;
+    std::vector<Culture> cultures;
+    std::vector<Book> books;
+    // Culture, faith and books (Culture.cpp)
+    uint16_t newCulture(uint8_t kind, uint16_t parent); // a new culture, or a daughter that speaks a shifted tongue of its parent
+    void cultureInit(Village& v);                       // a new village takes its realm's culture and faith (or founds its own)
+    void cultureVillageStep(Village& v);                // traits, faith blessings, friction, festival and books for one village step
+    void cultureStep();                                 // festivals, holy days, spread and drift on the quarter days
+    void festivalFor(Village& v, float mult);           // a village holds its culture's festival
+    void holyDayFor(Village& v, const Religion& r);     // a village receives its faith's blessings
+    uint16_t realmCulture(uint16_t kingdom) const;      // the culture most of a realm's people share
+    void culturePower(Power p, int cx, int cy, int r);  // prophet, festival, tome and Babel
+    void writeBook(Village& v, int topic = -1);
+    void loseBooks(Village& v, bool burned);
+    void lootBooks(Village& v, uint16_t captor);
+    void shareBooks(Village& from, Village& to);
+    int buildingsOf(const Village& v, Bld b) const;
     std::vector<std::string> relics;
     War* activeWar(uint16_t a, uint16_t b);
     void warLoss(uint16_t victimRealm, uint16_t killerRealm);
-    uint16_t newReligion(uint8_t creed);
+    uint16_t newReligion(uint8_t creed, uint16_t parent = 0);
     uint16_t newFamily(uint8_t kind);
     void yearlyRecords(); // counts families, clans and followers
     void maybeBranch(Creature& kid, const Creature& parent); // a newborn animal may found a new subspecies
@@ -463,7 +525,7 @@ private:
     bool place(Village& v, Bld b);
     void claim(Village& v, int cx, int cy, int r);
     void raiseHall(Village& v);
-    std::string makeName(int kind);
+    std::string makeName(int kind, uint16_t culture = 0);
 };
 
 } // namespace dm

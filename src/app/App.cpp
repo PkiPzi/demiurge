@@ -1180,7 +1180,7 @@ void App::drawWorld() {
         const KindDef& hk = w.kinds[hover->kind];
         ImVec2 p = toScreen(hover->x, hover->y);
         shadowText(ImGui::GetFont(), ImGui::GetFontSize() * 0.85f, {p.x, p.y - hk.size * zoom * 2.2f - ImGui::GetFontSize()}, IM_COL32(255, 240, 200, 255),
-                   isFolk(hover->kind) ? World::nameOf(*hover).c_str() : hk.name);
+                   isFolk(hover->kind) ? w.nameOf(*hover).c_str() : hk.name);
     }
     // Ambience: flocks of birds by day, drifting snow in winter. Pure decoration, computed from the clock.
     if (zoom >= 4 && nightAmt < 0.5f)
@@ -1707,7 +1707,7 @@ void App::drawUi() {
         }
         ImGui::PushFont(bold);
         if (realm && realm->king == c.id) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kAccent), ICON_TROPHY "  %s", realm->kingName.c_str());
-        else if (isFolk(c.kind)) ImGui::Text("%s the %s", World::nameOf(c).c_str(), k.name);
+        else if (isFolk(c.kind)) ImGui::Text("%s the %s", w.nameOf(c).c_str(), k.name);
         else if (c.sub && c.sub <= w.subspecies.size()) ImGui::Text("%s #%u", w.subspecies[c.sub - 1].name.c_str(), c.id);
         else ImGui::Text("%s #%u", k.name, c.id);
         ImGui::PopFont();
@@ -1785,7 +1785,7 @@ void App::drawUi() {
         auto fav = std::find_if(favs.begin(), favs.end(), [&](const Fav& f) { return f.id == c.id; });
         bool starred = fav != favs.end();
         if (ImGui::Checkbox(ICON_STAR "  Favourite", &starred)) {
-            if (starred) favs.push_back({c.id, isFolk(c.kind) ? World::nameOf(c) + " the " + k.name : std::string(k.name) + " #" + std::to_string(c.id)});
+            if (starred) favs.push_back({c.id, isFolk(c.kind) ? w.nameOf(c) + " the " + k.name : std::string(k.name) + " #" + std::to_string(c.id)});
             else favs.erase(fav);
         }
         ImGui::SetItemTooltip("Keeps them in the list under the minimap and tells you when they die.");
@@ -1994,7 +1994,7 @@ void App::drawUi() {
                 const Creature* who = nullptr;
                 for (const Creature& c : w.cr)
                     if (c.id == id && !c.dead) who = &c;
-                const std::string label = std::string(role) + World::nameFor(id, kind) + (who ? "" : "  (gone)");
+                const std::string label = std::string(role) + w.nameFor(id, kind, who ? who->cult : uint16_t(0)) + (who ? "" : "  (gone)");
                 if (who) {
                     if (ImGui::Selectable(label.c_str())) selected = id, camX = who->x, camY = who->y, follow = false;
                 } else
@@ -2027,7 +2027,7 @@ void App::drawUi() {
             if (!w.parentsOf(treeId)) ImGui::TextDisabled("  A founder: no known parents.");
             ImGui::Separator();
             ImGui::PushFont(bold);
-            ImGui::Text("%s the %s", World::nameFor(treeId, kind).c_str(), kKinds[kind].name);
+            ImGui::Text("%s the %s", w.nameFor(treeId, kind, root ? root->cult : uint16_t(0)).c_str(), kKinds[kind].name);
             ImGui::PopFont();
             ImGui::Separator();
             ImGui::TextDisabled("Descendants");
@@ -2100,7 +2100,7 @@ void App::drawUi() {
                     const Creature& c = *rows[i].c;
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
-                    if (ImGui::Selectable((World::nameOf(c) + "##r" + std::to_string(c.id)).c_str(), c.id == selected, ImGuiSelectableFlags_SpanAllColumns)) selected = c.id, camX = c.x, camY = c.y, follow = false;
+                    if (ImGui::Selectable((w.nameOf(c) + "##r" + std::to_string(c.id)).c_str(), c.id == selected, ImGuiSelectableFlags_SpanAllColumns)) selected = c.id, camX = c.x, camY = c.y, follow = false;
                     ImGui::TableNextColumn(), ImGui::TextUnformatted(kKinds[c.kind].name);
                     ImGui::TableNextColumn(), ImGui::Text("%.0f", c.age);
                     ImGui::TableNextColumn(), ImGui::Text("%d", c.intel);
@@ -2160,7 +2160,7 @@ void App::drawUi() {
                 if (isFolk(c.kind) && (!elder || c.age > elder->age)) elder = &c;
                 if (c.kills && (!deadliest || c.kills > deadliest->kills)) deadliest = &c;
             }
-            auto who = [&](const Creature& c) { return isFolk(c.kind) ? World::nameOf(c) + " the " + kKinds[c.kind].name : std::string(kKinds[c.kind].name); };
+            auto who = [&](const Creature& c) { return isFolk(c.kind) ? w.nameOf(c) + " the " + kKinds[c.kind].name : std::string(kKinds[c.kind].name); };
             auto row = [&](const char* label, const Creature* c, const std::string& detail) {
                 ImGui::TextDisabled("%s", label);
                 ImGui::SameLine(170 * scale);

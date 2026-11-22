@@ -399,6 +399,7 @@ uint64_t World::hash() const {
     auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ULL; };
     for (uint8_t t : tile) mix(t);
     for (auto& c : cr) mix(uint64_t(c.x * 16) << 20 | uint64_t(c.y * 16) << 4 | c.kind);
+    mix(books.size() << 20 | cultures.size() << 10 | religions.size());
     return h;
 }
 

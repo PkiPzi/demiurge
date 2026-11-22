@@ -8,7 +8,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 33; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 34; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -63,7 +63,7 @@ static bool archive(World& w, Archive& a) {
         a.pod(v.id), a.pod(v.kingdom), a.pod(v.kind), a.pod(v.alive), a.pod(v.planned), a.pod(v.overseas), a.pod(v.tier), a.pod(v.x), a.pod(v.y);
         a.pod(v.pop), a.pod(v.adults), a.pod(v.houses), a.pod(v.farms), a.pod(v.food), a.pod(v.wood), a.pod(v.stone);
         a.str(v.name), a.pod(v.founded), a.pod(v.lastBirth), a.pod(v.lastSettle), a.pod(v.lastMigrant), a.pod(v.loyalty), a.pod(v.books), a.pod(v.arms);
-        a.pod(v.rare), a.pod(v.metal), a.pod(v.parent), a.pod(v.attack), a.pod(v.captor), a.pod(v.capture), a.vec(v.blds), a.vec(v.dist), a.pod(v.distTick);
+        a.pod(v.culture), a.pod(v.faith), a.pod(v.festival), a.pod(v.rare), a.pod(v.metal), a.pod(v.parent), a.pod(v.attack), a.pod(v.captor), a.pod(v.capture), a.vec(v.blds), a.vec(v.dist), a.pod(v.distTick);
     });
     a.each(w.kingdoms, [&](Kingdom& k) {
         a.pod(k.id), a.pod(k.kind), a.pod(k.alive), a.pod(k.r), a.pod(k.g), a.pod(k.b);
@@ -73,7 +73,9 @@ static bool archive(World& w, Archive& a) {
     a.each(w.wars, [&](War& x) { a.pod(x.a), a.pod(x.b), a.pod(x.start), a.pod(x.end), a.pod(x.lossA), a.pod(x.lossB), a.str(x.name); });
     a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots);
     a.each(w.families, [&](Family& f) { a.str(f.name), a.pod(f.kind), a.pod(f.members), a.pod(f.clan); });
-    a.each(w.religions, [&](Religion& r) { a.str(r.name), a.pod(r.creed), a.pod(r.followers); });
+    a.each(w.religions, [&](Religion& r) { a.str(r.name), a.pod(r.creed), a.pod(r.followers), a.pod(r.traits), a.pod(r.holy), a.pod(r.parent); });
+    a.each(w.cultures, [&](Culture& c) { a.str(c.name), a.pod(c.kind), a.pod(c.traits), a.pod(c.festSeason), a.pod(c.parent), a.pod(c.founded), a.vec(c.eras), a.vec(c.eraFrom), a.pod(c.villages), a.pod(c.people); });
+    a.each(w.books, [&](Book& b) { a.str(b.title), a.pod(b.author), a.pod(b.home), a.pod(b.at), a.pod(b.culture), a.pod(b.topic), a.pod(b.state), a.pod(b.kind), a.pod(b.written), a.pod(b.arrive); });
     a.each(w.relics, [&](std::string& n) { a.str(n); });
     a.each(w.log, [&](LogEntry& e) { a.pod(e.tick), a.str(e.text), a.pod(e.x), a.pod(e.y); });
     return a.ok;
@@ -124,6 +126,11 @@ bool World::load(const std::string& path) {
         for (uint16_t o : w.kingdoms[i].wars) ok &= o >= 1 && o <= w.kingdoms.size();
         for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
     }
+    for (auto& v : w.villages) ok &= v.culture <= w.cultures.size() && v.faith <= w.religions.size();
+    for (auto& c : w.cr) ok &= c.cult <= w.cultures.size();
+    for (auto& r : w.religions) ok &= r.parent <= w.religions.size() && r.creed < CREEDS;
+    for (auto& c : w.cultures) ok &= isFolk(c.kind) && c.kind < K_COUNT && !c.eras.empty() && c.eras.size() == c.eraFrom.size() && c.parent <= w.cultures.size();
+    for (auto& b : w.books) ok &= b.topic < BK_COUNT && b.state <= BS_BURNED && b.at <= w.villages.size() && b.home <= w.villages.size() && b.kind < K_COUNT;
     for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;
     if (!ok) { std::fprintf(stderr, "save check: village or realm table is out of range\n"); return false; }
     w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
