@@ -215,6 +215,10 @@ void World::mintOutlaws() {
         if (!pick) continue;
         pick->village = 0, pick->follow = 0, pick->job = J_IDLE, pick->carry = C_NONE, pick->st[ST_OUTLAW] = 60000;
         addLog(nameOf(*pick) + " left " + v.name + " to live as an outlaw", pick->x, pick->y);
+        if (pop[K_BANDITLORD] < 3 && rng.chance(0.06f)) { // now and then the outlaw becomes a lord with a gang (Beasts.cpp)
+            pick->kind = K_BANDITLORD, pick->hp = maxHp(*pick), pick->fam = 0, pick->relic = 0, pick->st[ST_OUTLAW] = 0;
+            addLog("An outlaw rose to lead a gang of bandits", pick->x, pick->y);
+        }
     }
 }
 

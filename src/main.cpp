@@ -98,9 +98,14 @@ static void report(const World& w) {
     {
         static const char* bn[] = {"", "hall", "house", "farm", "ruin", "mill", "tower", "dock", "mine", "wonder", "monolith", "library", "statue", "temple", "barracks", "market", "well", "dummy", "stockpile", "bonfire", "spire", "battery"};
         int counts[sizeof bn / sizeof bn[0]] = {};
-        for (uint8_t b : w.bld) ++counts[std::min<size_t>(b, sizeof bn / sizeof bn[0] - 1)];
+        int wild[4] = {}; // ant mounds in three stages, dragon nests
+        for (uint8_t b : w.bld) {
+            if (b < sizeof bn / sizeof bn[0]) ++counts[b];
+            else if (b >= B_MOUND1 && b <= B_NEST) ++wild[b - B_MOUND1];
+        }
         std::printf("\n  BLDS ");
         for (size_t i = 1; i < sizeof bn / sizeof bn[0]; ++i) std::printf("%s=%d ", bn[i], counts[i]);
+        std::printf("mound=%d/%d/%d nest=%d ", wild[0], wild[1], wild[2], wild[3]);
     }
     int gearN[3] = {};
     for (auto& v : w.villages) gearN[v.alive && !v.planned ? v.gear() : 0] += v.alive && !v.planned;
@@ -344,6 +349,46 @@ static int selfTest() {
         for (int i = 0; i < 20000; ++i) h.step();
         for (uint8_t t : h.tile) fungus1 += t == T_FUNGUS;
         CHECK(fungus1 > fungus0 + 3);
+    }
+    { // colonies, bosses and the dragon life cycle
+        World z;
+        z.generate(80, 60, 9, false);
+        z.rules.storms = false, z.rules.hunger = false; // no prey here, so the drake must not starve
+        z.paint(40, 30, 16, T_GRASS);
+        Creature* egg = z.spawn(K_DRAGONEGG, 40.5f, 30.5f);
+        CHECK(egg);
+        const uint32_t eggId = egg->id;
+        for (int i = 0; i < 3 * YEAR + 20; ++i) z.step();
+        bool drake = false;
+        for (auto& c : z.cr) drake |= c.id == eggId && c.kind == K_DRAKE; // the egg hatched
+        CHECK(drake);
+        for (int i = 0; i < 7 * YEAR; ++i) z.step();
+        bool grown = false;
+        for (auto& c : z.cr) grown |= c.id == eggId && c.kind == K_DRAGON; // and the drake grew up
+        CHECK(grown);
+        World m;
+        m.generate(80, 60, 9, false);
+        m.rules.storms = false;
+        m.paint(40, 30, 16, T_GRASS);
+        for (int i = 0; i < 4; ++i) m.spawn(K_ANT, 40.f + i, 30.f);
+        for (int i = 0; i < 3 * YEAR; ++i) m.step();
+        int mounds = 0;
+        for (uint8_t b : m.bld) mounds += b >= B_MOUND1 && b <= B_MOUND3;
+        CHECK(mounds >= 1 && m.pop[K_ANT] >= 3); // ants founded a colony
+        const std::string mf = "/tmp/demiurge-selftest-beasts.dmg";
+        CHECK(m.save(mf));
+        World l;
+        CHECK(l.load(mf) && l.hash() == m.hash());
+        World t;
+        t.generate(80, 60, 9, false);
+        t.rules.storms = false;
+        t.paint(40, 30, 16, T_GRASS);
+        t.spawn(K_BROODMASS, 40.5f, 30.5f);
+        int f0 = 0, f1 = 0;
+        for (uint8_t x : t.tile) f0 += x == T_FUNGUS;
+        for (int i = 0; i < 2 * YEAR; ++i) t.step();
+        for (uint8_t x : t.tile) f1 += x == T_FUNGUS;
+        CHECK(f1 > f0 + 3 && t.pop[K_MUTANT] >= 1); // the brood mass spreads mycelium and breeds mutants
     }
     std::puts("selftest ok");
     return 0;

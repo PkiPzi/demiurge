@@ -58,7 +58,7 @@ const KindDef kKinds[K_COUNT] = {
     {"Wolf", 120, 124, 134, 0.40f, 0.14f, 40, 12, 1.5f, 12, D_PREDATOR, false, 10, 1.f / 1400, 2600, 4,
      BIT(K_RABBIT) | BIT(K_DEER) | BIT(K_SHEEP) | BIT(K_SEAL), 0.5f}, // wolves leave people alone, or villagers hunt them to extinction
     {"Bear", 96, 62, 40, 0.55f, 0.09f, 90, 20, 3.f, 20, D_OMNIVORE, false, 12, 1.f / 1600, 4000, 2,
-     BIT(K_RABBIT) | BIT(K_DEER) | BIT(K_FISH) | BIT(K_BOAR), 1.f},
+     BIT(K_RABBIT) | BIT(K_DEER) | BIT(K_FISH) | BIT(K_BOAR) | BIT(K_ANT), 1.f},
     {"Fish", 250, 170, 90, 0.25f, 0.06f, 5, 5, 0.5f, 0, D_NONE, true, 3, 0.f, 700, 3, 0, 0.4f},
     // Monsters. Dragons fly, burn and eat anything; the undead hunt people and raise those they kill.
     {"Dragon", 200, 40, 40, 0.9f, 0.20f, 400, 200, 0, 40, D_PREDATOR, false, 16, 1.f / 600, 0, 0,
@@ -74,7 +74,7 @@ const KindDef kKinds[K_COUNT] = {
      BIT(K_DRAGON) | BIT(K_UNDEAD) | BIT(K_TROLL) | BIT(K_SERPENT) | BIT(K_WOLF) | BIT(K_BEAR), 0.2f},
     // Small wildlife: a fox hunts rabbits, frogs and snakes; a snake hunts rabbits and frogs; the rest graze or forage.
     {"Fox", 232, 130, 56, 0.30f, 0.15f, 18, 12, 1.5f, 4, D_PREDATOR, false, 8, 1.f / 1000, 900, 3, BIT(K_RABBIT) | BIT(K_FROG) | BIT(K_SNAKE) | BIT(K_CHICKEN), 0.5f},
-    {"Frog", 96, 180, 70, 0.20f, 0.10f, 6, 6, 0.5f, 0, D_GRAZER, false, 4, 1.f / 700, 400, 5, 0, 0.3f},
+    {"Frog", 96, 180, 70, 0.20f, 0.10f, 6, 6, 0.5f, 0, D_GRAZER, false, 4, 1.f / 700, 400, 5, BIT(K_ANT), 0.3f},
     {"Snake", 120, 160, 70, 0.26f, 0.09f, 14, 12, 1.f, 5, D_PREDATOR, false, 5, 1.f / 1200, 1100, 3, BIT(K_RABBIT) | BIT(K_FROG), 0.4f},
     {"Turtle", 90, 140, 90, 0.30f, 0.04f, 40, 80, 3.f, 0, D_GRAZER, false, 4, 1.f / 1500, 1500, 3, 0, 0.6f},
     {"Penguin", 50, 60, 80, 0.28f, 0.07f, 16, 20, 1.5f, 0, D_GRAZER, false, 5, 1.f / 900, 700, 4, 0, 0.5f},
@@ -87,7 +87,7 @@ const KindDef kKinds[K_COUNT] = {
     {"Crocodile", 84, 120, 70, 0.55f, 0.08f, 130, 40, 6, 14, D_PREDATOR, false, 8, 1.f / 1800, 2800, 2,
      BIT(K_FROG) | BIT(K_TURTLE) | BIT(K_DEER) | BIT(K_BOAR) | BIT(K_SHEEP) | FOLK_MASK, 1.2f},
     // Raccoons raid frogs, crabs and hen-houses; seals laze on the tundra; ostriches roam the plains and kick hard when cornered.
-    {"Raccoon", 150, 150, 160, 0.26f, 0.12f, 20, 12, 1.5f, 3, D_OMNIVORE, false, 7, 1.f / 1100, 1000, 3, BIT(K_FROG) | BIT(K_CRAB) | BIT(K_CHICKEN), 0.4f},
+    {"Raccoon", 150, 150, 160, 0.26f, 0.12f, 20, 12, 1.5f, 3, D_OMNIVORE, false, 7, 1.f / 1100, 1000, 3, BIT(K_FROG) | BIT(K_CRAB) | BIT(K_CHICKEN) | BIT(K_ANT), 0.4f},
     {"Seal", 120, 130, 150, 0.34f, 0.07f, 50, 25, 3.f, 0, D_GRAZER, false, 6, 1.f / 1500, 1400, 4, 0, 0.8f},
     {"Ostrich", 60, 56, 66, 0.42f, 0.14f, 70, 35, 3.f, 9, D_GRAZER, false, 9, 1.f / 1600, 1500, 3, 0, 1.f},
     // Crabzilla: a colossal crab from the wiki's roster of boss beasts. Slow, enormous, and it tramples whatever stands in its way.
@@ -103,6 +103,18 @@ const KindDef kKinds[K_COUNT] = {
     {"Evil mage", 170, 40, 50, 0.42f, 0.10f, 140, 150, 5, 0, D_PREDATOR, false, 12, 0.f, 0, 0, FOLK_MASK, 1.f},
     {"White mage", 244, 244, 250, 0.42f, 0.10f, 100, 200, 5, 0, D_NONE, false, 8, 0.f, 0, 0, 0, 1.f},
     {"Plague doctor", 60, 54, 70, 0.42f, 0.10f, 80, 120, 5, 0, D_NONE, false, 8, 0.f, 0, 0, 0, 1.f},
+    // Colonies, bosses and the dragon life cycle; their behaviour lives in Beasts.cpp. Ants forage for a mound that grows, soldiers swarm anything near it;
+    // the brood mass is a stationary tumour that spreads mycelium and breeds mutants; acid blobs dissolve the ground; dragons lay eggs in nests that hatch into drakes.
+    {"Ant", 112, 62, 40, 0.14f, 0.12f, 4, 3, 0.2f, 0, D_NONE, false, 6, 0.f, 2700, 0, 0, 0.05f},
+    {"Ant soldier", 190, 54, 38, 0.16f, 0.13f, 18, 4, 0.3f, 4, D_PREDATOR, false, 9, 0.f, 2700, 0, FOLK_MASK, 0.05f},
+    {"Brood mass", 172, 66, 108, 0.55f, 0.f, 600, 300, 1, 10, D_NONE, false, 5, 0.f, 0, 0, FOLK_MASK, 0.f},
+    {"Mutant", 150, 78, 142, 0.30f, 0.12f, 70, 6, 0.3f, 10, D_PREDATOR, false, 10, 0.f, 0, 0, FOLK_MASK | BIT(K_DEER) | BIT(K_BOAR) | BIT(K_RABBIT) | BIT(K_SHEEP) | BIT(K_WOLF) | BIT(K_BEAR) | BIT(K_HYENA) | BIT(K_FOX), 0.f},
+    {"Acid blob", 132, 220, 64, 0.30f, 0.06f, 120, 40, 3, 5, D_NONE, false, 8, 0.f, 2700, 0, FOLK_MASK | BIT(K_RABBIT) | BIT(K_DEER) | BIT(K_BOAR) | BIT(K_SHEEP) | BIT(K_FROG) | BIT(K_CHICKEN), 0.f},
+    {"Dragon egg", 222, 120, 64, 0.35f, 0.f, 30, 30, 0, 0, D_NONE, false, 0, 0.f, 0, 0, 0, 0.f}, // hatches after three years (half that on a nest tile)
+    {"Drake", 216, 96, 52, 0.38f, 0.15f, 170, 40, 2, 20, D_PREDATOR, false, 11, 1.f / 1400, 0, 0, BIT(K_RABBIT) | BIT(K_DEER) | BIT(K_WOLF) | BIT(K_BOAR) | BIT(K_SHEEP) | FOLK_MASK, 1.5f},
+    {"Leviathan", 36, 84, 138, 0.6f, 0.09f, 2400, 500, 100, 40, D_PREDATOR, true, 14, 1.f / 8000, 0, 0, BIT(K_FISH) | BIT(K_SERPENT) | BIT(K_TURTLE) | FOLK_MASK, 3.f},
+    {"Giant ape", 62, 56, 62, 0.5f, 0.11f, 650, 120, 30, 26, D_OMNIVORE, false, 9, 1.f / 3000, 0, 0, BIT(K_DEER) | BIT(K_BOAR) | BIT(K_WOLF) | BIT(K_BEAR) | BIT(K_HYENA) | BIT(K_CROC) | FOLK_MASK, 1.5f},
+    {"Bandit lord", 84, 62, 50, 0.4f, 0.12f, 320, 60, 20, 14, D_PREDATOR, false, 12, 1.f / 1500, 0, 0, FOLK_MASK, 1.f},
     // Peoples: fed from their village's stores, born in villages (cool/crowd unused).
     {"Human", 236, 196, 160, 0.36f, 0.11f, 30, 45, 5, 5, D_FOLK, false, 6, 1.f / 900, 0, 0, 0, 0.6f},
     {"Mossborn", 150, 210, 140, 0.34f, 0.12f, 32, 80, 7, 6, D_FOLK, false, 7, 1.f / 1100, 0, 0, 0, 0.6f},
@@ -280,7 +292,7 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
             x = bx, y = by;
         }
     }
-    if (wildlife) seedWildlife();
+    if (wildlife) seedWildlife(), seedBeasts();
     for (auto& c : cr) ++pop[c.kind];
 }
 
@@ -430,7 +442,7 @@ void World::stepTiles() {
         }
         if (fire[i] == 1) { // burnt out
             if (tile[i] == T_GRASS || tile[i] == T_FOREST) tile[i] = T_ASH, veg[i] = 0;
-            if (bld[i]) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
+            if (bld[i] && bld[i] < B_MOUND1) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
         }
         fire[i] = 0; // 0 already means rain put it out
         burning[b] = burning.back();
@@ -529,6 +541,7 @@ void World::think(Creature& c) {
         for (int n = 0; n < 12 && !roam(4); ++n) {}
         return;
     }
+    if (isBeast(c.kind) && beastThink(c)) return;
     if (k.diet == D_GRAZER) {
         Creature* threat = nullptr;
         float bd = k.sight * k.sight;
@@ -557,7 +570,7 @@ void World::think(Creature& c) {
                 hurt(*prey, isFolk(prey->kind) && prey->armor ? hit * (1.f - armorGuard(prey->armor, prey->aq)) : hit); // armour turns monsters' blows too
                 if (c.traits & TR_VENOM) prey->st[ST_POISON] = std::max<uint16_t>(prey->st[ST_POISON], 300);
                 addFx(FX_HIT, prey->x, prey->y, 0);
-                if (c.kind == K_DRAGON) // dragon fire
+                if (c.kind == K_DRAGON || c.kind == K_DRAKE) // dragon fire
                     for (int n = 0; n < 4; ++n) ignite(int(prey->x) + rng.below(5) - 2, int(prey->y) + rng.below(5) - 2);
                 if (prey->hp <= 0) {
                     prey->dead = true, ++c.kills, c.food = std::min(1.f, c.food + kinds[prey->kind].meat);
@@ -805,6 +818,7 @@ void World::step() {
                     break;
                 }
         }
+        if (isBeast(c.kind)) beastStep(c);
         if (((tick + c.id) & 7) == 0) think(c);
         if (k.diet != D_NONE || ((tick + c.id) & 1)) move(c); // fish are background life: half the steps
     }

@@ -8,7 +8,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 33; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 34; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -105,6 +105,7 @@ bool World::load(const std::string& path) {
     for (uint8_t t : w.tile) ok &= t < T_COUNT;
     if (!ok) std::fprintf(stderr, "save check: bad tile\n");
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
+    for (uint8_t b : w.bld) ok &= b <= B_NEST; // building ids, mounds and nests included
     for (int i : w.burning) ok &= i >= 0 && size_t(i) < n;
     for (auto& c : w.cr) {
         const bool good = c.kind < K_COUNT && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
