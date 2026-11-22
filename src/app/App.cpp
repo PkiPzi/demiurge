@@ -52,6 +52,7 @@ static const std::vector<Tool> kTabs[] = {
      {TL_TERRAIN, T_DESERT, "Desert", 0, "Hot sand. Nothing grows."},
      {TL_TERRAIN, T_GLOW, "Glowwood", 0, "Enchanted grove. Heals whoever walks in it, glows at night, creeps into forest."},
      {TL_TERRAIN, T_FUNGUS, "Mycelium", 0, "Fungal ground. Spreads slowly through the damp; hungrily once biomass overgrowth is on."},
+     {TL_TERRAIN, T_WALL, "Great wall", ICON_CUBES, "A towering wall nothing can cross, not even the winged. Paint it to split the land; paint grass over it, or use Remove walls in the World tab, to open the way."},
      {TL_TERRAIN, T_BLIGHT, "Blight", 0, "Sickens who walks on it and spreads over living land. Rain and blessings wash it out."},
      {TL_POWER, P_RAISE, "Raise land", ICON_UP, "Lifts the ground a step at a time: sea to shore to hills to peaks."},
      {TL_POWER, P_LOWER, "Lower land", ICON_DOWN, "Sinks the ground a step at a time, down to deep ocean."}},
@@ -172,7 +173,8 @@ struct App {
     std::string savePath, toast;
     double toastUntil = 0;
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
-    bool showBestiary = false;
+    bool showBestiary = false, showRoster = false;
+    int rosterRealm = 0;
     bool showRecords = false, spectate = false, wantShot = false, gliding = false;
     float glideX = 0, glideY = 0;
     double lastJump = 0;
@@ -392,7 +394,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
-    wantTree = opt.tree, showBestiary = opt.bestiary;
+    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
     return true;
@@ -554,7 +556,7 @@ void App::input() {
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) saveWorld();
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_L, false)) loadWorld(savePath);
         if (ImGui::IsKeyPressed(ImGuiKey_Space)) paused = !paused;
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 5; ++i)
             if (ImGui::IsKeyPressed(ImGuiKey(ImGuiKey_1 + i))) speed = i, paused = false;
         if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) brush = std::max(0, brush - 1);
         if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) brush = std::min(30, brush + 1);
@@ -1248,6 +1250,27 @@ void App::drawMenu() {
             startGame();
         }
         unaccent(true);
+        ImGui::Dummy({0, 6 * scale});
+        ImGui::Separator();
+        ImGui::TextDisabled("Arena: two realms behind a great wall");
+        static int westP = 0, eastP = 1, wallW = 6;
+        static const char* peoples[] = {"Humans", "Mossborn", "Cinderfolk", "Deepwrights", "Dawnkin", "Tidecallers", "Frostborn", "Sandstriders"};
+        ImGui::SetNextItemWidth(panelW * 0.36f);
+        ImGui::Combo("West", &westP, peoples, 8);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(panelW * 0.36f);
+        ImGui::Combo("East", &eastP, peoples, 8);
+        ImGui::SetNextItemWidth(panelW * 0.5f);
+        ImGui::SliderInt("Wall width", &wallW, 2, 14);
+        if (ImGui::Button(ICON_CUBES "   Create arena", big)) {
+            const uint64_t seed = newSeed > 0 ? uint64_t(newSeed) : uint64_t(SDL_GetTicksNS() % 1000000 + 1);
+            w.generate(dims[newSize][0], dims[newSize][1], seed, false);
+            w.generateBox(dims[newSize][0], dims[newSize][1], seed, Kind(K_HUMAN + westP), Kind(K_HUMAN + eastP), wallW);
+            worldChanged();
+            tool = kInspect;
+            startGame();
+        }
+        ImGui::SetItemTooltip("A flat mirrored box with one people on each side. Let it run at Max speed for a century or two, inspect the realms, then Remove every wall (World tab) and watch them meet.");
         if (ImGui::Button("Back", {-FLT_MIN, 34 * scale}) || esc) menuPage = 0;
     } else {
         ImGui::PushFont(bold), ImGui::Text("Load world"), ImGui::PopFont();
@@ -1308,12 +1331,13 @@ void App::drawUi() {
     ImGui::SetItemTooltip("World laws (L): every rule of the simulation as a switch");
     ImGui::SameLine();
     if (ImGui::Button(paused ? ICON_PLAY "  Resume" : ICON_PAUSE "  Pause")) paused = !paused;
-    static const char* speeds[] = {"1x", "3x", "10x", "40x"};
-    for (int i = 0; i < 4; ++i) {
+    static const char* speeds[] = {"1x", "3x", "10x", "40x", "Max"};
+    for (int i = 0; i < 5; ++i) {
         ImGui::SameLine();
         bool on = speed == i && !paused;
         if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(120, 92, 40, 255));
         if (ImGui::Button(speeds[i])) speed = i, paused = false;
+        if (i == 4) ImGui::SetItemTooltip("Runs as many steps as the machine can manage (key 5). For letting a world grow through the centuries.");
         if (on) ImGui::PopStyleColor();
     }
     ImGui::SameLine(0, 22 * scale);
@@ -1443,6 +1467,15 @@ void App::drawUi() {
         ImGui::SetItemTooltip("Shown at 1x and 3x speed only; faster than that it would flicker.");
         ImGui::SameLine();
         ImGui::Checkbox("Cloud shadows", &clouds);
+        {
+            int walls = 0;
+            for (uint8_t t : w.tile) walls += t == T_WALL;
+            ImGui::BeginDisabled(walls == 0);
+            if (ImGui::Button(ICON_CUBES "  Remove every wall")) { const int n = w.removeWalls(); toast = std::to_string(n) + " wall tiles torn down", toastUntil = ImGui::GetTime() + 4; }
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("Turns every Great wall tile to grass, so the realms on either side can meet.");
+            ImGui::SameLine(), ImGui::TextDisabled("%d wall tiles", walls);
+        }
         ImGui::SameLine();
         ImGui::Checkbox("Spectate", &spectate);
         ImGui::SetItemTooltip("The camera travels to wherever something just happened. Pan or scroll to take it back.");
@@ -1542,7 +1575,34 @@ void App::drawUi() {
                 if (w.subspecies[c.sub - 1].genes >> g & 1) ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.7f, 1.f), ICON_LEAF "  %s", kGeneNames[g]), ImGui::SetItemTooltip("%s", kGeneHelp[g]);
         ImGui::TextDisabled("%s, %.1f years old", c.age < k.adultAge ? "Young" : "Adult", c.age);
         if (c.kills) ImGui::SameLine(), ImGui::TextDisabled("  %d kill%s", c.kills, c.kills == 1 ? "" : "s");
-        if (isFolk(c.kind)) ImGui::TextDisabled("Diplomacy %d", int(c.dip));
+        if (isFolk(c.kind)) { // skills and kit: both can be edited, the god's own gene splicing for one person
+            static const ImVec4 qcol[Q_COUNT] = {{0.72f, 0.74f, 0.78f, 1}, {0.45f, 0.85f, 0.5f, 1}, {0.4f, 0.65f, 1.f, 1}, {0.75f, 0.5f, 1.f, 1}, {1.f, 0.62f, 0.2f, 1}};
+            auto skill = [&](const char* label, uint8_t& f) {
+                int x = f;
+                ImGui::SetNextItemWidth(130 * scale);
+                if (ImGui::SliderInt(label, &x, 0, 100)) f = uint8_t(x);
+            };
+            skill("Intellect", c.intel), skill("Warfare", c.warfare), skill("Stewardship", c.steward), skill("Diplomacy", c.dip);
+            ImGui::SetItemTooltip("Intellect drives research, warfare hardens a fighter, stewardship helps a ruler, diplomacy talks, trades and holds a crown. Drag to edit.");
+            ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false).c_str() : "No weapon");
+            if (c.weapon) ImGui::SetItemTooltip("%s %s, %s quality. Hits x%.2f, reach %.1f tiles.", kDoctrineNames[itemDoctrine(c.weapon)], "weapon", kQualityNames[std::min<int>(c.wq, Q_COUNT - 1)], weaponPower(c.weapon, c.wq), weaponRange(c.weapon));
+            ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true).c_str() : "No armour");
+            if (c.armor) ImGui::SetItemTooltip("%s armour, %s quality. Turns aside %.0f%% of the damage.", kDoctrineNames[itemDoctrine(c.armor)], kQualityNames[std::min<int>(c.aq, Q_COUNT - 1)], armorGuard(c.armor, c.aq) * 100.f);
+            if (ImGui::TreeNode("Edit kit")) {
+                static const char* items[] = {"Nothing", "Club", "Bronze sword", "Iron sword", "Steel blade", "Clockwork crossbow", "Powder musket", "Rifled carbine", "Repeating rifle", "Hedge staff", "Runeblade", "Stormstaff", "Archmage's staff"};
+                static const char* armors[] = {"Nothing", "Hide jerkin", "Bronze mail", "Iron plate", "Steel harness", "Padded vest", "Plated coat", "Composite armour", "Powered frame", "Charmed cloak", "Warded robe", "Runed mantle", "Aegis vestments"};
+                int wi = c.weapon, ai = c.armor, wqi = c.wq, aqi = c.aq;
+                ImGui::SetNextItemWidth(150 * scale);
+                if (ImGui::Combo("Weapon", &wi, items, 13)) c.weapon = uint8_t(wi), c.wseed = uint16_t(c.id * 31u);
+                ImGui::SetNextItemWidth(150 * scale);
+                if (ImGui::Combo("Weapon quality", &wqi, kQualityNames, Q_COUNT)) c.wq = uint8_t(wqi);
+                ImGui::SetNextItemWidth(150 * scale);
+                if (ImGui::Combo("Armour", &ai, armors, 13)) c.armor = uint8_t(ai), c.aseed = uint16_t(c.id * 17u);
+                ImGui::SetNextItemWidth(150 * scale);
+                if (ImGui::Combo("Armour quality", &aqi, kQualityNames, Q_COUNT)) c.aq = uint8_t(aqi);
+                ImGui::TreePop();
+            }
+        }
         if (c.calling) ImGui::TextColored(ImVec4(0.75f, 0.6f, 1.f, 1.f), ICON_STAR "  %s", kCallingNames[c.calling]), ImGui::SetItemTooltip("%s", kCallingHelp[c.calling]);
         if (c.fam && c.fam <= w.families.size()) ImGui::TextDisabled("House %s%s", w.families[c.fam - 1].name.c_str(), w.families[c.fam - 1].clan ? " (clan)" : "");
         if (c.relic && c.relic <= w.relics.size()) ImGui::TextColored(ImVec4(0.99f, 0.82f, 0.25f, 1), ICON_STAR "  Wields %s", w.relics[c.relic - 1].c_str());
@@ -1646,6 +1706,7 @@ void App::drawUi() {
             ImGui::TextDisabled("      " ICON_STAR "  %s", kCreedNames[k.creed % CREEDS]);
             ImGui::SetItemTooltip("%s", kCreedHelp[k.creed % CREEDS]);
             ImGui::TextDisabled("      " ICON_FLAG "  Town plan: %s", kPlanNames[k.plan % PLANS]);
+            ImGui::TextDisabled("      " ICON_COG "  Technology: %s", kTechNames[std::min<int>(k.tech, 4)]), ImGui::TextDisabled("      " ICON_MAGIC "  Sorcery: %s", kArcanaNames[std::min<int>(k.arcana, 4)]);
             for (int cb = 0; cb < CUSTOMS; ++cb)
                 if (k.customs >> cb & 1) ImGui::TextDisabled("      " ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
             if (k.king) {
@@ -1685,6 +1746,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_LINECHART "  Population graph", &showStats);
         ImGui::Checkbox(ICON_TROPHY "  World records", &showRecords);
         ImGui::Checkbox(ICON_LIST "  Bestiary", &showBestiary);
+        ImGui::Checkbox(ICON_CROSSHAIRS "  Roster", &showRoster);
         ImGui::Checkbox(ICON_STAR "  Achievements", &showAch);
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         if (showStats) {
@@ -1735,6 +1797,8 @@ void App::drawUi() {
             ImGui::Text(ICON_STAR "  %s", k->faith && k->faith <= w.religions.size() ? w.religions[k->faith - 1].name.c_str() : kCreedNames[k->creed % CREEDS]);
             ImGui::SetItemTooltip("%s", kCreedHelp[k->creed % CREEDS]);
             ImGui::TextDisabled(ICON_FLAG "  Town plan: %s", kPlanNames[k->plan % PLANS]);
+            ImGui::TextDisabled(ICON_COG "  Technology: %s  (%.0f)", kTechNames[std::min<int>(k->tech, 4)], k->techPts), ImGui::TextDisabled(ICON_MAGIC "  Sorcery: %s  (%.0f)", kArcanaNames[std::min<int>(k->arcana, 4)], k->arcPts);
+            ImGui::TextDisabled("Leans toward %s", k->focus == 1 ? "technology" : k->focus == 2 ? "sorcery" : "neither: balanced");
             for (int cb = 0; cb < CUSTOMS; ++cb)
                 if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", kCustomNames[cb]), ImGui::SetItemTooltip("%s", kCustomHelp[cb]);
             ImGui::SetItemTooltip("Realms learn as their people live. Each new age makes their fighters hit a quarter harder.");
@@ -1823,6 +1887,66 @@ void App::drawUi() {
             ImGui::Separator();
             ImGui::TextDisabled("Descendants");
             down(treeId, 0);
+        }
+        ImGui::End();
+    }
+    if (showRoster) { // every person with their skills and kit: sort by any column, click a row to go there
+        ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({980 * scale, 560 * scale}, ImGuiCond_Appearing);
+        if (ImGui::Begin(ICON_CROSSHAIRS "  Roster", &showRoster, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+            std::vector<const char*> names = {"All realms"};
+            std::vector<uint16_t> ids = {0};
+            for (const Kingdom& k : w.kingdoms)
+                if (k.alive) names.push_back(k.name.c_str()), ids.push_back(k.id);
+            rosterRealm = std::min<int>(rosterRealm, int(names.size()) - 1);
+            ImGui::SetNextItemWidth(260 * scale);
+            ImGui::Combo("Realm", &rosterRealm, names.data(), int(names.size()));
+            struct Row { const Creature* c; };
+            std::vector<Row> rows;
+            for (const Creature& c : w.cr)
+                if (!c.dead && isFolk(c.kind) && c.age >= w.kinds[c.kind].adultAge && (ids[size_t(rosterRealm)] == 0 || w.kingdomOf(const_cast<Creature&>(c)) == ids[size_t(rosterRealm)])) rows.push_back({&c});
+            ImGui::SameLine(), ImGui::TextDisabled("%zu adults", rows.size());
+            if (ImGui::BeginTable("roster", 11, ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit)) {
+                ImGui::TableSetupScrollFreeze(0, 1);
+                ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_NoSort, 120 * scale);
+                ImGui::TableSetupColumn("People", ImGuiTableColumnFlags_NoSort, 90 * scale);
+                ImGui::TableSetupColumn("Age", 0, 40 * scale);
+                ImGui::TableSetupColumn("Int", 0, 46 * scale);
+                ImGui::TableSetupColumn("War", ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortDescending, 50 * scale);
+                ImGui::TableSetupColumn("Stew", 0, 52 * scale);
+                ImGui::TableSetupColumn("Dip", 0, 46 * scale);
+                ImGui::TableSetupColumn("Kills", 0, 54 * scale);
+                ImGui::TableSetupColumn("Weapon", 0, 250 * scale);
+                ImGui::TableSetupColumn("Armour", 0, 210 * scale);
+                ImGui::TableSetupColumn("Rank", 0, 52 * scale);
+                ImGui::TableHeadersRow();
+                auto rank = [](const Creature& c) { return int(c.wq) * 3 + int(c.aq) * 3 + (c.weapon ? itemTier(c.weapon) + 1 : 0) + (c.armor ? itemTier(c.armor) + 1 : 0); };
+                if (ImGuiTableSortSpecs* sp = ImGui::TableGetSortSpecs()) {
+                    const int col = sp->SpecsCount ? sp->Specs[0].ColumnIndex : 4;
+                    const bool asc = sp->SpecsCount && sp->Specs[0].SortDirection == ImGuiSortDirection_Ascending;
+                    auto key = [&](const Creature& c) -> int { switch (col) { case 2: return int(c.age * 10); case 3: return c.intel; case 5: return c.steward; case 6: return c.dip; case 7: return c.kills; case 8: return c.wq * 100 + (c.weapon ? itemTier(c.weapon) * 10 + itemDoctrine(c.weapon) : 0); case 9: return c.aq * 100 + (c.armor ? itemTier(c.armor) * 10 + itemDoctrine(c.armor) : 0); case 10: return rank(c); default: return c.warfare; } };
+                    std::stable_sort(rows.begin(), rows.end(), [&](const Row& x, const Row& y) { return asc ? key(*x.c) < key(*y.c) : key(*x.c) > key(*y.c); });
+                }
+                static const ImVec4 qcol[Q_COUNT] = {{0.72f, 0.74f, 0.78f, 1}, {0.45f, 0.85f, 0.5f, 1}, {0.4f, 0.65f, 1.f, 1}, {0.75f, 0.5f, 1.f, 1}, {1.f, 0.62f, 0.2f, 1}};
+                const size_t shown = std::min<size_t>(rows.size(), 300);
+                for (size_t i = 0; i < shown; ++i) {
+                    const Creature& c = *rows[i].c;
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    if (ImGui::Selectable((World::nameOf(c) + "##r" + std::to_string(c.id)).c_str(), c.id == selected, ImGuiSelectableFlags_SpanAllColumns)) selected = c.id, camX = c.x, camY = c.y, follow = false;
+                    ImGui::TableNextColumn(), ImGui::TextUnformatted(kKinds[c.kind].name);
+                    ImGui::TableNextColumn(), ImGui::Text("%.0f", c.age);
+                    ImGui::TableNextColumn(), ImGui::Text("%d", c.intel);
+                    ImGui::TableNextColumn(), ImGui::Text("%d", c.warfare);
+                    ImGui::TableNextColumn(), ImGui::Text("%d", c.steward);
+                    ImGui::TableNextColumn(), ImGui::Text("%d", c.dip);
+                    ImGui::TableNextColumn(), ImGui::Text("%d", c.kills);
+                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], "%s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false).c_str() : "-");
+                    ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], "%s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true).c_str() : "-");
+                    ImGui::TableNextColumn(), ImGui::Text("%d", rank(c));
+                }
+                ImGui::EndTable();
+            }
         }
         ImGui::End();
     }
@@ -2378,7 +2502,7 @@ void App::frame(float dt) {
     if (!menu && ImGui::IsKeyPressed(ImGuiKey_F10, false)) menu = true, menuPage = 0, wasPaused = paused, paused = true;
     if (!menu) input();
     if (!paused && opt.screenshot.empty()) {
-        static const double rate[] = {30, 90, 300, 1200};
+        static const double rate[] = {30, 90, 300, 1200, 1e6}; // Max: as many steps as fit in a frame
         acc = std::min(acc + rate[speed] * dt, rate[speed] * 0.25); // never queue more than a quarter second
         Uint64 t0 = SDL_GetTicksNS();
         int done = 0;

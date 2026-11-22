@@ -91,7 +91,7 @@ Kingdom* World::secede(Village& rebel, int radius) {
     nk.id = uint16_t(kingdoms.size() + 1), nk.kind = rebel.kind, nk.founded = tick;
     nk.creed = rng.chance(0.3f) ? uint8_t(rng.below(CREEDS)) : k.creed; // a schism now and then
     nk.faith = nk.creed == k.creed ? k.faith : newReligion(nk.creed);
-    nk.customs = rollCustoms(k.customs ? k.customs : uint16_t(CU_CLOSE)), nk.plan = rng.chance(0.2f) ? uint8_t(rng.below(PLANS)) : k.plan;
+    nk.customs = rollCustoms(k.customs ? k.customs : uint16_t(CU_CLOSE)), nk.plan = rng.chance(0.2f) ? uint8_t(rng.below(PLANS)) : k.plan, nk.focus = k.focus, nk.tech = k.tech, nk.arcana = k.arcana, nk.techPts = k.techPts * 0.5f, nk.arcPts = k.arcPts * 0.5f;
     nk.age = k.age, nk.lore = k.lore * 0.5f; // rebels keep what their old realm had learned
     const uint8_t* col = kRealmColors[kingdoms.size() % 12];
     nk.r = col[0], nk.g = col[1], nk.b = col[2];
@@ -200,7 +200,7 @@ void World::buildField(Village& v) {
             int nx = lx + DX[d], ny = ly + DY[d];
             if (nx < 0 || ny < 0 || nx >= F || ny >= F || v.dist[ny * F + nx] != 0xFFFF || !in(ox + nx, oy + ny)) continue;
             Tile t = Tile(tile[idx(ox + nx, oy + ny)]);
-            if ((t == T_DEEP && !v.overseas) || t == T_MOUNTAIN || t == T_LAVA) continue; // settlers bound overseas sail
+            if ((t == T_DEEP && !v.overseas) || t == T_MOUNTAIN || t == T_LAVA || t == T_WALL) continue; // settlers bound overseas sail
             v.dist[ny * F + nx] = uint16_t(v.dist[queue[head]] + 1);
             queue.push_back(ny * F + nx);
         }
@@ -215,7 +215,7 @@ Village* World::foundVillage(Kind kind, int x, int y, uint16_t kid, bool planned
         k.kind = kind;
         const uint8_t* col = kRealmColors[kingdoms.size() % 12];
         k.r = col[0], k.g = col[1], k.b = col[2];
-        k.founded = tick, k.creed = uint8_t(rng.below(CREEDS)), k.faith = newReligion(k.creed), k.customs = rollCustoms(), k.plan = uint8_t(rng.below(PLANS));
+        k.founded = tick, k.creed = uint8_t(rng.below(CREEDS)), k.faith = newReligion(k.creed), k.customs = rollCustoms(), k.plan = uint8_t(rng.below(PLANS)), k.focus = uint8_t(rng.below(10) < 4 ? 0 : rng.below(10) < 5 ? 1 : 2);
         kingdoms.push_back(k);
         kid = k.id;
     }
@@ -270,7 +270,7 @@ bool World::place(Village& v, Bld b) {
         Tile t = Tile(tile[i]);
         if (bld[i] || fire[i] || (own[i] && own[i] != v.id) || v.d(x, y) == 0xFFFF) continue;
         if (n < 26 && b != B_FARM && b != B_DOCK && b != B_MINE && !fitsPlan(kingdoms[v.kingdom - 1].plan, x - v.x, y - v.y)) continue; // the last tries ignore the plan, so a cramped town still grows
-        if (b == B_FARM ? t != T_GRASS : b == B_MINE ? t != T_HILL : (t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN)) continue;
+        if (b == B_FARM ? t != T_GRASS : b == B_MINE ? t != T_HILL : (t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN || t == T_WALL)) continue;
         if (b == B_DOCK) { // a dock stands on the shore
             bool shore = false;
             for (int d = 0; d < 4; ++d) shore |= in(x + (d == 0) - (d == 1), y + (d == 2) - (d == 3)) && tile[idx(x + (d == 0) - (d == 1), y + (d == 2) - (d == 3))] <= T_WATER;
@@ -391,7 +391,7 @@ void World::stepVillage(Village& v) {
     }
     if (v.kind == K_FROSTBORN && season() > 0.6f) v.food += 0.35f * float(1 + v.houses / 3); // in winter their stores swell: preserved meat and ice cellars
     // Sorcerers: a library town may produce one (two in a city). Each practises its art on whatever is near.
-    if (v.libraries && rng.chance(0.03f)) {
+    if (v.libraries && rng.chance(0.03f * (realm.focus == 2 ? 2.f : realm.focus == 1 ? 0.5f : 1.f))) {
         int have = 0;
         Creature* pick = nullptr;
         int seen = 0;
@@ -400,7 +400,7 @@ void World::stepVillage(Village& v) {
                 have += o.calling != CL_NONE;
                 if (!o.calling && o.age >= kinds[o.kind].adultAge && o.job != J_SOLDIER && rng.below(++seen) == 0) pick = &o;
             }
-        if (pick && have < 1 + v.tier) {
+        if (pick && have < 1 + v.tier + (realm.arcana >= 2 ? 1 : 0)) {
             pick->calling = uint8_t(1 + rng.below(CL_COUNT - 1));
             addLog(nameOf(*pick) + " of " + v.name + " took up the way of the " + kCallingNames[pick->calling], pick->x, pick->y);
         }
@@ -465,9 +465,14 @@ void World::stepVillage(Village& v) {
             c->village = v.id, v.food -= 3, v.lastBirth = tick, ++births[v.kind];
             uint16_t pa = 0, pb = 0, fa = 0; // two villagers picked at random are the parents
             uint32_t ia = 0, ib = 0;
+            const Creature *p1 = nullptr, *p2 = nullptr;
             int seen = 0;
             for (auto& o : cr)
-                if (o.village == v.id && &o != c && o.age >= kinds[o.kind].adultAge && rng.below(++seen) < 2) pb = pa, pa = o.traits, fa = o.fam, ib = ia, ia = o.id;
+                if (o.village == v.id && &o != c && o.age >= kinds[o.kind].adultAge && rng.below(++seen) < 2) pb = pa, pa = o.traits, fa = o.fam, ib = ia, ia = o.id, p2 = p1, p1 = &o;
+            if (p1) { // skills: the parents' average, pulled a little toward the middle, with some variation
+                auto mix = [&](uint8_t Creature::*f) { const float m = p2 ? (float(p1->*f) + float(p2->*f)) * 0.5f : float(p1->*f); return uint8_t(std::clamp(m * 0.85f + 7.5f + rng.range(-12.f, 12.f), 5.f, 100.f)); };
+                c->intel = mix(&Creature::intel), c->warfare = mix(&Creature::warfare), c->steward = mix(&Creature::steward);
+            }
             if (ia) lineage.push_back({c->id, ia, ib});
             c->traits = inherit(pa, pb), c->hp = maxHp(*c);
             if (fa) c->fam = fa;
@@ -495,7 +500,7 @@ void World::stepVillage(Village& v) {
             int x = v.x + int(std::cos(a) * r), y = v.y + int(std::sin(a) * r);
             if (!in(x, y) || own[idx(x, y)] || bld[idx(x, y)]) continue;
             Tile t = Tile(tile[idx(x, y)]);
-            if (t <= T_WATER || t == T_SNOW || t == T_MOUNTAIN || t == T_LAVA) continue;
+            if (t <= T_WATER || t == T_SNOW || t == T_MOUNTAIN || t == T_LAVA || t == T_WALL) continue;
             bool clear = true;
             for (auto& u : villages) clear &= !u.alive || (u.x - x) * (u.x - x) + (u.y - y) * (u.y - y) >= 30 * 30;
             if (clear) sx = x, sy = y, sea = true;
@@ -682,7 +687,7 @@ void World::stepCiv() {
     if (tick % (YEAR / 2) == 0) diplomacy();
     if (rules.diplomacy && rules.borderTheft && tick % (YEAR / 2) == 0) stealBorders();
     if (tick % (YEAR / 4) == 0) trade();
-    if (tick % YEAR == 0) yearlyRecords();
+    if (tick % YEAR == 0) yearlyRecords(), researchAll();
     if (log.size() > 400) log.erase(log.begin(), log.begin() + 200);
 }
 
@@ -749,6 +754,7 @@ void World::thinkFolk(Creature& c) {
     const uint16_t mine = v->kingdom;
     const bool wars = !kingdoms[mine - 1].wars.empty();
     const bool adult = c.age >= k.adultAge;
+    if (adult && !v->planned && ((tick + c.id) & 63) == 0) outfit(c, *v);
     Creature* foe = nullptr;
     float bd = k.sight * k.sight;
     auto consider = [&](Creature& o) {
@@ -762,11 +768,36 @@ void World::thinkFolk(Creature& c) {
     else if (!rules.peacefulMonsters)
         for (int i : hostile) consider(cr[i]); // at peace only the few monsters matter, so skip the crowd around the hall
     if (foe && adult && !(c.traits & TR_GENTLE)) {
-        c.follow = 0, c.tx = foe->x, c.ty = foe->y;
-        if (bd < 2.25f) addFx(FX_HIT, foe->x, foe->y, 0);
-        if (bd < 2.25f && (c.traits & TR_VENOM)) foe->st[ST_POISON] = std::max<uint16_t>(foe->st[ST_POISON], 300);
-        if (bd < 2.25f && (foe->hp -= (foe->st[ST_SHIELD] ? 0.35f : 1.f) * dmgMul(c) * k.attack * (c.traits & TR_STRONG ? 1.4f : 1.f) * (1.f + 0.25f * kingdoms[mine - 1].age) * (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * (1.f + 0.2f * float(v->gear())) * (foe->village && village(foe->village) ? 1.f - 0.12f * float(village(foe->village)->gear()) : 1.f)) <= 0) {
-            foe->dead = true, ++c.kills;
+        const float rangeT = weaponRange(c.weapon);
+        const bool shoot = bd < std::max(2.25f, rangeT * rangeT);
+        c.follow = 0;
+        if (shoot && rangeT > 2.f && bd < rangeT * rangeT * 0.45f) c.tx = c.x, c.ty = c.y; // gunners and casters hold their ground
+        else c.tx = foe->x, c.ty = foe->y;
+        if (shoot) {
+            addFx(FX_HIT, foe->x, foe->y, 0);
+            if (c.traits & TR_VENOM) foe->st[ST_POISON] = std::max<uint16_t>(foe->st[ST_POISON], 300);
+            const float guard = isFolk(foe->kind) ? armorGuard(foe->armor, foe->aq) : 0.f;
+            const float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * dmgMul(c) * k.attack * (c.traits & TR_STRONG ? 1.4f : 1.f) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
+                              (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * (1.f + float(c.warfare) / 200.f) * (1.f - guard);
+            foe->hp -= dmg;
+            if (rng.chance(0.01f)) c.warfare = uint8_t(std::min(100, c.warfare + 1)); // practice
+            if (c.weapon && itemDoctrine(c.weapon) == DO_ARCANE) { // spells spill onto the enemies around the target, scorching them from the second rank up
+                int extra = itemTier(c.weapon) + 1;
+                const int tier = itemTier(c.weapon);
+                forNear(foe->x, foe->y, 2.5f, [&](Creature& o) {
+                    if (&o == foe || o.dead || extra <= 0) return;
+                    const bool enemy = isFolk(o.kind) ? (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o)))) : (kinds[o.kind].prey >> c.kind & 1) != 0;
+                    if (!enemy) return;
+                    --extra, o.hp -= dmg * 0.5f;
+                    if (tier >= 1) o.st[ST_BURN] = std::max<uint16_t>(o.st[ST_BURN], 120);
+                    if (tier == 3 && rng.chance(0.2f)) o.st[ST_STUN] = 40;
+                });
+                addFx(FX_SPARK, foe->x, foe->y, 1.f + 0.3f * float(tier));
+            }
+            if (isFolk(foe->kind) && foe->armor && itemDoctrine(foe->armor) == DO_ARCANE && rng.chance(0.08f * float(itemTier(foe->armor) + 1))) foe->st[ST_SHIELD] = 120; // wards flare
+        }
+        if (shoot && foe->hp <= 0) {
+            foe->dead = true, ++c.kills, c.warfare = uint8_t(std::min(100, c.warfare + 2));
             if (isFolk(foe->kind) && !foe->st[ST_OUTLAW]) warLoss(kingdomOf(*foe), mine);
             if (isMonster(foe->kind) && foe->kind != K_UNDEAD) {
                 addLog(nameOf(c) + " of " + v->name + (c.relic ? " fulfilled a quest and slew a " : " slew a ") + kinds[foe->kind].name, c.x, c.y);

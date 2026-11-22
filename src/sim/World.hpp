@@ -12,7 +12,7 @@ namespace dm {
 
 constexpr int YEAR = 900; // ticks per year; 1x speed runs 30 ticks a second
 
-enum Tile : uint8_t { T_DEEP, T_WATER, T_SAND, T_GRASS, T_FOREST, T_HILL, T_MOUNTAIN, T_SNOW, T_LAVA, T_ASH, T_TUNDRA, T_SWAMP, T_DESERT, T_GLOW, T_BLIGHT, T_FUNGUS, T_COUNT };
+enum Tile : uint8_t { T_DEEP, T_WATER, T_SAND, T_GRASS, T_FOREST, T_HILL, T_MOUNTAIN, T_SNOW, T_LAVA, T_ASH, T_TUNDRA, T_SWAMP, T_DESERT, T_GLOW, T_BLIGHT, T_FUNGUS, T_WALL, T_COUNT };
 struct TileDef {
     const char* name;
     uint8_t r, g, b;
@@ -85,6 +85,22 @@ struct Subspecies { // a strain that branched off: its own look and an inherited
     std::string name;
 };
 
+// Arms and arcana. Every realm fights with martial kit (tied to its age), and may also master technology (crossbows to repeating rifles) or sorcery
+// (hedge staves to archmage's staves). An item id is 1 + doctrine * 4 + tier; 0 is nothing.
+enum Doctrine : uint8_t { DO_MARTIAL, DO_TECH, DO_ARCANE, DO_COUNT };
+enum Quality : uint8_t { Q_COMMON, Q_FINE, Q_RARE, Q_EPIC, Q_LEGEND, Q_COUNT };
+extern const char* const kDoctrineNames[DO_COUNT];
+extern const char* const kQualityNames[Q_COUNT];
+extern const char* const kTechNames[5];   // what each technology level is called (0 = none)
+extern const char* const kArcanaNames[5]; // and each sorcery level
+inline int itemDoctrine(int item) { return (item - 1) / 4; }
+inline int itemTier(int item) { return (item - 1) % 4; }
+float weaponPower(int item, int q);
+float weaponRange(int item);
+float armorGuard(int item, int q);
+std::string itemLabel(int item, int q, uint16_t seed, bool armor); // "Stormfang (iron sword)" for a legend, "fine bronze sword" otherwise
+struct Heirloom { uint16_t village; uint8_t item, q, armor; uint16_t seed; }; // a great item whose owner died, waiting for a worthy heir
+
 // Callings: a scholar in a town with a library may become a sorcerer with one of four arts.
 enum Calling : uint8_t { CL_NONE, CL_LIGHT, CL_EMBER, CL_WILD, CL_SEER, CL_COUNT };
 extern const char* const kCallingNames[CL_COUNT];
@@ -114,6 +130,9 @@ struct Creature {
     uint16_t sub;    // 1-based index into World::subspecies, 0 = the original stock
     uint8_t joy;     // mood 0..100: fed, healthy, safe creatures are happy; happy villages are loyal and fertile
     uint8_t calling; // CL_*: a villager who took up the arcane arts in a library town (0 = none)
+    uint8_t intel, warfare, steward; // 0..100 skills: learning (drives research), fighting (hits harder, grows with kills), stewardship (a ruler's talent for plenty)
+    uint8_t weapon, armor, wq, aq;   // item ids and Quality of what they carry
+    uint16_t wseed, aseed;           // names a legendary item
     uint16_t st[ST_COUNT]; // status countdowns
 };
 
@@ -209,6 +228,9 @@ struct Kingdom {
     uint16_t overlord = 0;        // realm it pays tribute to after losing a war; 0 = free
     uint16_t customs = 0;         // bit per Custom: its culture traits
     uint8_t plan = 0;             // index into kPlanNames: where its buildings go
+    uint8_t tech = 0, arcana = 0; // 0..4: mastery of technology and of sorcery (they unlock new weapons and armour)
+    uint8_t focus = 0;            // 0 balanced, 1 favours technology, 2 favours sorcery
+    float techPts = 0, arcPts = 0; // research so far
 };
 
 enum Power : uint8_t {
@@ -324,6 +346,9 @@ struct World {
 
     // God actions. All take tile coordinates.
     void paint(int cx, int cy, int r, Tile t);
+    void generateBox(int w, int h, uint64_t seed, Kind west, Kind east, int wallWidth); // an arena: flat land split by a great wall, one people on each side
+    void seedWildlife();                                                              // herds on every suitable tile
+    int removeWalls();                                                                // turns every wall tile to grass; returns how many
     Creature* spawn(Kind k, float x, float y, bool adult = true);
     void power(Power p, int cx, int cy, int r);
     void ignite(int x, int y);
@@ -347,6 +372,7 @@ struct World {
     std::vector<Subspecies> subspecies;
     std::vector<War> wars;
     std::vector<Family> families;
+    std::vector<Heirloom> heirlooms;
     std::vector<Lineage> lineage; // ordered by id, so it can be searched
     const Lineage* parentsOf(uint32_t id) const {
         auto it = std::lower_bound(lineage.begin(), lineage.end(), id, [](const Lineage& l, uint32_t v) { return l.id < v; });
@@ -371,6 +397,9 @@ struct World {
     void stealBorders(), holdRite(Kingdom& k), noosphereDrift(Kingdom& k), plot();
     uint16_t rollCustoms(uint16_t inherited = 0); // picks 1-2 customs for a new realm, or lets a breakaway keep its parent's with a change
     void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
+    void rollStats(Creature& c);              // random skills for a new person
+    void outfit(Creature& c, Village& v);     // hand a villager the best kit their realm can make
+    void researchAll();                       // yearly: technology and sorcery progress, and breakthroughs
     std::vector<int> monoliths_;
     bool monolithsKnown_ = false;
     float mutationRate = 0.08f; // chance a newborn's traits mutate; not saved

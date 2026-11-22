@@ -13,9 +13,9 @@ uniform float uZoom, uTime, uWinter, uAutumn, uRealms, uClouds, uGrade;
 uniform vec3 uNight;
 uniform int uOverlay;
 out vec4 o;
-const vec3 kTile[16] = vec3[16](vec3(22, 52, 104), vec3(44, 100, 164), vec3(224, 206, 152), vec3(116, 172, 82), vec3(46, 110, 58),
+const vec3 kTile[17] = vec3[17](vec3(22, 52, 104), vec3(44, 100, 164), vec3(224, 206, 152), vec3(116, 172, 82), vec3(46, 110, 58),
     vec3(146, 134, 104), vec3(108, 106, 112), vec3(236, 240, 246), vec3(242, 98, 24), vec3(74, 68, 64), vec3(196, 206, 200),
-    vec3(84, 112, 72), vec3(228, 190, 118), vec3(64, 150, 150), vec3(92, 60, 104), vec3(168, 108, 154));
+    vec3(84, 112, 72), vec3(228, 190, 118), vec3(64, 150, 150), vec3(92, 60, 104), vec3(168, 108, 154), vec3(132, 126, 138));
 float tn(ivec2 p) {
     uint h = uint(p.x) * 73856093u ^ uint(p.y) * 19349663u;
     h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
@@ -75,6 +75,13 @@ vec4 ground(ivec2 t, vec2 wp) {
         if (tile == 11 && n > 0.78) c = vec3(52, 86, 92);
         if (tile == 13) { c = mix(c, vec3(120, 230, 210), 0.25 + 0.25 * sin(uTime * 1.5 + n * 6.28)); glow = 0.55; } // glowwood shines at night
         if (tile == 14) c *= 0.8 + 0.4 * vn(wp * 2.3 + n); // blight: mottled
+        if (tile == 16) { // the great wall: courses of dressed stone with dark mortar
+            vec2 q = wp * vec2(2.0, 3.0);
+            float row = floor(q.y), off = mod(row, 2.0) * 0.5;
+            vec2 bf = fract(vec2(q.x + off, q.y));
+            float m = step(0.08, bf.x) * step(0.12, bf.y);
+            c = mix(c * 0.5, c * (0.86 + 0.28 * tn(ivec2(int(floor(q.x + off)), int(row)))), m);
+        }
         if (tile == 15) c = mix(c, vec3(222, 170, 120), step(0.78, vn(wp * 3.4 + n * 9.0))) * (0.9 + 0.2 * vn(wp * 1.7)); // mycelium: pale mats with orange fruiting spots
         float shade = 0.94 + n * 0.12 + clamp((A(t + ivec2(1, 1)).g - A(t - ivec2(1, 1)).g) * -0.012, -0.22, 0.22);
         if (tile == 4) shade *= 0.86 + n * 0.28;

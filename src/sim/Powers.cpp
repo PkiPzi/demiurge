@@ -25,7 +25,7 @@ void World::power(Power p, int cx, int cy, int r) {
             if ((c.x - cx) * (c.x - cx) + (c.y - cy) * (c.y - cy) <= rad * rad) f(c);
     };
     auto land = [&](int i) { return tile[i] > T_WATER; };
-    auto set = [&](int i, Tile t) { tile[i] = t, elev[i] = uint8_t(kTiles[t].elev + rng.below(8)), veg[i] = 0, fire[i] = 0; };
+    auto set = [&](int i, Tile t) { if (tile[i] == T_WALL) return; tile[i] = t, elev[i] = uint8_t(kTiles[t].elev + rng.below(8)), veg[i] = 0, fire[i] = 0; };
     const Kingdom* realm = own[idx(cx, cy)] ? kingdom(villages[own[idx(cx, cy)] - 1].kingdom) : nullptr;
 
     const bool spare = rules.gaia == 0; // Gaia's covenant: disasters hurt the living but leave the land alone
@@ -128,7 +128,7 @@ void World::power(Power p, int cx, int cy, int r) {
             int R = std::max(2, r);
             each(R + 1.f, [](Creature& c) { c.hp -= 300; });
             addFx(FX_BLAST, float(cx), float(cy), R + 2.f);
-            if (!spare) disc(R, [&](int i, int) { wreck(i); if (land(i) && tile[i] != T_MOUNTAIN && tile[i] != T_SNOW) set(i, T_ASH); });
+            if (!spare) disc(R, [&](int i, int) { wreck(i); if (land(i) && tile[i] != T_MOUNTAIN && tile[i] != T_SNOW && tile[i] != T_WALL) set(i, T_ASH); });
             disc(R + 2, [&](int i, int d) { if (d > R * R) ignite(i % W, i / W); });
             break;
         }
@@ -351,7 +351,7 @@ void World::stepHazards() {
             for (int n = 0; n < h.r * 3; ++n) {
                 x += rng.below(3) - 1, y += rng.below(3) - 1;
                 if (!in(x, y) || tile[idx(x, y)] == T_DEEP) break;
-                if (n > 1 && tile[idx(x, y)] != T_MOUNTAIN) wreck(idx(x, y)), tile[idx(x, y)] = T_LAVA, veg[idx(x, y)] = 0;
+                if (n > 1 && tile[idx(x, y)] != T_MOUNTAIN && tile[idx(x, y)] != T_WALL) wreck(idx(x, y)), tile[idx(x, y)] = T_LAVA, veg[idx(x, y)] = 0;
             }
             continue;
         }

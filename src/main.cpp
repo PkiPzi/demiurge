@@ -19,6 +19,18 @@ void runScript(World& w, const std::string& script) {
         std::string verb, what;
         int x = 0, y = 0, r = 3;
         s >> verb;
+        if (verb == "arena") { // arena <west people> <east people> [wall width]: a walled box with one people on each side
+            std::string west, east;
+            int wall = 4;
+            s >> west >> east >> wall;
+            auto find = [&](std::string n) { for (auto& ch : n) ch = char(tolower(ch)); for (int k = K_HUMAN; k < K_COUNT; ++k) { std::string kn = kKinds[k].name; for (auto& ch : kn) ch = char(tolower(ch)); if (kn == n) return Kind(k); } return K_HUMAN; };
+            w.generateBox(w.W, w.H, w.seed, find(west), find(east), wall);
+            continue;
+        }
+        if (verb == "breach") { // tear down every wall
+            w.removeWalls();
+            continue;
+        }
         if (verb == "paint" || verb == "spawn" || verb == "trait" || verb == "law") s >> what;
         s >> x >> y >> r;
         auto lower = [](std::string v) { for (auto& ch : v) ch = char(tolower(ch)); return v; };
@@ -71,6 +83,17 @@ static void report(const World& w) {
     for (auto& v : w.villages)
         if (v.alive && !v.planned && (!top || v.tier * 1000 + v.pop > top->tier * 1000 + top->pop)) top = &v;
     if (top) std::printf("\n  TOP  %s at %d,%d tier=%d pop=%d", top->name.c_str(), top->x, top->y, top->tier, top->pop);
+    {
+        int armed[DO_COUNT] = {}, legends = 0, epics = 0;
+        for (auto& c : w.cr)
+            if (!c.dead && isFolk(c.kind)) {
+                if (c.weapon) ++armed[itemDoctrine(c.weapon)];
+                legends += c.wq == Q_LEGEND || c.aq == Q_LEGEND, epics += c.wq == Q_EPIC || c.aq == Q_EPIC;
+            }
+        std::printf("\n  KIT  weapons martial/tech/sorcery %d/%d/%d  epic %d  legendary %d  heirlooms %zu", armed[0], armed[1], armed[2], epics, legends, w.heirlooms.size());
+        for (auto& k : w.kingdoms)
+            if (k.alive) std::printf("\n  REALM %s focus=%d tech=%d(%.0f) arcana=%d(%.0f)", k.name.c_str(), k.focus, k.tech, k.techPts, k.arcana, k.arcPts);
+    }
     int gearN[3] = {};
     for (auto& v : w.villages) gearN[v.alive && !v.planned ? v.gear() : 0] += v.alive && !v.planned;
     std::printf("\n  ARMS villages by gear 0/1/2: %d/%d/%d", gearN[0], gearN[1], gearN[2]);
@@ -161,6 +184,15 @@ static int selfTest() {
             for (auto& r : f.cr) back += r.kind == K_RABBIT && r.sub == 1 && r.hp > 0;
             CHECK(back >= 12 && back <= 36);
         }
+    }
+    { // the arena: a wall nothing crosses (not even the winged), two peoples either side, and a way to take it down
+        World a;
+        a.generateBox(96, 64, 3, K_HUMAN, K_CINDERFOLK, 4);
+        int walls = 0;
+        for (uint8_t t : a.tile) walls += t == T_WALL;
+        CHECK(walls == 64 * 4 && !a.passable(kKinds[K_DRAGON], 48.5f, 32.5f));
+        CHECK(a.pop[K_HUMAN] == 12 && a.pop[K_CINDERFOLK] == 12);
+        CHECK(a.removeWalls() == walls && a.passable(kKinds[K_HUMAN], 48.5f, 32.5f));
     }
     for (int i = 0; i < 200; ++i) { const uint16_t m = c.rollCustoms(); CHECK(m && __builtin_popcount(m & CU_SUCCESSION) <= 1); } // a realm never has two ways to pick its ruler
     int houses = 0;
@@ -320,6 +352,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--inspect") o.inspect = true;
         else if (a == "--tree") o.tree = true;
         else if (a == "--bestiary") o.bestiary = true;
+        else if (a == "--roster") o.roster = true;
         else if (a == "--ticks") o.ticks = atoll(val());
         else if (a == "--seed") o.seed = strtoull(val(), nullptr, 10), o.seedSet = true;
         else if (a == "--menu") o.menu = 1;

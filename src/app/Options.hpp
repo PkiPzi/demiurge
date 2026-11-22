@@ -8,7 +8,7 @@ struct World;
 
 struct Options {
     bool headless = false, selftest = false, help = false, wildlife = true;
-    bool inspect = false, tree = false, bestiary = false; // tree: screenshots: open the family tree of the most recent birth
+    bool inspect = false, tree = false, bestiary = false, roster = false; // tree: screenshots: open the family tree of the most recent birth
     // screenshots: select the creature nearest to --at
     int64_t ticks = 9000;
     uint64_t seed = 0; // 0 = random

@@ -47,6 +47,7 @@ const TileDef kTiles[T_COUNT] = {
     {"Ash", 74, 68, 64, 133, 0.f},      {"Tundra", 196, 206, 200, 140, 0.f},  {"Swamp", 84, 112, 72, 122, 0.1f},
     {"Desert", 228, 190, 118, 126, 0.f},  {"Glowwood", 64, 150, 150, 148, 0.3f}, {"Blight", 92, 60, 104, 134, 0.f},
     {"Mycelium", 168, 108, 154, 128, 0.4f},
+    {"Great wall", 66, 62, 74, 250, 0.f},
 };
 
 #define BIT(k) (1u << (k))
@@ -164,9 +165,25 @@ uint16_t World::inherit(uint16_t a, uint16_t b) {
 bool World::passable(const KindDef& k, float x, float y) const {
     if (x < 0 || y < 0 || x >= W || y >= H) return false;
     Tile t = Tile(tile[idx(int(x), int(y))]);
+    if (t == T_WALL) return false; // nothing crosses the great wall, not even the winged
     if (k.flying) return true;
     if (k.aquatic) return t <= T_WATER;
     return t != T_DEEP && t != T_MOUNTAIN && t != T_LAVA; // land animals can wade through shallows
+}
+
+void World::seedWildlife() {
+    for (int n = W * H / 300; n > 0; --n) { // enough that every kind starts with several herds
+            float x = rng.range(0, float(W)), y = rng.range(0, float(H));
+            Tile t = at(x, y);
+            int r = rng.below(20);
+            int k = t == T_GRASS ? (r < 8 ? K_RABBIT : r < 12 ? K_DEER : r < 13 ? K_FOX : r < 14 ? K_CAT : r < 16 ? K_BUTTERFLY : r < 17 ? K_TURTLE : r < 18 ? K_OSTRICH : K_SHEEP)
+                    : t == T_FOREST ? (r < 9 ? K_DEER : r < 12 ? K_BOAR : r < 15 ? K_WOLF : r < 16 ? K_FOX : r < 17 ? K_RACCOON : r < 18 ? K_SNAKE : K_BEAR)
+                    : t == T_SWAMP ? (r < 5 ? K_BOAR : r < 11 ? K_FROG : r < 14 ? K_SNAKE : r < 16 ? K_TURTLE : r < 17 ? K_CROC : -1)
+                    : t == T_TUNDRA ? (r < 8 ? K_PENGUIN : r < 11 ? K_FOX : r < 14 ? K_SEAL : -1)
+                    : t == T_SAND ? (r < 12 ? K_CRAB : -1)
+                    : t == T_WATER ? K_FISH : -1;
+            for (int g = 0; k >= 0 && g < 4; ++g) spawn(Kind(k), x + rng.range(-2, 2), y + rng.range(-2, 2)); // herds: a lone animal finds no mate
+        }
 }
 
 void World::generate(int w, int h, uint64_t s, bool wildlife) {
@@ -244,19 +261,7 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
             x = bx, y = by;
         }
     }
-    if (wildlife)
-        for (int n = W * H / 300; n > 0; --n) { // enough that every kind starts with several herds
-            float x = rng.range(0, float(W)), y = rng.range(0, float(H));
-            Tile t = at(x, y);
-            int r = rng.below(20);
-            int k = t == T_GRASS ? (r < 8 ? K_RABBIT : r < 12 ? K_DEER : r < 13 ? K_FOX : r < 14 ? K_CAT : r < 16 ? K_BUTTERFLY : r < 17 ? K_TURTLE : r < 18 ? K_OSTRICH : K_SHEEP)
-                    : t == T_FOREST ? (r < 9 ? K_DEER : r < 12 ? K_BOAR : r < 15 ? K_WOLF : r < 16 ? K_FOX : r < 17 ? K_RACCOON : r < 18 ? K_SNAKE : K_BEAR)
-                    : t == T_SWAMP ? (r < 5 ? K_BOAR : r < 11 ? K_FROG : r < 14 ? K_SNAKE : r < 16 ? K_TURTLE : r < 17 ? K_CROC : -1)
-                    : t == T_TUNDRA ? (r < 8 ? K_PENGUIN : r < 11 ? K_FOX : r < 14 ? K_SEAL : -1)
-                    : t == T_SAND ? (r < 12 ? K_CRAB : -1)
-                    : t == T_WATER ? K_FISH : -1;
-            for (int g = 0; k >= 0 && g < 4; ++g) spawn(Kind(k), x + rng.range(-2, 2), y + rng.range(-2, 2)); // herds: a lone animal finds no mate
-        }
+    if (wildlife) seedWildlife();
     for (auto& c : cr) ++pop[c.kind];
 }
 
@@ -268,6 +273,7 @@ Creature* World::spawn(Kind k, float x, float y, bool adult) {
     c.kind = k;
     c.traits = rollTraits();
     c.dip = uint8_t(20 + rng.below(61)), c.joy = 60;
+    if (isFolk(k)) rollStats(c);
     if (isFolk(k)) { // founders belong to a family: an existing one of their people half the time, else a new house
         for (int tries = 0; tries < 8 && !c.fam; ++tries)
             if (!families.empty() && rng.chance(0.5f)) {
@@ -284,6 +290,50 @@ Creature* World::spawn(Kind k, float x, float y, bool adult) {
     return &cr.back();
 }
 
+int World::removeWalls() {
+    int n = 0;
+    for (int i = 0; i < W * H; ++i)
+        if (tile[i] == T_WALL) tile[i] = T_GRASS, elev[i] = uint8_t(kTiles[T_GRASS].elev + rng.below(8)), veg[i] = 140, ++n;
+    if (n) addLog("The great wall was torn down", W * 0.5f, H * 0.5f);
+    return n;
+}
+
+// An arena for experiments: the same flat land on both sides (the west half mirrored east), a great wall down the middle, and one people each side.
+void World::generateBox(int w, int h, uint64_t s, Kind west, Kind east, int wallWidth) {
+    generate(w, h, s, false);
+    const int mid = W / 2, half = std::max(1, wallWidth / 2);
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < mid; ++x) {
+            const int i = idx(x, y);
+            Tile t = Tile(tile[i]);
+            if (t == T_DEEP || t == T_WATER || t == T_SAND || t == T_TUNDRA || t == T_DESERT || t == T_SNOW || t == T_LAVA || t == T_ASH || t == T_BLIGHT) t = T_GRASS;
+            if (t == T_MOUNTAIN) t = T_HILL; // no mountains: everywhere can be walked and mined
+            tile[i] = t, elev[i] = uint8_t(kTiles[t].elev + rng.below(8)), veg[i] = (t == T_GRASS || t == T_FOREST || t == T_SWAMP) ? 140 : 0;
+            const int j = idx(W - 1 - x, y);
+            tile[j] = tile[i], elev[j] = elev[i], veg[j] = veg[i];
+        }
+    for (int y = 0; y < H; ++y)
+        for (int x = mid - half; x < mid + std::max(1, wallWidth - half); ++x)
+            if (in(x, y)) tile[idx(x, y)] = T_WALL, elev[idx(x, y)] = 250, veg[idx(x, y)] = 0;
+    seedWildlife();
+    std::vector<Creature> mirrored; // the west's animals, copied east so neither side has the better hunting
+    for (auto& c : cr)
+        if (c.x < float(mid - half)) mirrored.push_back(c);
+    cr.clear();
+    for (auto& c : mirrored) {
+        spawn(Kind(c.kind), c.x, c.y);
+        spawn(Kind(c.kind), float(W) - 0.01f - c.x, c.y);
+    }
+    const float wx = float(W) * 0.25f, ex = float(W) * 0.75f, cy = float(H) * 0.5f;
+    for (int i = 0; i < 12; ++i) {
+        spawn(west, wx + float(i % 4) * 0.8f, cy + float(i / 4) * 0.8f);
+        spawn(east, ex + float(i % 4) * 0.8f, cy + float(i / 4) * 0.8f);
+    }
+    std::fill(pop, pop + K_COUNT, 0);
+    for (auto& c : cr) ++pop[c.kind];
+    addLog("An arena was raised: a great wall divides the west from the east", W * 0.5f, H * 0.5f);
+}
+
 void World::paint(int cx, int cy, int r, Tile t) {
     for (int y = cy - r; y <= cy + r; ++y)
         for (int x = cx - r; x <= cx + r; ++x) {
@@ -293,7 +343,7 @@ void World::paint(int cx, int cy, int r, Tile t) {
             elev[i] = uint8_t(kTiles[t].elev + rng.below(8));
             veg[i] = (t == T_GRASS || t == T_FOREST || t == T_SWAMP || t == T_GLOW) ? 140 : 0;
             fire[i] = 0;
-            if (t <= T_WATER || t == T_MOUNTAIN || t == T_SNOW || t == T_LAVA) bld[i] = B_NONE, road[i] = 0; // nothing built survives the sea or a mountain
+            if (t <= T_WATER || t == T_MOUNTAIN || t == T_SNOW || t == T_LAVA || t == T_WALL) bld[i] = B_NONE, road[i] = 0; // nothing built survives the sea or a mountain
         }
 }
 
@@ -360,7 +410,7 @@ void World::stepTiles() {
     const int grow = season() > 0.75f ? 2 : 1; // winter: plants grow at half speed
     const int fast = rules.fastPlants ? 3 : 1;  // fast plant growth triples every rate below
     const bool lush = rules.floraDensity;
-    auto landTile = [&](Tile t) { return t != T_DEEP && t != T_WATER && t != T_LAVA && t != T_MOUNTAIN && t != T_SNOW; };
+    auto landTile = [&](Tile t) { return t != T_DEEP && t != T_WATER && t != T_LAVA && t != T_MOUNTAIN && t != T_SNOW && t != T_WALL; };
     for (int n = W * H / 200; n > 0; --n) {
         int x = rng.below(W), y = rng.below(H), i = idx(x, y);
         int d = rng.below(4), nx = x + DX[d], ny = y + DY[d];
@@ -470,7 +520,7 @@ void World::think(Creature& c) {
         if (prey) {
             c.tx = prey->x, c.ty = prey->y;
             if (bd < 1.5f * 1.5f) {
-                hurt(*prey, hit);
+                hurt(*prey, isFolk(prey->kind) && prey->armor ? hit * (1.f - armorGuard(prey->armor, prey->aq)) : hit); // armour turns monsters' blows too
                 if (c.traits & TR_VENOM) prey->st[ST_POISON] = std::max<uint16_t>(prey->st[ST_POISON], 300);
                 addFx(FX_HIT, prey->x, prey->y, 0);
                 if (c.kind == K_DRAGON) // dragon fire
@@ -661,6 +711,10 @@ void World::step() {
         deaths[c.kind] += c.dead;
         if (c.dead && isFolk(c.kind)) {
             graves.push_back({c.x, c.y, tick});
+            for (int slot = 0; slot < 2; ++slot) { // a great weapon or armour is kept for the next worthy owner
+                const uint8_t item = slot ? c.armor : c.weapon, q = slot ? c.aq : c.wq;
+                if (item && q >= Q_EPIC && c.village && heirlooms.size() < 80) heirlooms.push_back({c.village, item, q, uint8_t(slot), slot ? c.aseed : c.wseed});
+            }
             const Kingdom* dk = kingdom(kingdomOf(c));
             if (c.relic || (dk && dk->king == c.id && (dk->customs & CU_STATUES))) // a hero's people (or a Statue Lovers' king's) raise a statue
                 if (Village* hv = village(c.village); hv && !hv->planned && place(*hv, B_STATUE)) addLog("A statue of " + nameOf(c) + " was raised in " + hv->name, c.x, c.y);
