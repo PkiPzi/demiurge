@@ -11,7 +11,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "raise",     "lower", "acid",   "gift",    "strip",
                                           "crown",     "uprising", "drought", "frost",  "storm",
                                           "locusts",
-                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "gold", "silver", "mythril", "adamant"};
+                                          "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "gold", "silver", "mythril", "adamant"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
@@ -308,6 +308,13 @@ void World::power(Power p, int cx, int cy, int r) {
             addFx(FX_SPARK, float(cx), float(cy), float(r) + 1.f);
             break;
         }
+        case P_SAVANNA: case P_JUNGLE: case P_CRYSTAL: case P_CANDY: // biome seeds: a skin of savanna, jungle, crystal or candy over the land
+            disc(r, [&](int i, int) {
+                const Tile t = Tile(tile[i]);
+                if (t > T_WATER && t != T_WALL && t != T_LAVA && t != T_MOUNTAIN && t != T_SNOW && t != T_GLOW && t != T_FUNGUS && rng.chance(0.75f)) biome[i] = uint8_t(p == P_SAVANNA ? 1 : p == P_JUNGLE ? 2 : p == P_CRYSTAL ? 3 : 4);
+            });
+            addFx(FX_SPARK, float(cx), float(cy), float(r));
+            break;
         case P_GOLD: case P_SILVER: case P_MYTHRIL: case P_ADAMANT: // ore deposits on the land under the brush
             disc(r, [&](int i, int) {
                 if (land(i) && tile[i] != T_WALL && tile[i] != T_LAVA && !bld[i] && rng.chance(0.35f)) ore[i] = uint8_t(p == P_GOLD ? 1 : p == P_SILVER ? 2 : p == P_MYTHRIL ? 3 : 4);

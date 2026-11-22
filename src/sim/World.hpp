@@ -239,7 +239,7 @@ struct Kingdom {
 enum Power : uint8_t {
     P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
-    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_COUNT
+    P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
 extern const char* const kAgeNames[4];
@@ -313,6 +313,7 @@ struct World {
     std::vector<uint8_t> bld;                   // Bld on each tile
     std::vector<uint16_t> own;                  // village id owning each tile, 0 = wild
     std::vector<uint8_t> road;                  // 1 = a road runs over this tile
+    std::vector<uint8_t> biome;                 // 0 none, 1 savanna, 2 jungle, 3 crystal, 4 candy: a living skin over the land
     std::vector<uint8_t> ore;                   // 0 none, 1 gold, 2 silver, 3 mythril, 4 adamantine: a deposit on a hill, mined by villages
     static float oreValue(int type, int people); // what one deposit is worth to a village of this people (silver for Mossborn, mythril for Deepwrights, gold for Dawnkin)
     std::deque<Village> villages;               // index = id - 1, never erased; deque keeps references valid

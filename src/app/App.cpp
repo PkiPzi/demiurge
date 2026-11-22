@@ -131,6 +131,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_MUSE, "Muse", ICON_STAR, "Inspiration: a third faster, and happier, for a minute."},
      {TL_POWER, P_VENOM, "Venom", ICON_BUG, "Poisons everyone under the brush: steady damage for thirty seconds."},
      {TL_POWER, P_HEX, "Hex", ICON_SKULL, "A curse: slower, weaker, unhappy, and they stop healing."},
+     {TL_POWER, P_SAVANNA, "Savanna seeds", ICON_LEAF, "A skin of dry golden savanna over the land under the brush; it creeps slowly outward. Terrain paint wipes it."},
+     {TL_POWER, P_JUNGLE, "Jungle seeds", ICON_LEAF, "A skin of dense jungle: everything grows faster. Creeps slowly outward."},
+     {TL_POWER, P_CRYSTAL, "Crystal seeds", ICON_LEAF, "Pale crystal ground that breeds ore deposits in the hills."},
+     {TL_POWER, P_CANDY, "Candy seeds", ICON_LEAF, "Candy land: everyone on it grows a little happier. Evil in its sweetness."},
      {TL_POWER, P_GOLD, "Gold", ICON_STAR, "Scatters gold deposits on the land. Miners carry them home: richer villages forge finer kit."},
      {TL_POWER, P_SILVER, "Silver", ICON_STAR, "Scatters silver deposits. Mossborn prize it double."},
      {TL_POWER, P_MYTHRIL, "Mythril", ICON_STAR, "Scatters mythril deposits. Deepwrights prize it double."},
@@ -470,7 +474,7 @@ void App::worldChanged() {
 void App::uploadWorld() {
     const size_t n = bufA.size();
     for (size_t i = 0; i < n; ++i) {
-        bufA[i] = uint32_t(w.tile[i]) | uint32_t(w.elev[i]) << 8 | uint32_t(w.veg[i]) << 16 | (w.fire[i] ? 0xFF000000u : 0u);
+        bufA[i] = uint32_t(w.tile[i] | w.biome[i] << 5) | uint32_t(w.elev[i]) << 8 | uint32_t(w.veg[i]) << 16 | (w.fire[i] ? 0xFF000000u : 0u);
         bufB[i] = uint32_t(w.own[i]) | uint32_t(w.bld[i]) << 16 | (w.road[i] ? 0xFF000000u : 0u);
     }
     const size_t nv = std::min<size_t>(w.villages.size(), 65535);
@@ -652,6 +656,12 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
             const float n = tileNoise(x, y), n2 = tileNoise(y + 91, x + 17);
             const ImVec2 a = toScreen(float(x), float(y));
             ImVec2 c(a.x + z * 0.5f, a.y + z * 0.5f);
+            if (pixelArt && w.biome[i] && !w.bld[i] && z >= 8 && n < 0.3f && w.tile[i] != T_FOREST) { // biome decorations: acacias, jungle trees, crystals, lollipops
+                static const char* bn[] = {"", "b_bio_savanna", "b_bio_jungle", "b_bio_crystal"};
+                const int bm = w.biome[i];
+                const std::string nm = bm == 4 ? std::string("b_bio_candy_") + std::to_string(int(n * 10.f) % 3) : std::string(bn[bm % 4]);
+                PixelBuildings::instance().draw(dl, nm, {c.x + (n2 - 0.5f) * z * 0.4f, c.y + z * 0.45f}, z * (bm == 2 ? 1.2f : 1.f), IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);
+            }
             if (pixelArt && w.ore[i] && !w.bld[i] && z >= 5) { // an ore deposit glinting on the hill
                 static const char* oreName[] = {"", "b_ore_gold", "b_ore_silver", "b_ore_mythril", "b_ore_adamantine"};
                 PixelBuildings::instance().draw(dl, oreName[std::min<int>(w.ore[i], 4)], {c.x, c.y + z * 0.36f}, z, IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);

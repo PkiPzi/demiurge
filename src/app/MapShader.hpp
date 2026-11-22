@@ -48,7 +48,7 @@ vec4 realm(ivec2 p) {
 // Bare ground of one tile. wp is the pixel's own position, so water, dunes and lava ripple finer than a tile.
 vec4 ground(ivec2 t, vec2 wp) {
     vec4 a = A(t);
-    int tile = int(a.r + 0.5);
+    int raw = int(a.r + 0.5), biome = raw >> 5, tile = raw & 31; // the biome skin rides in the high bits of the tile id
     float n = tn(t), glow = 0.0;
     vec3 c = kTile[tile];
     if (tile <= 1) {
@@ -74,6 +74,10 @@ vec4 ground(ivec2 t, vec2 wp) {
         if (tile == 4) c.rg = mix(c.rg, vec2(170, 104), uAutumn * n * vec2(0.7, 0.4));
         if (tile == 11 && n > 0.78) c = vec3(52, 86, 92);
         if (tile == 13) { c = mix(c, vec3(120, 230, 210), 0.25 + 0.25 * sin(uTime * 1.5 + n * 6.28)); glow = 0.55; } // glowwood shines at night
+        if (biome == 1) c = mix(c, vec3(214, 184, 92) * (0.92 + 0.16 * vn(wp * 2.0)), 0.82);            // savanna: dry golden grass
+        else if (biome == 2) c = mix(c, vec3(30, 130, 54) * (0.85 + 0.3 * vn(wp * 1.6 + n)), 0.85);     // jungle: deep, wet green
+        else if (biome == 3) c = mix(c, vec3(150, 200, 232) + 40.0 * step(0.9, vn(wp * 3.0)), 0.85);    // crystal: pale blue with glints
+        else if (biome == 4) c = mix(c, mix(vec3(246, 160, 208), vec3(255, 236, 246), step(0.5, fract((wp.x + wp.y) * 1.5))), 0.85); // candy: pink stripes
         if (tile == 14) c *= 0.8 + 0.4 * vn(wp * 2.3 + n); // blight: mottled
         if (tile == 16) { // the great wall: courses of dressed stone with dark mortar
             vec2 q = wp * vec2(2.0, 3.0);

@@ -78,4 +78,5 @@ Source of ideas: the public Worldbox wiki index (statuses, happiness, economy, e
 - [x] Pixel icons on tool buttons (`tools/pixel_icons.py` -> `i_<name>.png`, matched by tool name; font glyph is the fallback). Every new feature gets one; converting the old SVG-style icons and adding images for everything else is a later task
 - [x] Ore deposits (gold, silver, mythril, adamantine): mines turn them up, miners carry them home, rare metals raise odds of fine/epic/legendary kit; peoples prize their own metal double; four powers scatter them; Clone rain power; save v29
 - [x] More weather clouds (rage, magic, ash, lava) and geysers (water, acid) with pixel icons and animated pixel plumes
+- [x] Biome skins (`World::biome`, packed into the tile id for the shader): savanna, jungle (fast growth), crystal (breeds ore), candy (joy); creep slowly; pixel decorations and seed icons; save v30
 - [ ] Next: more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)

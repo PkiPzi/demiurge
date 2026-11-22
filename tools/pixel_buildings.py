@@ -506,3 +506,61 @@ for _k, _g in enumerate((_G0, _G1, _G2)):
     BPAL['b_geyser_%d' % _k] = dict(BP)
     BART['b_acid_geyser_%d' % _k] = _g
     BPAL['b_acid_geyser_%d' % _k] = dict(BP, i=(190, 240, 120), a=(110, 190, 50), W=(232, 255, 190))
+
+
+# ---- biome decorations ---------------------------------------------------------------------------------------------------------
+BART['b_bio_savanna'] = """
+..vvvvvvvvvv..
+.vVvvvVvvvVvv.
+..vvvvvvvvvv..
+.......c......
+.......c......
+......cc......
+......cc......
+"""
+BART['b_bio_jungle'] = """
+...VVVVVV...
+..VvvVVvvV..
+.VvVVvvVVvV.
+VvvVvvVvvVvV
+.VVvVVvVVvV.
+..VVVVVVVV..
+....cc......
+....cc......
+...cccc.....
+"""
+BART['b_bio_crystal'] = """
+....z.....
+...zWz....
+...zWz..z.
+.z.zWz.zWz
+zWzzZzzzWz
+zZZzZZzZZz
+.ZZZZZZZZ.
+"""
+_LOLLI = """
+..qqqq..
+.qWqWqq.
+qWqqWqWq
+qqWqqWqq
+.qWqWqq.
+..qqqq..
+...WW...
+...WW...
+...WW...
+"""
+_CANE = """
+..rrrr..
+.rWWWWr.
+.rW..Wr.
+.rr..Wr.
+.....rW.
+.....Wr.
+.....rW.
+.....Wr.
+"""
+for _k, _g, _c in ((0, _LOLLI, {}), (1, _LOLLI, {'q': (140, 230, 240)}), (2, _CANE, {})):
+    BART['b_bio_candy_%d' % _k] = _g
+    BPAL['b_bio_candy_%d' % _k] = dict(BP, q=_c.get('q', (255, 150, 200)))
+for _n in ('savanna', 'jungle', 'crystal'):
+    BPAL['b_bio_' + _n] = dict(BP)

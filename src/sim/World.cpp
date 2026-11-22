@@ -211,6 +211,7 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
     own.assign(tile.size(), 0);
     road.assign(tile.size(), 0);
     ore.assign(tile.size(), 0);
+    biome.assign(tile.size(), 0);
     gw = (W + CS - 1) / CS, gh = (H + CS - 1) / CS;
     cellStart.assign(size_t(gw) * gh + 1, 0);
 
@@ -357,6 +358,7 @@ void World::paint(int cx, int cy, int r, Tile t) {
             elev[i] = uint8_t(kTiles[t].elev + rng.below(8));
             veg[i] = (t == T_GRASS || t == T_FOREST || t == T_SWAMP || t == T_GLOW) ? 140 : 0;
             fire[i] = 0;
+            biome[i] = 0; // painting terrain wipes the biome skin
             if (t <= T_WATER || t == T_MOUNTAIN || t == T_SNOW || t == T_LAVA || t == T_WALL) bld[i] = B_NONE, road[i] = 0; // nothing built survives the sea or a mountain
         }
 }
@@ -430,6 +432,11 @@ void World::stepTiles() {
         int d = rng.below(4), nx = x + DX[d], ny = y + DY[d];
         Tile nb = in(nx, ny) ? Tile(tile[idx(nx, ny)]) : T_DEEP;
         const int ni = in(nx, ny) ? idx(nx, ny) : i;
+        if (const uint8_t bm = biome[i]) { // a biome creeps slowly over neighbouring land and shapes what grows there
+            if (in(nx, ny) && !biome[ni] && landTile(nb) && nb != T_GLOW && nb != T_FUNGUS && rng.chance(0.012f)) biome[ni] = bm;
+            if (bm == 2 && (tile[i] == T_GRASS || tile[i] == T_FOREST)) veg[i] = uint8_t(std::min(255, veg[i] + 25)); // jungle: everything grows
+            if (bm == 3 && tile[i] == T_HILL && !ore[i] && !bld[i] && rng.chance(0.004f)) ore[i] = uint8_t(rng.chance(0.15f) ? 3 : rng.chance(0.4f) ? 2 : 1); // crystal ground breeds ore
+        }
         switch (tile[i]) {
             case T_GRASS:
                 if (!rules.growth) break;
@@ -701,6 +708,7 @@ void World::step() {
         }
         if (tile[ti] == T_LAVA) c.hp -= 25;
         if (tile[ti] == T_GLOW && c.hp < mh) c.hp += mh / 400;
+        if (biome[ti] == 4 && ((tick + c.id) & 31) == 0) c.joy = uint8_t(std::min(100, c.joy + 4)); // candy land: everyone is a little happier
         if (tile[ti] == T_BLIGHT && !c.sick && !c.immune && c.kind != K_UNDEAD && rng.chance(0.01f)) c.sick = 600;
         float lifespan = k.maxAge * (0.8f + 0.4f * float(c.id * 2654435761u >> 24) / 255.f) * (c.traits & TR_ANCIENT ? 1.5f : 1.f) * (genes & GN_LONG ? 1.4f : 1.f);
         if ((c.hp <= 0 || c.age > lifespan) && (genes & (GN_FENIX | GN_FLUTTER)) && rng.chance(0.5f)) { // strain genes: rise again, or change into a butterfly
