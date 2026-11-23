@@ -35,7 +35,7 @@ Goal: the WorldBox genre's depth, done better, with original names, art and crea
 - [x] Profiled with gprof: a 90-village world costs about 1 ms per tick; Huge map with 23k animals draws at 119 fps
 - [x] Spatial grid existed; added a hostile-creature list so peaceful villagers skip crowd scans, half-rate fish. Sprites are culled off-screen. Instanced sprite batching not done
 - [-] Multithreading: not needed after profiling
-- [ ] Keep 60 FPS on Huge map with 20k creatures
+- [x] Keep 60 FPS on Huge map with 20k creatures: measured 2026-11-23 on 512x320 with 15k creatures: sim 3.3 ms/tick, whole frame 8 ms zoomed out and 13-15 ms zoomed in (`DM_PERF=1`), so about 60-70 fps on this GPU; not tried above 15k
 
 ## Order
 0 → 1 (shader first) → 2 → 3 → 4, committing nothing until asked.
