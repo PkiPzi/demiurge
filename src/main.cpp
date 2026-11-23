@@ -149,8 +149,8 @@ void runScript(World& w, const std::string& script) {
                 for (auto& v : w.villages) if (v.alive && !v.planned) { if (v.kingdom == 1 && !a) a = &v; if (v.kingdom == 2 && !b) b = &v; }
                 for (int side = 0; side < 2 && a && b; ++side)
                     for (int i = 0; i < std::max(1, int(x)); ++i)
-                        if (Creature* c = w.spawn(Kind(side ? w.villages[b->id - 1].kind : w.villages[a->id - 1].kind), float(y) + (side ? 2.5f : -2.5f) + float(i % 4) * 0.3f, float(r) + float(i / 4) * 0.5f - float(x) * 0.12f))
-                            c->village = (side ? b : a)->id, c->job = J_SOLDIER, c->age = 30.f;
+                        if (Creature* c = w.spawn(Kind(side ? w.villages[b->id - 1].kind : w.villages[a->id - 1].kind), float(y) + (side ? 6.f : -6.f) + float(i % 4) * 0.3f, float(r) + float(i / 4) * 0.5f - float(x) * 0.12f))
+                            c->village = (side ? b : a)->id, c->job = J_SOLDIER, c->age = 30.f, c->weapon = (i % 2) ? 5 : 1; // every other soldier carries a crossbow
             }
         } else if (verb == "caravan") { // caravan: sends a trade train from the first village to the second (a test aid)
             if (w.villages.size() >= 2) {

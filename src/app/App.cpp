@@ -1213,7 +1213,9 @@ void App::drawFx(ImDrawList* dl) {
                 const float k = clamp01(a / 0.25f), s = std::max(4.f, z * 0.5f) * (0.5f + k);
                 const ImU32 col = IM_COL32(255, 240, 220, int(255 * (1 - k)));
                 px::line(dl, {p.x - s, p.y - s}, {p.x + s, p.y + s}, col, 2.f), px::line(dl, {p.x - s, p.y + s}, {p.x + s, p.y - s}, col, 2.f);
-                if (e.f.r >= 1.f && z >= 10) { // the damage, rising off the victim: red and bigger for heavy blows
+                static int numbersThisFrame = 0, numbersFrame = -1;
+                if (numbersFrame != ImGui::GetFrameCount()) numbersFrame = ImGui::GetFrameCount(), numbersThisFrame = 0;
+                if (e.f.r >= 1.f && z >= 10 && ++numbersThisFrame <= 8) { // the damage (at most eight numbers at once, so a melee does not turn to soup), rising off the victim: red and bigger for heavy blows
                     char num[16];
                     std::snprintf(num, sizeof num, "%.0f", e.f.r);
                     const float rise = clamp01(a / 0.8f), big = e.f.r >= 15.f ? 1.f : 0.f;
