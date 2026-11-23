@@ -1278,6 +1278,19 @@ static int selfTest() {
         int made = 0;
         for (uint8_t b : s.bld) made += isSky(b);
         CHECK(made >= 8);
+        { // upgrades: towns upgrade by themselves; a player's upgrade costs stock and needs the tier
+            int lv = 0, tile = -1;
+            for (int i : v.blds) lv += s.bldLevel(i), tile = s.upgradeInfo(i).exists && s.bldLevel(i) == 0 ? i : tile;
+            CHECK(lv > 0);
+            CHECK(tile >= 0);
+            if (tile >= 0) {
+                v.wood = v.stone = 0;
+                CHECK(!s.upgradeInfo(tile).allowed && !s.upgradeBuilding(tile));
+                v.wood = v.stone = 500;
+                const int before2 = s.bldLevel(tile);
+                CHECK(s.upgradeBuilding(tile) && s.bldLevel(tile) == before2 + 1 && v.stone < 500);
+            }
+        }
         { // the Build tab: the nearest village raises what the gods ask for, on free ground
             int sk = -1;
             for (size_t q = 0; q < placeables().size(); ++q) if (placeables()[q].bld == B_SKYSCRAPER) sk = int(q);

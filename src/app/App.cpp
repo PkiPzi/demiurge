@@ -916,8 +916,8 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                     const std::string pkey = peopleKey(pv ? pv->kind : K_HUMAN);
                     std::string nm;
                     switch (b) {
-                        case B_HOUSE: // a young village lives in tents, a city in townhouses; the town between has the people's own house
-                            nm = pv && pv->tier == 0 && pv->pop < 14 && n < 0.5f ? "b_sky_tent" : pv && pv->tier == 2 && n < 0.6f ? std::string("b_sky_townhouse_") + pkey : std::string("b_house_") + pkey;
+                        case B_HOUSE: // an upgraded house is a townhouse; a young village lives in tents, a city in townhouses; the town between has the people's own house
+                            nm = w.bldLevel(i) ? std::string("b_sky_townhouse_") + pkey : pv && pv->tier == 0 && pv->pop < 14 && n < 0.5f ? "b_sky_tent" : pv && pv->tier == 2 && n < 0.6f ? std::string("b_sky_townhouse_") + pkey : std::string("b_house_") + pkey;
                             break;
                         case B_HALL: nm = std::string("b_hall_") + pkey; break;
                         case B_MILL: nm = (int(time * 3.f + n * 7.f) & 1) ? "b_mill_1" : "b_mill"; break;
@@ -927,11 +927,11 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_WONDER: nm = "b_wonder"; break;
                         case B_MONOLITH: nm = "b_monolith"; break;
                         case B_RUIN: nm = "b_ruin"; break;
-                        case B_LIBRARY: nm = "b_library"; break;
+                        case B_LIBRARY: nm = w.bldLevel(i) ? "b_sky_academy" : "b_library"; break;
                         case B_STATUE: nm = "b_statue"; break;
                         case B_TEMPLE: nm = "b_temple"; break;
                         case B_BARRACKS: nm = "b_barracks"; break;
-                        case B_MARKET: nm = "b_market"; break;
+                        case B_MARKET: nm = w.bldLevel(i) ? "b_sky_bank" : "b_market"; break;
                         case B_WELL: nm = "b_well"; break;
                         case B_DUMMY: nm = "b_dummy"; break;
                         case B_STOCKPILE: nm = "b_stockpile"; break;
@@ -978,6 +978,8 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         if (z >= 8 && b != B_RUIN) px::ellipse(dl, {foot.x + z * 0.12f, foot.y - z * 0.04f}, {z * (b == B_HALL || b == B_WONDER || b == B_TEMPLE ? 0.8f : 0.5f), z * 0.14f}, IM_COL32(0, 0, 0, 52));
                         PixelBuildings& pb = PixelBuildings::instance();
                         pb.draw(dl, nm, foot, z, nightTint, realmCol);
+                        if (const int lv = w.bldLevel(i); lv && z >= 8) // upgrade pips: one or two gold squares at the foot
+                            for (int k = 0; k < lv; ++k) px::dot(dl, foot.x - z * 0.5f + z * 0.12f + float(k) * z * 0.14f, foot.y - z * 0.08f, px::cell, z * 0.1f, IM_COL32(255, 214, 80, 255));
                         if (b == B_HALL && pv && pv->tier) // towns and cities raise stone towers beside the hall
                             for (int side = pv->tier == 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f, foot.y}, z, nightTint, realmCol);
                         const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f) || b == B_LAB || b == B_POWER || (isSky(b) && b != B_SAWMILL && b != B_QUARRY && b != B_GRANARY && b != B_GREENHOUSE && b != B_AQUEDUCT));

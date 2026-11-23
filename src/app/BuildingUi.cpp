@@ -151,6 +151,8 @@ BuildingInfo describeBuilding(const World& w, int tile) {
         bi.what = b == B_NEST ? "A dragon's nest: eggs hatch into drakes that grow into dragons." : "A colony of ants. It grows through three stages and sends workers and soldiers out.";
     } else if (const Row* r = rowFor(b)) {
         bi.name = r->name, bi.sprite = r->sprite, bi.what = r->what;
+        if (const World::UpgradeInfo up = w.upgradeInfo(tile); up.level) bi.name = up.cur, bi.facts.push_back(fmt("An upgraded %s (level %d)", r->name, up.level));
+        if (b == B_LIBRARY && w.bldLevel(tile)) bi.sprite = "b_sky_academy"; else if (b == B_MARKET && w.bldLevel(tile)) bi.sprite = "b_sky_bank";
         if (b == B_HOUSE || b == B_HALL) bi.sprite = std::string(b == B_HOUSE ? "b_house_" : "b_hall_") + pkey;
         if (v) {
             switch (b) {
@@ -209,6 +211,17 @@ int drawBuildingPanel(World& w, int tile, float scale) {
     if (!bi.facts.empty()) ImGui::Spacing();
     for (const std::string& f : bi.facts) ImGui::TextColored({0.72f, 0.88f, 1.f, 1.f}, ICON_CHECK "  %s", f.c_str());
     ImGui::PopTextWrapPos();
+    if (const World::UpgradeInfo up = w.upgradeInfo(tile); up.exists) { // upgrades: a house to a townhouse, a library to an academy
+        ImGui::Spacing();
+        ImGui::TextColored({1.f, 0.85f, 0.4f, 1.f}, "Level %d of 2", up.level);
+        if (up.level < 2) {
+            ImGui::TextDisabled("Next: %s. %s", up.name, up.gives);
+            ImGui::BeginDisabled(!up.allowed);
+            if (ImGui::Button((std::string(ICON_UP "  Upgrade (") + std::to_string(up.wood) + " wood, " + std::to_string(up.stone) + " stone)").c_str())) w.upgradeBuilding(tile);
+            ImGui::EndDisabled();
+            if (!up.allowed) ImGui::SetItemTooltip("%s", up.why.c_str());
+        }
+    }
     ImGui::Separator();
     if (v && ImGui::Button(ICON_FLAG "  Village")) result = 1;
     if (v) ImGui::SameLine();

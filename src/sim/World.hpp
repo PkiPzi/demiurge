@@ -282,6 +282,7 @@ struct Village {
     uint8_t tier = 0;                   // 0 village, 1 town, 2 city: each allows more houses
     int x = 0, y = 0;
     int pop = 0, adults = 0, houses = 0, farms = 0;
+    int up[8] = {};                  // summed upgrade levels per upgradable kind (Civ.cpp kUp), recounted every step, not saved
     int mills = 0, towers = 0, docks = 0, mines = 0; // recounted every village step, not saved
     float food = 20, wood = 12, stone = 0;
     std::string name;
@@ -668,6 +669,7 @@ struct World {
     static bool razable(uint8_t b) { return b < B_MOUND1 || isSky(b); } // fire, monsters and war turn these into ruins (walls, mounds and ruins of old do not)
     // Sorcery (Arcane.cpp)
     void runeStrike(Creature& att, Creature& def, float dmg); // weapon runes of the striker, armour runes of the struck
+    std::vector<uint8_t> blvl;                                // upgrade level (0..2) of the building on each tile; empty until the first upgrade (Civ.cpp)
     std::vector<Scaffold> scaffolds;                          // buildings under construction (Civ.cpp)
     void startBuilding(int tile, uint8_t type);               // puts a scaffold up (or the finished building at once if construction is off or instant)
     void constructStep();                                     // every 8 ticks: work goes on, finished buildings appear
@@ -706,6 +708,12 @@ struct World {
                 for (int i = cellStart[cy * gw + cx]; i < cellStart[cy * gw + cx + 1]; ++i) f(cr[cellItems[i]]);
     }
 
+    // Upgrades: a house becomes a townhouse, a library an academy... up to two levels, each with a cost and a bonus the village step applies.
+    struct UpgradeInfo { bool exists = false, allowed = false; uint8_t level = 0; const char* cur = ""; const char* name = ""; const char* gives = ""; int wood = 0, stone = 0; std::string why; };
+    int bldLevel(int tile) const { return blvl.empty() ? 0 : blvl[size_t(tile)]; }
+    UpgradeInfo upgradeInfo(int tile) const;
+    bool upgradeBuilding(int tile);                           // spends the owning village's stock; false when it is not allowed
+    void autoUpgrade(Village& v);
 private:
     std::vector<Creature> born_;
     void buildHash();
