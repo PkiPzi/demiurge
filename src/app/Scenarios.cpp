@@ -685,7 +685,7 @@ int drawScenarioPage(float scale, float panelW, ScenParams& p, bool& back) {
     ImGui::SameLine();
     ImGui::TextDisabled("  preset worlds with goals, win and lose conditions");
     ImGui::BeginChild("##scnlist", {0, std::max(240.f * scale, disp.y * 0.58f)});
-    const float cw = (panelW - 28 * scale) * 0.5f, chh = 138 * scale;
+    const float cw = (panelW - 28 * scale) * 0.5f, chh = 188 * scale;
     for (int i = 0; i <= SC_COUNT - 1; ++i) {
         const ScenDef& d = defs()[size_t(i)];
         if (i % 2) ImGui::SameLine();
@@ -698,17 +698,17 @@ int drawScenarioPage(float scale, float panelW, ScenParams& p, bool& back) {
         ImGui::BeginGroup();
         ImGui::TextColored({1.f, 0.85f, 0.4f, 1}, "%s", d.name);
         for (int s = 0; s < 3; ++s) {
-            const ImVec2 q = ImGui::GetCursorScreenPos();
             if (s) ImGui::SameLine(0, 0);
-            PixelBuildings::instance().drawIcon(dl, s < d.difficulty ? "i_star_on" : "i_star_off", {q.x + 8 * scale + float(s) * 14 * scale, q.y + 8 * scale}, 13 * scale);
+            const ImVec2 q = ImGui::GetCursorScreenPos(); // after SameLine, or every star after the first is read from the next row
+            PixelBuildings::instance().drawIcon(dl, s < d.difficulty ? "i_star_on" : "i_star_off", {q.x + 8 * scale, q.y + 8 * scale}, 13 * scale);
             ImGui::Dummy({14 * scale, 14 * scale});
         }
-        ImGui::TextDisabled("Difficulty");
+        ImGui::SameLine(), ImGui::TextDisabled("Difficulty");
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cw - 118 * scale);
         ImGui::TextColored({0.75f, 0.8f, 0.9f, 1}, "%s", d.tagline);
         ImGui::PopTextWrapPos();
         ImGui::EndGroup();
-        ImGui::SetCursorScreenPos({o.x, o.y + 68 * scale});
+        ImGui::SetCursorScreenPos({o.x, o.y + 78 * scale});
         if (i == SC_ARENA) {
             static const char* peoples[] = {"Humans", "Mossborn", "Cinderfolk", "Deepwrights", "Dawnkin", "Tidecallers", "Frostborn", "Sandstriders"};
             ImGui::SetNextItemWidth(cw * 0.33f);
