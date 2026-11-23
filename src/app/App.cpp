@@ -822,6 +822,12 @@ static inline float tileNoise(int x, int y) {
 }
 
 // Trees, peaks and buildings: one sprite per visible tile, row by row so nearer ones overlap farther ones.
+// A puff of smoke: one of the hand-drawn cloud sprites, tinted and faded; r is the old disc radius.
+static void smokePuff(ImDrawList* dl, ImVec2 c, float r, ImU32 col) {
+    static int n = 0;
+    PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string((n++ / 3) & 3), c, std::max(6.f, r * 3.4f), col);
+}
+
 void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt) {
     if (zoom < 4) return;
     const int W = w.W, H = w.H;
@@ -925,20 +931,20 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                             for (int s = 0; s < 2; ++s) {
                                 float ph = time * 0.35f + s * 0.5f + n * 3.f;
                                 ph -= std::floor(ph);
-                                px::disc(dl, {c.x + z * 0.18f + std::sin(ph * 6.f + float(s)) * z * 0.08f + ph * z * 0.15f, foot.y - z * 0.85f - ph * z * 0.8f}, z * (0.04f + 0.09f * ph), IM_COL32(220, 220, 228, int(110 * (1.f - ph))));
+                                smokePuff(dl, {c.x + z * 0.18f + std::sin(ph * 6.f + float(s)) * z * 0.08f + ph * z * 0.15f, foot.y - z * 0.85f - ph * z * 0.8f}, z * (0.04f + 0.09f * ph), IM_COL32(220, 220, 228, int(110 * (1.f - ph))));
                             }
                         if (b == B_HALL && z >= 8)
                             for (int s = 0; s < 3; ++s) { // smoke from the hearth
                                 float ph = time * 0.25f + s / 3.f + n;
                                 ph -= std::floor(ph);
-                                px::disc(dl, {c.x + z * 0.35f + std::sin(ph * 6.f + s) * z * 0.15f, foot.y - z * 1.3f - ph * z * 1.4f}, z * (0.08f + 0.14f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))));
+                                smokePuff(dl, {c.x + z * 0.35f + std::sin(ph * 6.f + s) * z * 0.15f, foot.y - z * 1.3f - ph * z * 1.4f}, z * (0.08f + 0.14f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))));
                             }
                         if ((b == B_POWER || b == B_WRECK) && z >= 8) // chimney smoke from the power plant, a dark wisp from the wreck
                             for (int s = 0; s < (b == B_POWER ? 4 : 2); ++s) {
                                 float ph = time * 0.3f + s / 2.f + n;
                                 ph -= std::floor(ph);
                                 const float px = b == B_POWER ? (s & 1 ? 0.28f : -0.47f) : 0.05f, top = b == B_POWER ? 1.2f : 0.6f;
-                                px::disc(dl, {c.x + z * px + std::sin(ph * 5.f + s) * z * 0.08f, foot.y - z * top - ph * z * 1.1f}, z * (0.06f + 0.11f * ph), b == B_POWER ? IM_COL32(70, 70, 80, int(120 * (1 - ph))) : IM_COL32(40, 40, 46, int(140 * (1 - ph))));
+                                smokePuff(dl, {c.x + z * px + std::sin(ph * 5.f + s) * z * 0.08f, foot.y - z * top - ph * z * 1.1f}, z * (0.06f + 0.11f * ph), b == B_POWER ? IM_COL32(70, 70, 80, int(120 * (1 - ph))) : IM_COL32(40, 40, 46, int(140 * (1 - ph))));
                             }
                         continue;
                     }
@@ -1311,7 +1317,9 @@ void App::drawWorld() {
             }
         for (int s = 0; s < 9; ++s) {
             const float a = s * 0.7f, rr = R * (0.25f + 0.5f * tileNoise(s, 21));
-            px::disc(dl, {p.x + std::cos(a) * rr + std::sin(time * 0.3f + s) * 4, p.y + std::sin(a) * rr * 0.6f - R * 0.2f}, R * (0.38f + 0.2f * tileNoise(s, 31)), IM_COL32(int(puff[kindIdx][0] * nt[0]), int(puff[kindIdx][1] * nt[1]), int(puff[kindIdx][2] * nt[2]), int(120 * fade)));
+            const ImVec2 pc(p.x + std::cos(a) * rr + std::sin(time * 0.3f + s) * 4, p.y + std::sin(a) * rr * 0.6f - R * 0.2f);
+            const float pw = R * (0.38f + 0.2f * tileNoise(s, 31)) * 3.2f;
+            PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string(s & 3), pc, pw, IM_COL32(int(puff[kindIdx][0] * nt[0]), int(puff[kindIdx][1] * nt[1]), int(puff[kindIdx][2] * nt[2]), int(170 * fade))); // a hand-drawn cloud puff, tinted by the cloud's colour
         }
     }
     for (const Hazard& h : w.hazards) { // geysers: a pixel plume bubbling up from a stone vent
@@ -1343,13 +1351,15 @@ void App::drawWorld() {
             px::disc(dl, {p.x + std::cos(a) * rr, p.y + std::sin(a) * rr}, std::max(1.2f, zoom * 0.09f), IM_COL32(40, 46, 20, 220));
         }
     }
-    for (const Hazard& h : w.hazards) { // tornado: a spinning funnel
+    for (const Hazard& h : w.hazards) { // tornado: a pixel funnel that spins, with debris flung around it
         if (h.type != H_TORNADO) continue;
-        ImVec2 p = toScreen(h.x, h.y);
-        for (int ring = 0; ring < 4; ++ring) {
-            float rr = (h.r + 1) * zoom * (1.f - ring * 0.22f), a0 = time * (5 + ring) + ring;
-            dl->PathArcTo(p, rr, a0, a0 + 4.2f, 24);
-            dl->PathStroke(IM_COL32(225, 228, 235, 200 - ring * 30), 0, std::max(2.f, zoom * 0.25f));
+        const ImVec2 p = toScreen(h.x, h.y);
+        const float width = (h.r + 1) * zoom * 1.6f;
+        const int frame = int(time * 9.f) & 3;
+        PixelBuildings::instance().drawBox(dl, "b_tornado_" + std::to_string(frame), {p.x, p.y - width * 0.45f}, width, IM_COL32(255, 255, 255, 235));
+        for (int k = 0; k < 6; ++k) {
+            const float ang = time * (3.f + float(k) * 0.5f) + float(k) * 1.1f, rr = width * (0.45f + 0.1f * float(k % 3));
+            px::dot(dl, p.x + std::cos(ang) * rr, p.y - width * 0.1f * float(k) + std::sin(ang) * rr * 0.25f, px::cell, px::cell * 1.5f, IM_COL32(110, 84, 58, 230));
         }
     }
     drawFx(dl);

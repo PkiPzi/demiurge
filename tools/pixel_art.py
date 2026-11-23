@@ -719,6 +719,8 @@ import pixel_adventure   # ruins and dungeons, merchant, wagon, pennant and the 
 BNAMES += pixel_adventure.register(ART, PAL)
 import pixel_skyline   # skyscrapers, factories, towers, cathedrals, keeps and the other skyline buildings (pixel_skyline.py)
 BNAMES += pixel_skyline.register(ART, PAL)
+import pixel_scenery   # trees, peaks, cacti, toadstools, cloud puffs, tornado and tsunami sprites (pixel_scenery.py)
+BNAMES += pixel_scenery.register(ART, PAL)
 import pixel_walk
 import pixel_menagerie
 NAMES = NAMES[:-len(PEOPLE)] + pixel_menagerie.register(ART, PAL) + PEOPLE   # mimic, wyrms, spirit, lodestone, rootwalker, beetle, leech (pixel_menagerie.py)

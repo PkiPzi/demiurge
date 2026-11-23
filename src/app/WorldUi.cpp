@@ -485,8 +485,10 @@ void drawWorldFx(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
                 if (!w.in(int(tx), int(ty)) || w.elev[size_t(w.idx(int(tx), int(ty)))] > 150) continue;
                 const ImVec2 p = toScreen(tx, ty), back = toScreen(tx - c.dx * 2.2f, ty - c.dy * 2.2f);
                 if (!on(p, 40)) continue;
-                px::line(dl, back, p, IM_COL32(60, 130, 210, 120), std::max(3.f, zoom * 1.2f));
-                px::disc(dl, {p.x + std::sin(time * 6.f + s) * 2.f, p.y}, std::max(2.f, zoom * 0.35f), IM_COL32(245, 250, 255, 230));
+                const ImVec2 rear = toScreen(tx - c.dx * 1.4f, ty - c.dy * 1.4f); // a darker second rank behind the crest makes a wall of water
+                PixelBuildings::instance().drawBox(dl, "b_wave_" + std::to_string((int(time * 5.f) + int(s / 1.5f) + 301) % 3), rear, std::max(14.f, zoom * 2.8f), IM_COL32(150, 190, 235, 235));
+                PixelBuildings::instance().drawBox(dl, "b_wave_" + std::to_string((int(time * 5.f) + int(s / 1.5f) + 300) % 3), p, std::max(14.f, zoom * 2.8f), IM_COL32(255, 255, 255, 245));
+                (void)back;
             }
         } else if (c.type == CA_ERUPT) {
             const ImVec2 v = toScreen(c.x, c.y);
@@ -495,7 +497,7 @@ void drawWorldFx(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
             for (int s = 0; s < 22; ++s) { // the plume climbs and spreads
                 const float ph = std::fmod(time * 0.3f + float(s) / 22.f, 1.f);
                 const ImVec2 p(v.x + std::sin(ph * 5.f + s) * zoom * (0.6f + 4.f * ph), v.y - ph * zoom * 14.f);
-                px::disc(dl, p, zoom * (0.5f + 2.6f * ph), IM_COL32(int(70 + 40 * (1.f - ph)), int(62 + 20 * (1.f - ph)), 64, int(150 * (1.f - ph) * std::min(1.f, fade * 4.f))));
+                PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string(s & 3), p, zoom * (1.6f + 6.f * ph), IM_COL32(int(110 + 60 * (1.f - ph)), int(96 + 30 * (1.f - ph)), 100, int(210 * (1.f - ph) * std::min(1.f, fade * 4.f))));
             }
             for (int k = std::max(0, c.age / 12 - 1); k <= c.age / 12; ++k) { // lava bombs in flight
                 const float t = float(c.age - 12 * k) / 12.f;

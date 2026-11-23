@@ -58,39 +58,16 @@ public:
     static constexpr int KINDS_TINT = 8; // the peoples have a tint layer
 };
 
-// The same treatment for scenery: trees, peaks and cacti, in a few palettes and shapes each.
+// Scenery: trees, peaks, cacti and toadstools, drawn from the hand-made pixel sprites b_scn_*.
 class SceneAtlas {
 public:
     enum Type { CONIFER, BROAD, GLOW_PINK, GLOW_TEAL, DEAD, CACTUS, PEAK, MUSHROOM, TYPE_COUNT };
-    // palettes: conifer 0 green 1 snowy; broad 0 summer 1 autumn 2 bare and frosted; peak 0 grey 1 snow 2 grey with a cap
-    static constexpr int CW = 96, CH = 128, VARIANTS = 4, PALETTES = 3, COLS = 12, BAKE_Z = 50;
+    // palettes: conifer 0 green 1 snowy; broad 0 summer 1 autumn 2 bare and frosted; peak 0 grey 1 snow 2 grey with a cap; mushroom 0 red 1 blue
     static SceneAtlas& instance();
-    void bake();
-    bool ready() const { return ready_; }
-    // c = the tile-relative anchor (where the vector code put the trunk base), z = pixels per tile, scale = size factor, tint = night/season colour
-    // sway = how far the crown leans, in pixels at the top of the sprite (wind)
+    void bake() {}
+    bool ready() const { return true; }
+    // c = where the trunk meets the ground, z = pixels per tile, scale = size factor, tint = night/season colour, sway = how far the crown leans in pixels (wind)
     void draw(ImDrawList* dl, int type, int palette, int variant, ImVec2 c, float z, float scale, ImU32 tint, float sway = 0.f) const;
-
-private:
-    unsigned tex_[3] = {0, 0, 0};
-    int atlasW_ = 0, atlasH_ = 0;
-    bool ready_ = false;
-};
-
-// Houses and halls of the six peoples, with the realm's colour on a tint layer.
-class BuildingAtlas {
-public:
-    static constexpr int CELL = 128, KINDS = 8, BAKE_G = 70; // KINDS: the peoples
-    static BuildingAtlas& instance();
-    void bake();
-    bool ready() const { return ready_; }
-    // c = the tile centre the vector code used, g = building size in pixels (a tile for a house, one and a half for a hall)
-    void draw(ImDrawList* dl, int kind, ImVec2 c, float g, ImU32 night, ImU32 realm) const;
-
-private:
-    unsigned tex_[3] = {0, 0, 0}, texTint_[3] = {0, 0, 0};
-    int atlasW_ = 0, atlasH_ = 0;
-    bool ready_ = false;
 };
 
 } // namespace dm

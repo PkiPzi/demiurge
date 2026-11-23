@@ -79,6 +79,28 @@ bool PixelBuildings::draw(ImDrawList* dl, const std::string& name, ImVec2 foot, 
     return true;
 }
 
+bool PixelBuildings::drawAt(ImDrawList* dl, const std::string& name, ImVec2 foot, float k, ImU32 tint, float sway) const {
+    const auto it = sprites_.find(name);
+    if (it == sprites_.end()) return false;
+    const Sprite& s = it->second;
+    const int level = k >= 2.5f ? 0 : k >= 1.2f ? 1 : 2;
+    const ImVec2 a(foot.x - float(s.w) * k * 0.5f, foot.y - float(s.h) * k), b(a.x + float(s.w) * k, foot.y);
+    if (sway == 0.f) dl->AddImage(ImTextureID(s.tex[level]), a, b, ImVec2(0, 0), ImVec2(1, 1), tint);
+    else dl->AddImageQuad(ImTextureID(s.tex[level]), {a.x + sway, a.y}, {b.x + sway, a.y}, {b.x, b.y}, {a.x, b.y}, {0, 0}, {1, 0}, {1, 1}, {0, 1}, tint);
+    return true;
+}
+
+bool PixelBuildings::drawBox(ImDrawList* dl, const std::string& name, ImVec2 centre, float width, ImU32 tint) const {
+    const auto it = sprites_.find(name);
+    if (it == sprites_.end()) return false;
+    const Sprite& s = it->second;
+    const float k = width / float(s.w);
+    const int level = k >= 2.5f ? 0 : k >= 1.2f ? 1 : 2;
+    const ImVec2 a(centre.x - width * 0.5f, centre.y - float(s.h) * k * 0.5f), b(a.x + width, a.y + float(s.h) * k);
+    dl->AddImage(ImTextureID(s.tex[level]), a, b, ImVec2(0, 0), ImVec2(1, 1), tint);
+    return true;
+}
+
 bool PixelBuildings::drawIcon(ImDrawList* dl, const std::string& name, ImVec2 centre, float box, ImU32 tint) const {
     const auto it = sprites_.find(name);
     if (it == sprites_.end()) return false;
