@@ -179,6 +179,20 @@ static void report(const World& w) {
         for (int t = 0; t < BKT_COUNT; ++t) std::printf(" %d", topics[t]);
     }
     std::printf("\n  ARMS villages by gear 0/1/2: %d/%d/%d", gearN[0], gearN[1], gearN[2]);
+    { // who carries what: every trait and strain gene with at least 1% of the animals (QA aid for runaway inheritance)
+        int tc[TR_COUNT] = {}, gc[GENES] = {}, animals = 0;
+        for (auto& c : w.cr) {
+            if (c.dead || isFolk(c.kind)) continue;
+            ++animals;
+            for (int i = 0; i < TR_COUNT; ++i) tc[i] += (c.traits >> i & 1) != 0;
+            const uint32_t g = w.genesOf(c);
+            for (int i = 0; i < GENES; ++i) gc[i] += (g >> i & 1) != 0;
+        }
+        std::printf("\n  TRAITS animals=%d strains=%zu :", animals, w.subspecies.size());
+        for (int i = 0; i < TR_COUNT; ++i) if (tc[i] * 100 >= animals && animals) std::printf(" %s=%d", kTraits[i].name, tc[i]);
+        std::printf("\n  GENES  :");
+        for (int i = 0; i < GENES; ++i) if (gc[i] * 100 >= animals && animals) std::printf(" %s=%d", kGenes[i].name, gc[i]);
+    }
     std::printf("\n  LAND ");
     for (int t = 0; t < T_COUNT; ++t) std::printf("%s=%.1f%% ", kTiles[t].name, 100.0 * tiles[t] / w.tile.size());
     std::printf("\n");
