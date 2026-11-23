@@ -6,6 +6,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <chrono>
 #include <cstring>
 #include <ctime>
@@ -3003,7 +3004,9 @@ int runApp(const Options& o) {
     App app;
     if (!app.init(o)) return 1;
     Uint64 last = SDL_GetTicksNS();
+    double frameMs = 0; // DM_PERF=1: average cost of a frame (sim + draw + glFinish) over the run, printed with the screenshot
     for (int frames = 0; app.running; ++frames) {
+        const Uint64 f0 = SDL_GetTicksNS();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             ImGui_ImplSDL3_ProcessEvent(&e);
@@ -3025,9 +3028,11 @@ int runApp(const Options& o) {
             SDL_GetWindowSizeInPixels(app.win, &fw, &fh);
             bool ok = savePng(o.screenshot, fw, fh);
             std::printf("%s %s\n", ok ? "saved" : "FAILED to save", o.screenshot.c_str());
+            if (std::getenv("DM_PERF")) std::printf("avg frame %.2f ms over %d frames, %zu creatures\n", frameMs / std::max(1, frames), frames, app.w.cr.size());
             return ok ? 0 : 1;
         }
         SDL_GL_SwapWindow(app.win);
+        if (std::getenv("DM_PERF")) glFinish(), frameMs += double(SDL_GetTicksNS() - f0) * 1e-6;
     }
     app.audio.shutdown();
     ImGui_ImplOpenGL3_Shutdown();
