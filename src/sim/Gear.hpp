@@ -33,8 +33,8 @@ struct VGear { // per village, indexed by village id (slot 0 unused)
     std::vector<Stock> stock; // finished items waiting for an owner or a caravan
     float progress = 0;
     uint32_t crafted = 0;
-    int32_t shop = -1;        // tile of its first workshop, not saved
-    uint8_t shops = 0, started = 0, crafters = 0, pad = 0; // crafters not saved
+    int32_t shop = -1;        // tile of its first workshop (saved: it is only refreshed now and then, so a loaded world would otherwise craft differently)
+    uint8_t shops = 0, started = 0, crafters = 0, pad = 0;
 };
 struct Notable { // an epic or legendary item and what became of it
     uint8_t slot = 0, item = 0, q = 0, state = 0; // state: 0 carried, 1 on the ground, 2 kept in store, 3 lost
@@ -52,7 +52,7 @@ struct GearState {
 
 template <class A> void archiveGear(A& a, GearState& g) {
     a.vec(g.loot);
-    a.each(g.vg, [&](VGear& v) { a.vec(v.queue), a.vec(v.stock), a.pod(v.progress), a.pod(v.crafted), a.pod(v.started); });
+    a.each(g.vg, [&](VGear& v) { a.vec(v.queue), a.vec(v.stock), a.pod(v.progress), a.pod(v.crafted), a.pod(v.started), a.pod(v.shop), a.pod(v.shops), a.pod(v.crafters); });
     a.each(g.notables, [&](Notable& n) {
         a.pod(n.slot), a.pod(n.item), a.pod(n.q), a.pod(n.state), a.pod(n.seed), a.pod(n.village), a.pod(n.maker), a.pod(n.holder), a.pod(n.made);
         a.each(n.notes, [&](std::string& s) { a.str(s); });

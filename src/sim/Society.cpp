@@ -2,6 +2,7 @@
 // village, and the yearly record of every realm's population, wealth and soldiers that feeds the history window.
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 #include <unordered_set>
 
 #include "sim/World.hpp"
@@ -67,13 +68,13 @@ void World::societyStep() {
             addFx(FX_SPARK, a->x, a->y, 1.2f);
             if (isFolk(a->kind) && (a->relic || b->relic || rng.chance(0.15f))) addLog(nameOf(*a) + " and " + nameOf(*b) + " were wed in " + v.name, a->x, a->y);
         }
+        std::unordered_map<uint32_t, Creature*> byId; // one pass instead of a scan of every creature per couple (thousands of couples, tens of thousands of creatures)
+        byId.reserve(cr.size());
+        for (Creature& c : cr)
+            if (!c.dead && isFolk(c.kind)) byId.emplace(c.id, &c);
         for (const Couple& cp : ex.couples) { // lovers keep company: the second drifts to the first now and then
-            Creature *a = nullptr, *b = nullptr;
-            for (Creature& c : cr) {
-                if (c.id == cp.a) a = &c;
-                else if (c.id == cp.b) b = &c;
-                if (a && b) break;
-            }
+            const auto ia = byId.find(cp.a), ib = byId.find(cp.b);
+            Creature *a = ia == byId.end() ? nullptr : ia->second, *b = ib == byId.end() ? nullptr : ib->second;
             if (a && b && a->job == J_IDLE && b->job == J_IDLE && rng.chance(0.4f) && std::hypot(a->x - b->x, a->y - b->y) < 14.f) b->follow = 0, b->tx = a->x + rng.range(-0.7f, 0.7f), b->ty = a->y + rng.range(-0.7f, 0.7f);
         }
     }

@@ -37,6 +37,24 @@ void runScript(World& w, const std::string& script) {
             for (auto& b : w.boats) std::printf("  boat %u %s of village %u: %s at %.1f,%.1f hp %.0f\n", unsigned(b.id), kBoatNames[b.type], unsigned(b.village), kBoatTasks[b.task], double(b.x), double(b.y), double(b.hp));
             continue;
         }
+        if (verb == "fuzz") { // fuzz <rounds> [seed]: every power at random places (edges and off-map too), random radii, laws toggled, a few ticks between (QA aid)
+            int rounds = 100;
+            uint64_t fseed = 1;
+            s >> rounds >> fseed;
+            Rng fr(fseed);
+            for (int n = 0; n < rounds; ++n) {
+                if (n % 7 == 0) w.rules.*(kLaws[fr.below(kLawCount)].flag) = fr.chance(0.5f); // laws are bools here; maxpeople/gaia are not in this table's flag form
+                for (int p = 0; p < P_COUNT + PW_COUNT; ++p) {
+                    const int e = fr.below(8); // 1 in 8 lands on an edge or just outside the map
+                    const int fx = e == 0 ? -2 : e == 1 ? 0 : e == 2 ? w.W - 1 : e == 3 ? w.W : fr.below(w.W);
+                    const int fy = e == 4 ? -1 : e == 5 ? 0 : e == 6 ? w.H - 1 : fr.below(w.H);
+                    w.power(Power(p < P_COUNT ? p : PW_HOT + p - P_COUNT), fx, fy, fr.below(4) == 0 ? fr.below(60) : fr.below(8));
+                }
+                for (int k = 0; k < K_COUNT; ++k) w.spawn(Kind(k), fr.range(-3.f, float(w.W) + 3.f), fr.range(-3.f, float(w.H) + 3.f)); // spawn must refuse bad ground
+                if (n % 3 == 0) w.step();
+            }
+            continue;
+        }
         if (verb == "breach") { // tear down every wall
             w.removeWalls();
             continue;
@@ -172,6 +190,20 @@ static void report(const World& w) {
             }
         std::printf("\n  GEAR workshops=%d craftsmen=%d queued=%d stock=%d crafted=%d  worn weapon/armour/helm/boots/ring/amulet %d/%d/%d/%d/%d/%d  great %d  loot piles=%zu dropped=%d picked=%d traded=%d scrapped=%d notables=%zu",
                     shops, crafters, queued, stocked, w.gs.crafted, worn[0], worn[1], worn[2], worn[3], worn[4], worn[5], great, w.gs.loot.size(), w.gs.dropped, w.gs.looted, w.gs.traded, w.gs.scrapped, w.gs.notables.size());
+    }
+    { // who carries what: every trait and strain gene with at least 1% of the animals (QA aid for runaway inheritance)
+        int tc[TR_COUNT] = {}, gc[GENES] = {}, animals = 0;
+        for (auto& c : w.cr) {
+            if (c.dead || isFolk(c.kind)) continue;
+            ++animals;
+            for (int i = 0; i < TR_COUNT; ++i) tc[i] += (c.traits >> i & 1) != 0;
+            const uint32_t g = w.genesOf(c);
+            for (int i = 0; i < GENES; ++i) gc[i] += (g >> i & 1) != 0;
+        }
+        std::printf("\n  TRAITS animals=%d strains=%zu :", animals, w.subspecies.size());
+        for (int i = 0; i < TR_COUNT; ++i) if (tc[i] * 100 >= animals && animals) std::printf(" %s=%d", kTraits[i].name, tc[i]);
+        std::printf("\n  GENES  :");
+        for (int i = 0; i < GENES; ++i) if (gc[i] * 100 >= animals && animals) std::printf(" %s=%d", kGenes[i].name, gc[i]);
     }
     std::printf("\n  LAND ");
     for (int t = 0; t < T_COUNT; ++t) std::printf("%s=%.1f%% ", kTiles[t].name, 100.0 * tiles[t] / w.tile.size());
@@ -966,6 +998,54 @@ static int selfTest() {
         int trinkets = 0;
         for (auto& c : h.cr) trinkets += c.gear[0] + c.gear[1] + c.gear[2] + c.gear[3] != 0;
         CHECK(trinkets >= 1);
+    }
+    { // QA: save/load round trip continues identically; truncated and corrupt files fail cleanly (run under ASan to catch what a plain build cannot)
+        World a;
+        a.generate(96, 64, 21, true);
+        a.rules.storms = false;
+        for (int i = 0; i < 12; ++i) a.spawn(K_HUMAN, 48.f + float(i % 4), 32.f + float(i / 4));
+        for (int i = 0; i < 4000; ++i) a.step();
+        const std::string f = "/tmp/demiurge-selftest-qa.dmg";
+        CHECK(a.save(f));
+        World b;
+        CHECK(b.load(f));
+        for (int i = 0; i < 1500; ++i) a.step(), b.step();
+        CHECK(a.hash() == b.hash()); // a loaded world runs on exactly as the unsaved one
+        std::vector<char> bytes;
+        {
+            FILE* in = std::fopen(f.c_str(), "rb");
+            CHECK(in);
+            char buf[65536];
+            for (size_t n; (n = std::fread(buf, 1, sizeof buf, in)) > 0;) bytes.insert(bytes.end(), buf, buf + n);
+            std::fclose(in);
+        }
+        auto tryLoad = [&](const std::vector<char>& data) {
+            FILE* out = std::fopen(f.c_str(), "wb");
+            if (!out) return true;
+            std::fwrite(data.data(), 1, data.size(), out);
+            std::fclose(out);
+            World x;
+            return x.load(f);
+        };
+        for (size_t cut : {size_t(0), size_t(5), size_t(12), bytes.size() / 7, bytes.size() / 2, bytes.size() - 1})
+            CHECK(!tryLoad(std::vector<char>(bytes.begin(), bytes.begin() + long(cut)))); // truncated: refused
+        Rng fz(77);
+        for (int t = 0; t < 60; ++t) { // flipped bytes: refused or loaded, never a crash; a loaded survivor must also survive stepping
+            std::vector<char> bad = bytes;
+            for (int k = 0; k < 1 + t % 6; ++k) bad[size_t(fz.below(int(bad.size())))] = char(fz.below(256));
+            FILE* out = std::fopen(f.c_str(), "wb");
+            std::fwrite(bad.data(), 1, bad.size(), out);
+            std::fclose(out);
+            World x;
+            if (x.load(f)) for (int i = 0; i < 3; ++i) x.step();
+        }
+        std::remove(f.c_str());
+    }
+    { // QA: every power at random places, edges and off-map, with laws toggling, must not crash or leave a creature outside the world
+        World m;
+        m.generate(96, 64, 22, true);
+        runScript(m, "fuzz 40 3");
+        for (auto& c : m.cr) CHECK(c.x >= 0 && c.y >= 0 && c.x < float(m.W) && c.y < float(m.H));
     }
     std::puts("selftest ok");
     return 0;

@@ -23,6 +23,11 @@ CTraits World::inherit(CTraits a, CTraits b) {
         t = 0;
         for (int n = 3 + rng.below(3); n > 0; --n) t = addTraits(t, randomTrait(rng));
     }
+    // Drift pulls every trait toward 50% when nothing selects against it (a toggled mutation is symmetric): after a hundred years of short-lived
+    // generations Volatile, Pyromaniac and the rest sat in a tenth of all animals and burnt the world. A little loss per trait per birth makes
+    // the equilibrium share about gain/(gain+loss): common traits ~20%, rare ones a few percent. (shortcut: flat 1%, not per-trait.)
+    for (CTraits b = t; b; b &= b - 1)
+        if (rng.chance(0.01f)) t &= ~(b & -b);
     return addTraits(0, t);
 }
 
@@ -149,7 +154,7 @@ void World::explode(Creature& c) { // a Volatile creature's death: a burst of fl
         hurt(o, 14.f);
         if (!(o.traits & (TR_FIREPROOF | TR_PYRO | TR_LAVAWALK))) o.st[ST_BURN] = std::max<uint16_t>(o.st[ST_BURN], 120);
     });
-    for (int n = 0; n < 3; ++n) ignite(int(c.x) + rng.below(5) - 2, int(c.y) + rng.below(5) - 2);
+    if (rng.chance(0.4f)) ignite(int(c.x) + rng.below(5) - 2, int(c.y) + rng.below(5) - 2); // one spark now and then, not three: a tenth of all deaths used to light the land
 }
 
 void World::traitStep(Creature& c, float mh) {
