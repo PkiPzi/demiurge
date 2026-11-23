@@ -17,6 +17,7 @@ namespace dm {
 namespace {
 
 constexpr int CELL = SpriteAtlas::CELL, VARIANTS = SpriteAtlas::VARIANTS, FRAMES = SpriteAtlas::FRAMES, COLS = SpriteAtlas::COLS;
+static_assert(K_COUNT <= SpriteAtlas::MAXK, "raise SpriteAtlas::MAXK");
 constexpr int PHENOTYPES_N = 6;
 constexpr int SS = 3;           // supersampling while painting
 constexpr int RW = CELL * SS;   // painting canvas size
@@ -316,14 +317,15 @@ void recolor(std::vector<uint8_t>& px, int variant, bool person) {
 }
 
 // Pixel art from assets/sprites/<name>.png is scaled up by a whole number so every source pixel stays a crisp block, feet on the cell's bottom edge.
-bool loadCell(const std::string& file, int& outW, int& outH, int& factor, std::vector<uint8_t>& cell) {
+bool loadCell(const std::string& file, int& outW, int& outH, int& factor, std::vector<uint8_t>& cell, int nFrames = 1, int frame = 0) {
     const std::string path = std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "./") + "assets/sprites/" + file + ".png";
     SDL_Surface* raw = SDL_LoadPNG(path.c_str());
     if (!raw) return false;
     SDL_Surface* sf = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32);
     SDL_DestroySurface(raw);
     if (!sf) return false;
-    const int w = sf->w, h = sf->h;
+    if (nFrames > 1 && sf->w % nFrames) { SDL_DestroySurface(sf); return false; }
+    const int w = sf->w / nFrames, h = sf->h;
     if (factor == 0) factor = std::max(1, std::min(122 / w, 122 / h));
     const int dw = w * factor, dh = h * factor;
     if (dw > CELL - 2 || dh > CELL - 2) { SDL_DestroySurface(sf); return false; }
@@ -331,7 +333,7 @@ bool loadCell(const std::string& file, int& outW, int& outH, int& factor, std::v
     cell.assign(size_t(CELL) * CELL * 4, 0);
     for (int y = 0; y < dh; ++y)
         for (int x = 0; x < dw; ++x)
-            std::copy_n(static_cast<uint8_t*>(sf->pixels) + size_t(y / factor) * sf->pitch + size_t(x / factor) * 4, 4, &cell[(size_t(oy + y) * CELL + ox + x) * 4]);
+            std::copy_n(static_cast<uint8_t*>(sf->pixels) + size_t(y / factor) * sf->pitch + size_t(frame * w + x / factor) * 4, 4, &cell[(size_t(oy + y) * CELL + ox + x) * 4]);
     SDL_DestroySurface(sf);
     outW = w, outH = h;
     return true;
@@ -356,15 +358,37 @@ bool loadPainted(int kind, std::vector<Cell>& out) {
             std::vector<uint8_t> alt;
             if (loadCell(std::string(name) + "_s" + std::to_string(st), sw, sh, sf, alt) && sw == w && sh == h) styles[st] = std::move(alt);
         }
-    out.clear();
-    for (int v = 0; v < VARIANTS; ++v)
+    // Walk sheets (tools/pixel_walk.py): six frames side by side, per hairstyle, and one for the tunic layer.
+    std::vector<std::vector<uint8_t>> sheet[3], tsheet;
+    for (int st = 0; st < 3; ++st) {
+        const std::string nm = std::string(name) + (st ? "_s" + std::to_string(st) : "") + "_sheet";
         for (int f = 0; f < FRAMES; ++f) {
+            int sw, sh, sf = factor;
+            std::vector<uint8_t> c;
+            if (!loadCell(nm, sw, sh, sf, c, FRAMES, f) || sw != w || sh != h) { sheet[st].clear(); break; }
+            sheet[st].push_back(std::move(c));
+        }
+        if (!isFolk(kind)) break;
+    }
+    const bool walk = sheet[0].size() == size_t(FRAMES);
+    if (walk && hasT)
+        for (int f = 0; f < FRAMES; ++f) {
+            int sw, sh, sf = factor;
+            std::vector<uint8_t> c;
+            if (!loadCell(std::string(name) + "_tint_sheet", sw, sh, sf, c, FRAMES, f) || sw != w || sh != h) { tsheet.clear(); break; }
+            tsheet.push_back(std::move(c));
+        }
+    out.clear();
+    const int nf = walk ? FRAMES : 1;
+    for (int v = 0; v < VARIANTS; ++v)
+        for (int f = 0; f < nf; ++f) {
             Cell c;
-            c.base = styles[v % 3];
+            const int st = v % 3;
+            c.base = walk ? (sheet[st].size() == size_t(FRAMES) ? sheet[st][size_t(f)] : sheet[0][size_t(f)]) : styles[st];
             recolor(c.base, v, isFolk(kind));
             dilate(c.base);
             if (hasT) {
-                c.tint = tint;
+                c.tint = tsheet.size() == size_t(FRAMES) ? tsheet[size_t(f)] : tint;
                 dilate(c.tint);
             }
             out.push_back(std::move(c));
@@ -380,9 +404,10 @@ Cell bakeOne(int kind, int variant, int frame) {
     const ImU32 body = IM_COL32(kd.r, kd.g, kd.b, 255);
     const float nt[3] = {1, 1, 1};
     const float rnd = spriteRnd(uint32_t(variant)), rate = spriteRate(kind);
-    const float target = float(frame) * (PI * 0.5f);
-    const float time = frame < 4 ? (target - rnd * 6.28f) / rate : 0.f;
-    const unsigned flags = frame < 4 ? unsigned(CF_MOVING) : 0u;
+    const bool walking = frame >= SpriteAtlas::F_WALK;
+    const float target = float(frame - SpriteAtlas::F_WALK) * (PI * 0.5f);
+    const float time = walking ? (target - rnd * 6.28f) / rate : 0.f;
+    const unsigned flags = walking ? unsigned(CF_MOVING) : 0u;
     ImDrawListSharedData shared; // one per call: ImDrawList's thick-line path writes into a scratch buffer held by the shared data
     shared.SetCircleTessellationMaxError(0.12f);
     auto render = [&](ImU32 trim) {
@@ -459,12 +484,6 @@ SpriteAtlas& SpriteAtlas::instance() {
 }
 
 void SpriteAtlas::bake() {
-    const int cells = K_COUNT * VARIANTS * FRAMES;
-    const int rows = (cells + COLS - 1) / COLS;
-    atlasW_ = COLS * CELL, atlasH_ = rows * CELL;
-    const int tintRows = (KINDS_TINT * VARIANTS * FRAMES + COLS - 1) / COLS;
-    tintH_ = tintRows * CELL;
-    std::vector<uint8_t> base(size_t(atlasW_) * atlasH_ * 4, 0), tint(size_t(atlasW_) * tintH_ * 4, 0);
     // One task per kind: ImDrawList only reads the shared tessellation tables, so the kinds paint in parallel.
     std::vector<std::future<std::vector<Cell>>> jobs;
     for (int kind = 0; kind < K_COUNT; ++kind)
@@ -475,20 +494,36 @@ void SpriteAtlas::bake() {
                 for (int f = 0; f < FRAMES; ++f) out.push_back(bakeOne(kind, v, f));
             return out;
         }));
+    std::vector<std::vector<Cell>> all(K_COUNT);
+    int cells = 0, tcells = 0;
     for (int kind = 0; kind < K_COUNT; ++kind) {
-        std::vector<Cell> cs = jobs[size_t(kind)].get();
-        for (int v = 0; v < VARIANTS; ++v)
-            for (int f = 0; f < FRAMES; ++f) {
-                const int idx = (kind * VARIANTS + v) * FRAMES + f, cx = idx % COLS, cy = idx / COLS;
-                const Cell& c = cs[size_t(v * FRAMES + f)];
-                for (int y = 0; y < CELL; ++y) {
-                    std::copy_n(&c.base[size_t(y) * CELL * 4], CELL * 4, &base[(size_t(cy * CELL + y) * atlasW_ + cx * CELL) * 4]);
-                    if (!c.tint.empty()) {
-                        const int tIdx = ((kind - K_HUMAN) * VARIANTS + v) * FRAMES + f, tx = tIdx % COLS, ty = tIdx / COLS;
-                        std::copy_n(&c.tint[size_t(y) * CELL * 4], CELL * 4, &tint[(size_t(ty * CELL + y) * atlasW_ + tx * CELL) * 4]);
-                    }
+        all[size_t(kind)] = jobs[size_t(kind)].get();
+        nf_[kind] = int(all[size_t(kind)].size()) / VARIANTS;
+        base_[kind] = cells, cells += int(all[size_t(kind)].size());
+        tbase_[kind] = tcells;
+        if (!all[size_t(kind)].empty() && !all[size_t(kind)][0].tint.empty()) tcells += int(all[size_t(kind)].size());
+    }
+    int maxTex = 8192; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTex); maxTex = std::min(maxTex, 16384);
+    cols_ = COLS;
+    while (((cells + cols_ - 1) / cols_) * CELL > maxTex && (cols_ * 2) * CELL <= maxTex) cols_ *= 2; // wider rather than taller when many kinds exist
+    const int rows = (cells + cols_ - 1) / cols_;
+    atlasW_ = cols_ * CELL, atlasH_ = rows * CELL;
+    tintH_ = std::max(1, (tcells + cols_ - 1) / cols_) * CELL;
+    std::vector<uint8_t> base(size_t(atlasW_) * atlasH_ * 4, 0), tint(size_t(atlasW_) * tintH_ * 4, 0);
+    for (int kind = 0; kind < K_COUNT; ++kind) {
+        std::vector<Cell>& cs = all[size_t(kind)];
+        for (size_t i = 0; i < cs.size(); ++i) {
+            const int idx = base_[kind] + int(i), cx = idx % cols_, cy = idx / cols_;
+            const Cell& c = cs[i];
+            for (int y = 0; y < CELL; ++y) {
+                std::copy_n(&c.base[size_t(y) * CELL * 4], CELL * 4, &base[(size_t(cy * CELL + y) * atlasW_ + cx * CELL) * 4]);
+                if (!c.tint.empty()) {
+                    const int tIdx = tbase_[kind] + int(i), tx = tIdx % cols_, ty = tIdx / cols_;
+                    std::copy_n(&c.tint[size_t(y) * CELL * 4], CELL * 4, &tint[(size_t(ty * CELL + y) * atlasW_ + tx * CELL) * 4]);
                 }
             }
+        }
+        std::vector<Cell>().swap(cs);
     }
     tex_[0] = upload(base, atlasW_, atlasH_), texTint_[0] = upload(tint, atlasW_, tintH_);
     const std::vector<uint8_t> hb = halve(base, atlasW_, atlasH_), ht = halve(tint, atlasW_, tintH_);
@@ -497,66 +532,77 @@ void SpriteAtlas::bake() {
     ready_ = true;
 }
 
-float SpriteAtlas::draw(ImDrawList* dl, ImVec2 p, float s, int kind, float f, float time, bool animate, const float* nt, ImU32 trimTint, uint32_t seed) const {
+void SpriteAtlas::beginAdditive(ImDrawList* dl) {
+    dl->AddCallback([](const ImDrawList*, const ImDrawCmd*) { glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); }, nullptr);
+}
+void SpriteAtlas::endAdditive(ImDrawList* dl) { dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr); }
+
+bool SpriteAtlas::painted(int kind) const { return kind >= 0 && kind < K_COUNT && gPainted[kind].ok; }
+float SpriteAtlas::feetOffset(int kind) const { return kind >= 0 && kind < K_COUNT && gPainted[kind].ok ? gPainted[kind].feetS : 1.0f; }
+
+void SpriteAtlas::drawPosed(ImDrawList* dl, ImVec2 p, float s, int kind, float f, const AnimPose& pose, const float* nt, ImU32 trimTint, uint32_t seed, ImU32 flashCol) const {
     const int variant = int(seed % uint32_t(VARIANTS));
-    if (gPainted[kind].ok) { // painted artwork: one pose, brought to life with hops, tilts and squash
+    f = clampf(f, -1.f, 1.f);
+    if (std::fabs(f) < 0.07f) f = f < 0 ? -0.07f : 0.07f; // never quite edge-on
+    const bool paintedArt = gPainted[kind].ok;
+    const int nf = nf_[kind];
+    float k, ax, ay, offY;
+    if (paintedArt) {
         const PaintedInfo& pi = gPainted[kind];
-        const float rate0 = spriteRate(kind), rnd0 = spriteRnd(seed), ph = time * rate0 + rnd0 * 6.28f;
-        const bool always = spriteAlwaysAnimated(kind);
-        float bob = 0.f, tilt = 0.f, sy = 1.f;
-        if (kind == K_DRAGON) bob = std::sin(time * 4.f + rnd0 * 6.f) * 0.18f * s, tilt = std::sin(time * 4.f + rnd0 * 6.f + 1.f) * 0.05f;
-        else if (kind == K_FISH || kind == K_SERPENT) bob = std::sin(time * 2.f + rnd0 * 6.f) * 0.08f * s, tilt = std::sin(time * 5.f + rnd0 * 6.f) * 0.09f;
-        else if (kind == K_BUTTERFLY) bob = (0.5f + 0.5f * std::sin(time * 6.f + rnd0 * 6.f)) * 0.3f * s, tilt = std::sin(time * 9.f + rnd0 * 6.f) * 0.12f;
-        else if (animate && !always) bob = std::fabs(std::sin(ph)) * 0.2f * s, tilt = std::sin(ph) * 0.07f * f, sy = 1.f + 0.05f * std::sin(ph * 2.f);
-        else sy = 1.f + 0.018f * std::sin(time * 2.f + rnd0 * 9.f);
-        const float k = pi.widthS * s / float(pi.sw), flip = f >= 0 ? 1.f : -1.f;
-        const ImVec2 pivot(p.x, p.y + pi.feetS * s - bob);
-        const float cs = std::cos(tilt), sn = std::sin(tilt);
-        auto corner = [&](float cx, float cy) { // cell pixel -> screen, rotated about the feet
-            const float lx = (cx - 64.f) * k * flip, ly = (cy - 124.f) * k * sy;
-            return ImVec2(pivot.x + lx * cs - ly * sn, pivot.y + lx * sn + ly * cs);
-        };
-        const int idx = (kind * VARIANTS + variant) * FRAMES, cx = idx % COLS, cy = idx / COLS;
-        const float aw = float(atlasW_), ah = float(atlasH_), u0 = float(cx * CELL) / aw, u1 = float((cx + 1) * CELL) / aw, v0 = float(cy * CELL) / ah, v1 = float((cy + 1) * CELL) / ah;
-        const int level = k * float(CELL) < 36.f ? 2 : k * float(CELL) < 70.f ? 1 : 0;
-        const ImU32 night = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
-        const ImVec2 q0 = corner(0, 0), q1 = corner(float(CELL), 0), q2 = corner(float(CELL), float(CELL)), q3 = corner(0, float(CELL));
-        dl->AddImageQuad(ImTextureID(tex_[level]), q0, q1, q2, q3, ImVec2(u0, v0), ImVec2(u1, v0), ImVec2(u1, v1), ImVec2(u0, v1), night);
-        if (hasTint(kind)) {
-            const int tIdx = ((kind - K_HUMAN) * VARIANTS + variant) * FRAMES, tx = tIdx % COLS, ty = tIdx / COLS;
-            const float th = float(tintH_), tu0 = float(tx * CELL) / aw, tu1 = float((tx + 1) * CELL) / aw, tv0 = float(ty * CELL) / th, tv1 = float((ty + 1) * CELL) / th;
-            dl->AddImageQuad(ImTextureID(texTint_[level]), q0, q1, q2, q3, ImVec2(tu0, tv0), ImVec2(tu1, tv0), ImVec2(tu1, tv1), ImVec2(tu0, tv1), trimTint);
-        }
-        return 0.f;
+        k = pi.widthS * s / float(pi.sw), ax = 64.f, ay = 124.f, offY = pi.feetS * s;
+    } else {
+        const Info info = infoFor(kind);
+        k = s / info.spx, ax = info.ax, ay = info.ay, offY = 0.f;
     }
-    const Info info = infoFor(kind);
-    const float rate = spriteRate(kind), rnd = spriteRnd(seed);
-    int frame = 4;
-    float tq = 0.f;
-    if (animate) {
-        const float ph = time * rate + rnd * 6.28f;
-        frame = int(std::floor(ph / (PI * 0.5f))) & 3;
-        tq = float(frame) * (PI * 0.5f) / 9.f;
+    int frame = F_IDLE;
+    if (nf >= FRAMES) {
+        if (pose.moving) frame = F_WALK + (int(std::floor(pose.phase / (PI * 0.5f))) & 3);
+        else if (pose.blink) frame = F_BLINK;
     }
-    const float k = s / info.spx, size = float(CELL) * k;
-    const float ax = f >= 0 ? info.ax : float(CELL) - info.ax;
-    const ImVec2 a(p.x - ax * k, p.y - info.ay * k), b(a.x + size, a.y + size);
-    const int level = k < 0.3f ? 2 : k < 0.55f ? 1 : 0; // far below baked size: use a smaller atlas (the GL backend forces plain linear filtering, so no mipmaps)
-    const int idx = (kind * VARIANTS + variant) * FRAMES + frame, cx = idx % COLS, cy = idx / COLS;
+    const int level = k * float(CELL) < 36.f ? 2 : k * float(CELL) < 70.f ? 1 : 0; // the GL backend forces plain linear filtering, so no mipmaps
+    const int idx = base_[kind] + variant * nf + frame, cx = idx % cols_, cy = idx / cols_;
     const float aw = float(atlasW_), ah = float(atlasH_);
-    float u0 = float(cx * CELL) / aw, u1 = float((cx + 1) * CELL) / aw;
-    const float v0 = float(cy * CELL) / ah, v1 = float((cy + 1) * CELL) / ah;
-    if (f < 0) std::swap(u0, u1);
-    const ImU32 night = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
-    dl->AddImage(ImTextureID(tex_[level]), a, b, ImVec2(u0, v0), ImVec2(u1, v1), night);
-    if (hasTint(kind)) {
-        const int tIdx = ((kind - K_HUMAN) * VARIANTS + variant) * FRAMES + frame, tx = tIdx % COLS, ty = tIdx / COLS;
-        float tu0 = float(tx * CELL) / aw, tu1 = float((tx + 1) * CELL) / aw;
-        const float th = float(tintH_), tv0 = float(ty * CELL) / th, tv1 = float((ty + 1) * CELL) / th;
-        if (f < 0) std::swap(tu0, tu1);
-        dl->AddImage(ImTextureID(texTint_[level]), a, b, ImVec2(tu0, tv0), ImVec2(tu1, tv1), trimTint);
+    const ImU32 night = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), int(255 * clampf(pose.alpha, 0.f, 1.f)));
+    // Pieces: the whole cell, or (for art without walk frames) a body and two feet, or vertical slices that ripple for swimmers.
+    struct Piece { float x0, y0, x1, y1, ox, oy; };
+    Piece pc[12];
+    int np = 0;
+    const float artH = paintedArt ? float(gPainted[kind].sh) : 80.f, artW = paintedArt ? float(gPainted[kind].sw) : 100.f;
+    float yMax = float(CELL);
+    if (paintedArt && pose.sink > 0.f) yMax = ay - pose.sink * artH;
+    const Motion mot = motionOf(kind);
+    if (paintedArt && nf < FRAMES && pose.moving && pose.stride > 0.15f && mot == M_WALK && s >= 6.f) {
+        const float ys = ay - artH * 0.3f, sn = std::sin(pose.phase), cs = std::cos(pose.phase), st = pose.stride;
+        pc[np++] = {0, ys, 64, yMax, cs * 0.07f * s * st, -std::max(0.f, sn) * 0.16f * s * st};
+        pc[np++] = {64, ys, float(CELL), yMax, -cs * 0.07f * s * st, -std::max(0.f, -sn) * 0.16f * s * st};
+        pc[np++] = {0, 0, float(CELL), std::min(yMax, ys + 3.f), 0, 0};
+    } else if (paintedArt && mot == M_SWIM && s >= 5.f && pose.sink <= 0.f) {
+        const int N = 8;
+        const float x0 = ax - artW * 0.5f, w = artW / float(N);
+        for (int i = 0; i < N; ++i)
+            pc[np++] = {x0 + w * float(i), 0, x0 + w * float(i + 1), yMax, 0, std::sin(pose.time * 6.f + float(i) * 0.9f + spriteRnd(seed) * 6.f) * 0.045f * s};
+    } else
+        pc[np++] = {0, 0, float(CELL), yMax, 0, 0};
+    auto emit = [&](unsigned texId, int cellX, int cellY, float aTexW, float aTexH, ImU32 col) {
+        const float u0b = float(cellX * CELL), v0b = float(cellY * CELL);
+        for (int i = 0; i < np; ++i) {
+            const Piece& q = pc[i];
+            if (q.y1 <= q.y0 || q.x1 <= q.x0) continue;
+            auto X = [&](float c) { return p.x + (c - ax) * k * f + q.ox; };
+            auto Y = [&](float c) { return p.y + offY + (c - ay) * k + q.oy; };
+            const float u0 = (u0b + q.x0) / aTexW, u1 = (u0b + q.x1) / aTexW, v0 = (v0b + q.y0) / aTexH, v1 = (v0b + q.y1) / aTexH;
+            dl->AddImageQuad(ImTextureID(texId), {X(q.x0), Y(q.y0)}, {X(q.x1), Y(q.y0)}, {X(q.x1), Y(q.y1)}, {X(q.x0), Y(q.y1)}, {u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}, col);
+        }
+    };
+    if (flashCol) {
+        emit(tex_[level], cx, cy, aw, ah, flashCol);
+        return;
     }
-    return tq;
+    emit(tex_[level], cx, cy, aw, ah, night);
+    if (hasTint(kind)) {
+        const int tIdx = tbase_[kind] + variant * nf + frame, tx = tIdx % cols_, ty = tIdx / cols_;
+        emit(texTint_[level], tx, ty, aw, float(tintH_), trimTint);
+    }
 }
 
 
@@ -757,12 +803,14 @@ void SceneAtlas::bake() {
     ready_ = true;
 }
 
-void SceneAtlas::draw(ImDrawList* dl, int type, int palette, int variant, ImVec2 c, float z, float scale, ImU32 tint) const {
+void SceneAtlas::draw(ImDrawList* dl, int type, int palette, int variant, ImVec2 c, float z, float scale, ImU32 tint, float sway) const {
     const float k = z / float(BAKE_Z) * scale;
     const int idx = (type * PALETTES + std::clamp(palette, 0, PALETTES - 1)) * VARIANTS + (variant & 3), cx = idx % COLS, cy = idx / COLS;
     const ImVec2 a(c.x - SANCHOR_X * k, c.y - SANCHOR_Y * k), b(a.x + float(CW) * k, a.y + float(CH) * k);
     const float aw = float(atlasW_), ah = float(atlasH_);
-    dl->AddImage(ImTextureID(tex_[k < 0.3f ? 2 : k < 0.55f ? 1 : 0]), a, b, ImVec2(float(cx * CW) / aw, float(cy * CH) / ah), ImVec2(float((cx + 1) * CW) / aw, float((cy + 1) * CH) / ah), tint);
+    const ImVec2 uv0(float(cx * CW) / aw, float(cy * CH) / ah), uv1(float((cx + 1) * CW) / aw, float((cy + 1) * CH) / ah);
+    if (sway == 0.f) return dl->AddImage(ImTextureID(tex_[k < 0.3f ? 2 : k < 0.55f ? 1 : 0]), a, b, uv0, uv1, tint);
+    dl->AddImageQuad(ImTextureID(tex_[k < 0.3f ? 2 : k < 0.55f ? 1 : 0]), {a.x + sway, a.y}, {b.x + sway, a.y}, {b.x, b.y}, {a.x, b.y}, uv0, {uv1.x, uv0.y}, uv1, {uv0.x, uv1.y}, tint);
 }
 
 

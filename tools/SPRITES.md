@@ -11,4 +11,6 @@ All 26 creatures and peoples are hand-drawn pixel art (20 to 34 px, a few flat t
 - To add a creature: draw a grid and a palette in `pixel_art.py`, list it in `NAMES`, and map its kind in `spriteFile()` in `src/app/SpriteAtlas.cpp`.
 
 Older attempts are kept for reference: `assets/painted_old/` (AI-generated) and `tools/pixel_art_shapes.py` (shape-primitive pixel art).
+
+Walk cycles: `tools/pixel_walk.py` lists the sprites that get a six-frame sheet `<name>_sheet.png` (idle, blink, four walk steps; peoples also `<name>_tint_sheet.png`), made from the idle grid by moving whole pixels (rigs: quad, biped, waddle, hop, scuttle). `python3 tools/pixel_art.py walk out.png [names]` previews them. Sprites not listed are still animated by the game (generic leg bend, swim wave, blob hop), so adding a creature needs no animation work; add it to WALK for hand-moved frames.
 - `tools/pixel_menagerie.py` draws the eight menagerie creatures with a small shape canvas (ellipses, polygons, lines) plus hand touch-ups, and registers four power icons; the painted atlas uses one pose per kind, so a walk frame is left to the animation work.

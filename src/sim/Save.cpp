@@ -1,5 +1,6 @@
 // Save and load: one archive type walks the world in the same order for both directions.
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <type_traits>
 
@@ -8,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 41; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 42; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -79,6 +80,7 @@ static bool archive(World& w, Archive& a) {
     a.each(w.books, [&](Book& b) { a.str(b.title), a.pod(b.author), a.pod(b.home), a.pod(b.at), a.pod(b.culture), a.pod(b.topic), a.pod(b.state), a.pod(b.kind), a.pod(b.written), a.pod(b.arrive); });
     a.each(w.relics, [&](std::string& n) { a.str(n); });
     a.each(w.log, [&](LogEntry& e) { a.pod(e.tick), a.str(e.text), a.pod(e.x), a.pod(e.y); });
+    archiveExtras(a, w.ex); // Extras.hpp
     return a.ok;
 }
 
@@ -108,7 +110,7 @@ bool World::load(const std::string& path) {
     for (uint8_t t : w.tile) ok &= t < T_COUNT;
     if (!ok) std::fprintf(stderr, "save check: bad tile\n");
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
-    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST); // building ids, then the wild block (mounds and nests)
+    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END); // building ids, then the wild block (mounds and nests)
     for (int i : w.burning) ok &= i >= 0 && size_t(i) < n;
     for (auto& c : w.cr) {
         const bool good = c.kind < K_COUNT && c.rune < RU_COUNT && c.arune < RU_COUNT && c.calling < CL_COUNT && c.bound <= w.kingdoms.size() && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
@@ -144,10 +146,13 @@ bool World::load(const std::string& path) {
     for (const Heirloom& h : w.heirlooms) ok &= h.item <= DO_COUNT * 4;
     for (const Wreck& wr : w.wrecks) ok &= wr.tile >= 0 && size_t(wr.tile) < n;
     for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;
+    ok &= w.extrasValid();
     if (!ok) { std::fprintf(stderr, "save check: village or realm table is out of range\n"); return false; }
     w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
     w.cellStart.assign(size_t(w.gw) * w.gh + 1, 0);
     *this = std::move(w);
+    for (const Infection& f : ex.infected) ex.dmap[f.id] = f.disease; // the lookups that are not saved
+    for (size_t i = 0; i < ex.heat.size(); ++i) if (std::abs(ex.heat[i]) >= 40) ex.active.push_back(int(i));
     return true;
 }
 

@@ -21,10 +21,12 @@
 #include "app/Fleet.hpp"
 #include "app/MapShader.hpp"
 #include "app/Sprites.hpp"
+#include "app/Anim.hpp"
 #include "app/Options.hpp"
 #include "imgui.h"
 #include "app/CultureUi.hpp"
 #include "app/GeneUi.hpp"
+#include "app/WorldUi.hpp"
 #include "app/TraitUi.hpp"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
@@ -60,7 +62,12 @@ static const std::vector<Tool> kTabs[] = {
      {TL_TERRAIN, T_WALL, "Great wall", ICON_CUBES, "A towering wall nothing can cross, not even the winged. Paint it to split the land; paint grass over it, or use Remove walls in the World tab, to open the way."},
      {TL_TERRAIN, T_BLIGHT, "Blight", 0, "Sickens who walks on it and spreads over living land. Rain and blessings wash it out."},
      {TL_POWER, P_RAISE, "Raise land", ICON_UP, "Lifts the ground a step at a time: sea to shore to hills to peaks."},
-     {TL_POWER, P_LOWER, "Lower land", ICON_DOWN, "Sinks the ground a step at a time, down to deep ocean."}},
+     {TL_POWER, P_LOWER, "Lower land", ICON_DOWN, "Sinks the ground a step at a time, down to deep ocean."},
+     {TL_POWER, PW_ISLAND, "Island", ICON_GLOBE, "Raises a random island from the sea: beach, woods, hills and a peak. A bigger brush makes a bigger island."},
+     {TL_POWER, PW_RANGE, "Mountain range", ICON_UP, "Draws a wandering ridge of peaks with hills along its flanks."},
+     {TL_POWER, PW_RIVER, "River", ICON_TINT, "A river runs downhill from the click to the sea, or as far as it can."},
+     {TL_POWER, PW_ROAD, "Road", ICON_ARROWS_H, "Lays dirt road under the brush. Walkers on it go 1.4 times as fast. Villages build their own between neighbours."},
+     {TL_POWER, PW_PAVE, "Pave", ICON_CUBES, "Paves the road under the brush with stone: walkers go 1.85 times as fast."}},
     {{TL_SPAWN, K_RABBIT, "Rabbit", 0, "Small grazer. Breeds fast, eaten by everything."},
      {TL_SPAWN, K_DEER, "Deer", 0, "Large grazer. Flees from hunters."},
      {TL_SPAWN, K_WOLF, "Wolf", 0, "Hunts rabbits and deer."},
@@ -134,7 +141,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
      {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Click a village: it breaks away as a new realm, at war with its old one."},
      {TL_POWER, P_GIFT, "Gift traits", ICON_GIFT, "Gives the traits picked below to everyone under the brush. Their children inherit them."},
-     {TL_POWER, P_STRIP, "Strip traits", ICON_TRASH, "Takes the traits picked below away from everyone under the brush."}},
+     {TL_POWER, P_STRIP, "Strip traits", ICON_TRASH, "Takes the traits picked below away from everyone under the brush."},
+     {TL_POWER, PW_WALLS, "Raise walls", ICON_CUBES, "The village under the brush raises its whole ring of stone walls and four gates at once. Gates shut when enemies come near."},
+     {TL_POWER, PW_FAMINE, "Famine", ICON_WARNING, "Empties the stores of the villages under the brush. The hungry sicken and flee as refugees."},
+     {TL_POWER, PW_CUPID, "Cupid", ICON_HEART, "Adults under the brush of the same village pair off. Couples have the children, and are seen together."}},
     {{TL_POWER, P_LIGHTNING, "Lightning", ICON_BOLT, "Kills what it hits and sets the ground alight."},
      {TL_POWER, P_FIRE, "Fire", ICON_FIRE, "Sets everything under the brush on fire."},
      {TL_POWER, P_RAIN, "Rain", ICON_TINT, "Puts out fire and makes plants grow."},
@@ -163,7 +173,17 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_DROUGHT, "Drought", ICON_SUN, "Withers plants. Held long enough, grass turns to desert and forest to grass."},
      {TL_POWER, P_FROST, "Frost", ICON_SNOW, "Chills everything under the brush and turns the ground to tundra."},
      {TL_POWER, P_ACID, "Acid rain", ICON_FLASK, "Strips plants and farms bare and burns whoever stands in it."},
-     {TL_POWER, P_SMITE, "Smite", ICON_TIMES, "Every creature under the brush dies."}},
+     {TL_POWER, P_SMITE, "Smite", ICON_TIMES, "Every creature under the brush dies."},
+     {TL_POWER, PW_HOT, "Heat", ICON_SUN, "Pours heat into the ground: grass turns to desert, forest to grass, snow melts, shallows dry, and fires start. It fades over years. See the Temperature overlay."},
+     {TL_POWER, PW_COLD, "Cold", ICON_SNOW, "Pours cold into the ground: grass and forest turn to tundra, tundra to snow. It fades over years."},
+     {TL_POWER, PW_HEATWAVE, "Heat wave", ICON_SUN, "A season of scorching weather: crops wither, grass catches fire, the unsheltered suffer."},
+     {TL_POWER, PW_COLDSNAP, "Cold snap", ICON_SNOW, "A bitter freeze: villages burn their wood, the unsheltered take cold, plants stop growing."},
+     {TL_POWER, PW_STORMFRONT, "Storm front", ICON_BOLT, "Thunderclouds roll in for a season, watering the land and throwing lightning."},
+     {TL_POWER, PW_AURORA, "Aurora", ICON_STAR, "Lights dance in the sky: everyone is merrier and the realms' scholars learn faster."},
+     {TL_POWER, PW_COUGH, "Frostcough", ICON_BUG, "Infects people with Frostcough: it races through crowds in winter and seldom kills."},
+     {TL_POWER, PW_FEVER, "Bogshake", ICON_BUG, "Infects creatures with marsh fever, which spreads fast in swamp and by water."},
+     {TL_POWER, PW_POX, "Scarlet pox", ICON_BUG, "Infects creatures with the deadly Scarlet pox. Infirmaries cure it; survivors are immune for years."},
+     {TL_POWER, PW_WASTING, "Hollow wasting", ICON_BUG, "A hunger sickness that does not spread."}},
     {{TL_POWER, P_METEOR, "Meteor", ICON_STAR, "Leaves a lava crater ringed by fire."},
      {TL_POWER, P_CRASH, "Crash site", ICON_ROCKET, "A UFO plunges to earth and leaves a wreck. Villages nearby salvage it for alien technology: plasma pistols, deflector vests, phase armour."},
      {TL_POWER, P_BOMB, "Bomb", ICON_BOMB, "Flattens buildings and scorches the ground."},
@@ -193,7 +213,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_SHIPWRECK, "Shipwreck", ICON_TINT, "Sinks every boat under the brush and leaves floating wreckage. Ferries drown their settlers."},
      {TL_POWER, P_WHIRLPOOL, "Whirlpool", ICON_REFRESH, "A whirlpool opens in the sea for a minute: it drags boats in and crushes them at the eye."},
      {TL_POWER, P_TORNADO, "Tornado", ICON_REFRESH, "Wanders about, flinging creatures and tearing up forest and houses."},
-     {TL_POWER, P_LOCUST, "Locusts", ICON_BUG, "A swarm that wanders for a year, stripping plants and crops. Famine follows."}},
+     {TL_POWER, P_LOCUST, "Locusts", ICON_BUG, "A swarm that wanders for a year, stripping plants and crops. Famine follows."},
+     {TL_POWER, PW_SHOWER, "Meteor shower", ICON_STAR, "A shower of meteors streaks across the sky and strikes the land below, one after another."},
+     {TL_POWER, PW_TSUNAMI, "Tsunami", ICON_TINT, "Click the sea: a great wave runs toward the nearest village, wrecking everything low on the coast. High ground breaks it."},
+     {TL_POWER, PW_ERUPT, "Eruption", ICON_WARNING, "A volcano that erupts for years: lava bombs, drifting ash clouds and ash that blackens the land."}},
     {{TL_POWER, P_VERDANT, "Verdant surge", ICON_LEAF, "Bare ground greens over and grass grows into forest. Hold to keep it coming."},
      {TL_POWER, P_OASIS, "Oasis", ICON_TINT, "A spring wells up under the brush and green spreads around it, even in the desert."},
      {TL_POWER, P_ENCHANT, "Enchant", ICON_MAGIC, "Forest and grass turn to Glowwood that heals whoever walks in it."},
@@ -220,7 +243,8 @@ constexpr int DAY = 450; // ticks; two days to the year
 // Powers that keep working while the mouse is held; the rest fire once per click.
 static bool heldPower(int p) {
     return p == P_FIRE || p == P_RAIN || p == P_BLESS || p == P_PLAGUE || p == P_MADNESS || p == P_SMITE || p == P_RAISE || p == P_LOWER ||
-           p == P_ACID || p == P_GIFT || p == P_STRIP || p == P_DROUGHT || p == P_FROST || p == P_VERDANT || p == P_ENCHANT || p == P_CLEANSE;
+           p == P_ACID || p == P_GIFT || p == P_STRIP || p == P_DROUGHT || p == P_FROST || p == P_VERDANT || p == P_ENCHANT || p == P_CLEANSE ||
+           p == PW_HOT || p == PW_COLD || p == PW_ROAD || p == PW_PAVE;
 }
 
 static const ImU32 kAccent = IM_COL32(236, 176, 72, 255);
@@ -241,6 +265,12 @@ struct App {
     bool running = true, paused = false;
     int speed = 0, tab = 0, brush = 3;
     double acc = 0, tps = 0;
+    Anim anim;                  // render-side creature animation and particles
+    double animNow = 0;
+    float frameDt = 0.016f;         // the animation clock: wall time, or a fixed 60 fps clock under --run
+    uint32_t prevGrabbed = 0;
+    void loadAnimSettings();
+    void saveAnimSettings();
     Tool tool = kInspect;
     uint32_t selected = 0;
     uint16_t selectedVillage = 0;
@@ -334,7 +364,7 @@ struct App {
     void drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt);
     void drawFx(ImDrawList* dl);
     void worldChanged();
-    void saveWorld() { toast = w.save(savePath) ? "World saved" : "Could not save the world", toastUntil = ImGui::GetTime() + 3; }
+    void saveWorld() { const bool ok = w.save(savePath); if (ok) writeThumb(w, savePath); toast = ok ? "World saved" : "Could not save the world", toastUntil = ImGui::GetTime() + 3; }
     void loadWorld(const std::string& path) {
         bool ok = w.load(path);
         if (ok) worldChanged();
@@ -468,13 +498,17 @@ bool App::init(const Options& o) {
     if (!opt.load.empty()) loadWorld(opt.load);
     runScript(w, opt.script);
     for (int i = 0; i < opt.warmup; ++i) w.step();
+    if (opt.dropScript)
+        for (const Creature& c : w.cr) anim.drop(c.id, true); // --drop: the script's creatures fall from the sky
     w.fx.clear(); // nothing to animate from before the window opened
+    loadAnimSettings();
+    if (opt.noAnim) anim.on = false;
     if (opt.tab >= 0) tab = std::min(opt.tab, TAB_WORLD);
     menu = opt.menu == 1 || (opt.menu == -1 && opt.screenshot.empty() && opt.load.empty() && opt.script.empty() && opt.warmup == 0 && opt.tab < 0 && !opt.seedSet);
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
-    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
+    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     showTraitEd = opt.ctEd, showStrainEd = opt.strainEd;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
@@ -506,7 +540,19 @@ void App::newWorld(int ww, int hh, uint64_t seed) {
 }
 
 // The world was replaced (new or loaded): size the map texture to it and reset the view.
+void App::loadAnimSettings() {
+    if (!opt.screenshot.empty()) return; // pictures always show the defaults
+    std::ifstream in(saveBase + "anim.txt");
+    int on = 1, q = 2;
+    if (in >> on >> q) anim.on = on != 0, anim.quality = std::clamp(q, 0, 2);
+}
+void App::saveAnimSettings() {
+    std::ofstream out(saveBase + "anim.txt");
+    out << int(anim.on) << " " << anim.quality << "\n";
+}
+
 void App::worldChanged() {
+    anim.reset();
     const int ww = w.W, hh = w.H;
     bufA.assign(size_t(ww) * hh, 0), bufB.assign(size_t(ww) * hh, 0);
     mapH = std::max(1, mapW * hh / ww);
@@ -532,9 +578,12 @@ void App::worldChanged() {
 // Hand the shader this frame's world: two bytes-per-field textures and the realm colour of every village.
 void App::uploadWorld() {
     const size_t n = bufA.size();
+    static std::vector<uint8_t> temp;
+    static int tempFrame = 0;
+    if (overlay == 3 && (temp.size() != n || ++tempFrame % 20 == 0)) { const uint8_t* t = w.tempPicture(); temp.assign(t, t + n); } // temperature overlay: recomputed every 20 frames
     for (size_t i = 0; i < n; ++i) {
-        bufA[i] = uint32_t(w.tile[i] | w.biome[i] << 5) | uint32_t(w.elev[i]) << 8 | uint32_t(w.veg[i]) << 16 | (w.fire[i] ? 0xFF000000u : 0u);
-        bufB[i] = uint32_t(w.own[i]) | uint32_t(w.bld[i]) << 16 | (w.road[i] ? 0xFF000000u : 0u);
+        bufA[i] = uint32_t(w.tile[i] | w.biome[i] << 5) | uint32_t(w.elev[i]) << 8 | uint32_t(overlay == 3 && !temp.empty() ? temp[i] : w.veg[i]) << 16 | (w.fire[i] ? 0xFF000000u : 0u);
+        bufB[i] = uint32_t(w.own[i]) | uint32_t(w.bld[i]) << 16 | (w.road[i] ? (w.road[i] == kRoadPaved ? 0xFF000000u : 0x80000000u) : 0u);
     }
     const size_t nv = std::min<size_t>(w.villages.size(), 65535);
     for (size_t i = 0; i < nv; ++i) {
@@ -565,7 +614,8 @@ void App::renderMap(int fw, int fh, float cx, float cy, float z, bool minimap) {
     glUniform2f(u("uCam"), cx, cy);
     glUniform2f(u("uScreen"), float(fw), float(fh));
     glUniform1f(u("uZoom"), z);
-    glUniform1f(u("uTime"), float(SDL_GetTicks()) * 0.001f);
+    glUniform1f(u("uTime"), float(animNow));
+    glUniform1f(u("uAnim"), anim.on ? 1.f : 0.f);
     glUniform1f(u("uWinter"), skyWinter);
     glUniform1f(u("uAutumn"), skyAutumn);
     glUniform1f(u("uRealms"), showRealms ? 1.f : 0.f);
@@ -603,15 +653,25 @@ void App::useTool(float tx, float ty, bool pressed) {
             ImVec2 from = pressed || lastTile.x < 0 ? ImVec2(tx, ty) : lastTile;
             float len = std::hypot(tx - from.x, ty - from.y);
             int n = std::max(1, int(len / std::max(1.f, brush * 0.5f)));
-            for (int i = 1; i <= n; ++i)
-                w.paint(int(from.x + (tx - from.x) * i / n), int(from.y + (ty - from.y) * i / n), brush, Tile(tool.arg));
+            const WorldTools& wt = worldTools();
+            auto stamp = [&](int px, int py) { // one dab, and its mirror images
+                auto dab = [&](int qx, int qy) { if (wt.fill) w.floodFill(qx, qy, Tile(tool.arg)); else w.paint(qx, qy, brush, Tile(tool.arg)); };
+                dab(px, py);
+                if (wt.mirrorX) dab(w.W - 1 - px, py);
+                if (wt.mirrorY) dab(px, w.H - 1 - py);
+                if (wt.mirrorX && wt.mirrorY) dab(w.W - 1 - px, w.H - 1 - py);
+            };
+            if (wt.fill) { if (pressed) stamp(x, y); break; }
+            for (int i = 1; i <= n; ++i) stamp(int(from.x + (tx - from.x) * i / n), int(from.y + (ty - from.y) * i / n));
             break;
         }
         case TL_SPAWN:
             if (pressed || ++spawnTimer % 5 == 0) {
                 float r = pressed ? 0.f : float(brush);
-                if (Creature* sp = w.spawn(Kind(tool.arg), tx + w.rng.range(-r, r), ty + w.rng.range(-r, r)))
+                if (Creature* sp = w.spawn(Kind(tool.arg), tx + w.rng.range(-r, r), ty + w.rng.range(-r, r))) {
+                    anim.drop(sp->id, true);
                     if (w.rules.dropOfThought && isFolk(sp->kind)) w.addFx(FX_SPARK, sp->x, sp->y, 1.6f), sp->hp = w.maxHp(*sp); // floats down on a cloud of life
+                }
             }
             break;
         case TL_PAN: break;
@@ -619,7 +679,7 @@ void App::useTool(float tx, float ty, bool pressed) {
             if (pressed)
                 if (Creature* c = w.nearest(tx, ty, std::max(1.5f, 12.f / zoom))) grabbed = c->id;
             for (Creature& c : w.cr)
-                if (c.id == grabbed) c.x = c.tx = clampf(tx, 0, w.W - 0.01f), c.y = c.ty = clampf(ty, 0, w.H - 0.01f), c.follow = 0;
+                if (c.id == grabbed) c.x = c.tx = clampf(tx, 0, w.W - 0.01f), c.y = c.ty = clampf(ty, 0, w.H - 0.01f), c.follow = 0, anim.hold(c.id);
             break;
         }
         case TL_POWER:
@@ -669,7 +729,7 @@ void App::input() {
     }
     if (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0))
         camX -= io.MouseDelta.x / zoom, camY -= io.MouseDelta.y / zoom, follow = gliding = false;
-    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) grabbed = 0;
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && grabbed) anim.release(grabbed), grabbed = 0;
     if (tool.type == TL_INSPECT || tool.type == TL_PAN) { // left-drag moves the map; a click that never moved selects
         static ImVec2 pressAt;
         static bool dragged = false;
@@ -770,7 +830,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_MOUND2: nm = "b_mound2"; break;
                         case B_MOUND3: nm = "b_mound3"; break;
                         case B_NEST: nm = "b_nest"; break;
-                        default: break;
+                        default: if (b >= B_CWALL && b < B_BLD_END) nm = worldBuildingSprite(w, i); break; // walls, gates, infirmary (WorldUi.cpp)
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {
                         const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
@@ -792,6 +852,12 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                             const int alpha = int((b == B_BONFIRE ? 50 + 40 * nightAmt : 25 + 40 * pulse) * (b == B_BONFIRE ? 1.f : 1.f));
                             dl->AddCircleFilled({c.x, gy}, z * (0.5f + 0.25f * pulse), (gl & 0x00FFFFFF) | (ImU32(alpha) << IM_COL32_A_SHIFT), 16);
                         }
+                        if (b == B_HOUSE && anim.on && z >= 10 && n > 0.3f && (nightAmt > 0.2f || winter > 0.25f)) // a chimney puff on cold or dark evenings
+                            for (int s = 0; s < 2; ++s) {
+                                float ph = time * 0.35f + s * 0.5f + n * 3.f;
+                                ph -= std::floor(ph);
+                                dl->AddCircleFilled({c.x + z * 0.18f + std::sin(ph * 6.f + float(s)) * z * 0.08f + ph * z * 0.15f, foot.y - z * 0.85f - ph * z * 0.8f}, z * (0.04f + 0.09f * ph), IM_COL32(220, 220, 228, int(110 * (1.f - ph))), 8);
+                            }
                         if (b == B_HALL && z >= 8)
                             for (int s = 0; s < 3; ++s) { // smoke from the hearth
                                 float ph = time * 0.25f + s / 3.f + n;
@@ -935,8 +1001,10 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                 const float sz = t == T_GRASS ? 0.5f : 1.f;
                 const ImU32 tc = t == T_SWAMP ? IM_COL32(int(250 * nt[0]), int(222 * nt[1]), int(196 * nt[2]), 255) : tint; // swamp trees are murkier
                 if (z >= 9) dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.3f}, {z * 0.42f * sz, z * 0.13f * sz}, IM_COL32(0, 0, 0, 30), 0, 10); // sun from the north-west: shadows fall south-east
-                if (n2 < 0.45f || t == T_TUNDRA) sc.draw(dl, SceneAtlas::CONIFER, snow > 0.35f ? 1 : 0, var, c, z, sz, tc);
-                else sc.draw(dl, SceneAtlas::BROAD, winter > 0.45f ? 2 : autumn * (0.4f + n) > 0.35f ? 1 : 0, var, c, z, sz, tc);
+                // trees sway in a wind that gusts across the land: a lean that varies with place and time
+                const float sway = anim.on && z >= 9.f ? (std::sin(time * 1.5f + float(x) * 0.35f + float(y) * 0.2f) * 0.6f + std::sin(time * 3.1f + n * 20.f) * 0.25f) * z * 0.035f * sz : 0.f;
+                if (n2 < 0.45f || t == T_TUNDRA) sc.draw(dl, SceneAtlas::CONIFER, snow > 0.35f ? 1 : 0, var, c, z, sz, tc, sway * 0.7f);
+                else sc.draw(dl, SceneAtlas::BROAD, winter > 0.45f ? 2 : autumn * (0.4f + n) > 0.35f ? 1 : 0, var, c, z, sz, tc, sway);
             } else if (t == T_GLOW) { // glowwood: pale trunks, shining crowns that ignore the night
                 const float pulse = 0.5f + 0.5f * std::sin(time * 1.5f + n * TAU), h = z * (0.8f + n * 0.5f);
                 const int bright = int(228 + 27 * pulse);
@@ -978,6 +1046,7 @@ void App::drawFx(ImDrawList* dl) {
     const double now = ImGui::GetTime();
     for (const Fx& f : w.fx) {
         playFx(f);
+        anim.fx(w, f);
         if (fxs.size() < 256) fxs.push_back({f, now});
     }
     w.fx.clear();
@@ -1111,7 +1180,7 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
 }
 
 void App::drawWorld() {
-    const float time = float(SDL_GetTicks()) * 0.001f;
+    const float time = float(animNow);
     const float nightAmt = night(), season = w.season();
     const float nt[3] = {lerp(1.f, 0.56f, nightAmt), lerp(1.f, 0.62f, nightAmt), lerp(1.f, 0.86f, nightAmt)};
     const float winter = clamp01(1.f - std::fabs(season - 0.875f) / 0.125f), autumn = clamp01(1.f - std::fabs(season - 0.625f) / 0.125f);
@@ -1160,8 +1229,9 @@ void App::drawWorld() {
             const ImVec2 p = toScreen(v.x + 0.5f, v.y + 0.5f);
             const float s = 5.f + 2.5f * v.tier;
             dl->AddLine({p.x, p.y + s * 0.6f}, {p.x, p.y - s}, IM_COL32(20, 20, 26, 255), 2.f);
-            dl->AddTriangleFilled({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f}, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255));
-            dl->AddTriangle({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f}, IM_COL32(20, 20, 26, 255));
+            const float fw = anim.on ? std::sin(time * 4.f + v.x * 0.7f) * s * 0.18f : 0.f; // the pennant ripples
+            dl->AddTriangleFilled({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255));
+            dl->AddTriangle({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(20, 20, 26, 255));
         }
     if (const Village* v = w.village(selectedVillage)) dl->AddCircle(toScreen(v->x + 0.5f, v->y + 0.5f), 7 * zoom, IM_COL32(255, 255, 255, 200), 0, 2.f);
 
@@ -1173,13 +1243,15 @@ void App::drawWorld() {
     float hoverD = std::max(1.f, 14.f / zoom);
     hoverD *= hoverD;
     shadows.assign(size_t(w.W) * 2 * size_t(w.H) * 2, 0);
+    if (anim.on) anim.begin(w, animNow, frameDt, camX, camY, zoom, disp), anim.drawGround(dl, nt);
+    auto nightMul = [&](ImU32 col) { return IM_COL32(int(((col >> 0) & 255) * nt[0]), int(((col >> 8) & 255) * nt[1]), int(((col >> 16) & 255) * nt[2]), 255); };
     for (const Creature& c : w.cr) {
         if (c.id == selected) sel = &c;
         if (float d = (c.x - mouseTile.x) * (c.x - mouseTile.x) + (c.y - mouseTile.y) * (c.y - mouseTile.y); d < hoverD) hoverD = d, hover = &c;
         if (c.x < lo.x - 2 || c.y < lo.y - 2 || c.x > hi.x + 2 || c.y > hi.y + 2) continue;
         const KindDef& k = w.kinds[c.kind];
         ImVec2 p = toScreen(c.x, c.y);
-        float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.7f : 1.f) * w.mod(c, &CrMods::size);
+        float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.5f + 0.2f * c.age / std::max(0.1f, k.adultAge) : 1.f) * w.mod(c, &CrMods::size);
         const Kingdom* realm = c.village && w.villages[c.village - 1].alive ? &w.kingdoms[w.villages[c.village - 1].kingdom - 1] : nullptr;
         if (c.kind == K_DUNEWYRM && c.amount) { // burrowed: only a mound of sand shows
             if (rad >= 2.5f) dl->AddCircleFilled({p.x, p.y + rad * 0.3f}, rad * 0.8f, C(196, 160, 100, 170), 14);
@@ -1199,7 +1271,16 @@ void App::drawWorld() {
         const unsigned tool = folk && c.age >= k.adultAge && c.job == J_FOOD ? 1u : c.job == J_WOOD ? 2u : c.job == J_STONE ? 3u : 0u;
         unsigned flags = (crowd++ >= 2 ? CF_NOSHADOW : 0) | (folk && c.kills >= 15 ? CF_HERO : 0) | (folk && c.job == J_SOLDIER ? CF_SOLDIER : 0) | (realm && realm->king == c.id ? CF_KING : 0) |
                          (zoom >= 8 ? unsigned(c.carry) << CF_CARRY_SHIFT : 0) | (walking ? CF_MOVING : 0) | (folk && zoom >= 8 ? tool << CF_TOOL_SHIFT : 0) | (folk && realm ? unsigned(realm->age & 3) << CF_TIER_SHIFT : 0u) | (folk ? unsigned(c.calling & 7) << CF_CALL_SHIFT : 0u);
-        ImU32 trim = realm ? C(realm->r, realm->g, realm->b) : c.kind == K_UNDEAD ? C(70, 84, 70) : C(214, 214, 214);
+        const ImU32 trimRaw = realm ? IM_COL32(realm->r, realm->g, realm->b, 255) : c.kind == K_UNDEAD ? IM_COL32(70, 84, 70, 255) : IM_COL32(214, 214, 214, 255);
+        ImU32 trim = nightMul(trimRaw);
+        Anim::Out ao;
+        float face = c.tx < c.x ? -1.f : 1.f;
+        const AnimPose* pose = nullptr;
+        if (anim.on) { // gliding position, walk cycle, idle, drops, hits: see Anim.hpp
+            anim.pose(c, w, rad / zoom, trimRaw, ao);
+            p = toScreen(ao.x, ao.y), face = ao.face, pose = &ao.pose;
+            if (ao.pose.moving) flags |= CF_MOVING; else flags &= ~unsigned(CF_MOVING);
+        }
         float tn[3] = {nt[0], nt[1], nt[2]};
         if (c.sub && c.sub <= w.subspecies.size()) { // a strain: tinted by its own colour
             const Subspecies& sp = w.subspecies[c.sub - 1];
@@ -1211,9 +1292,9 @@ void App::drawWorld() {
             dl->AddCircleFilled(p, rad * 2.4f, IM_COL32(150, 255, 210, int(40 * glow)), 20);
             dl->AddCircleFilled(p, rad * 1.5f, IM_COL32(190, 255, 230, int(60 * glow)), 20);
         }
-        drawCreature(dl, p, rad, c.kind, C(k.r, k.g, k.b), trim, c.tx < c.x ? -1.f : 1.f, time, flags, tn, c.id);
+        drawCreature(dl, p, rad, c.kind, C(k.r, k.g, k.b), trim, face, time, flags, tn, c.id, pose);
         if (zoom >= 9 && (c.traits & (TR_EYEPATCH | TR_SCARRED))) { // cosmetic marks on the face
-            const float f = c.tx < c.x ? -1.f : 1.f;
+            const float f = face;
             if (c.traits & TR_EYEPATCH) dl->AddRectFilled({p.x + f * rad * 0.28f - rad * 0.12f, p.y - rad * 0.55f - rad * 0.12f}, {p.x + f * rad * 0.28f + rad * 0.12f, p.y - rad * 0.55f + rad * 0.12f}, IM_COL32(20, 16, 20, 255));
             if (c.traits & TR_SCARRED) dl->AddLine({p.x + f * rad * 0.1f, p.y - rad * 0.8f}, {p.x + f * rad * 0.4f, p.y - rad * 0.3f}, IM_COL32(230, 120, 110, 255), std::max(1.f, rad * 0.08f));
         }
@@ -1226,6 +1307,20 @@ void App::drawWorld() {
             dl->AddRectFilled({p.x - bw, by}, {p.x + bw, by + 3}, IM_COL32(0, 0, 0, 160));
             dl->AddRectFilled({p.x - bw, by}, {p.x - bw + 2 * bw * clamp01(c.hp / mh), by + 3}, IM_COL32(110, 220, 110, 255));
         }
+    }
+    if (anim.on) { // the dead finish their animation; particles over everything
+        for (const Anim::Ghost& g : anim.ghosts) {
+            AnimPose gp;
+            bool live = false;
+            anim.ghostPose(g, gp, live);
+            const ImVec2 gpos = toScreen(g.x, g.y);
+            const float grad = g.radT * zoom;
+            if (!live || grad < 3.f || gpos.x < -grad * 3 || gpos.y < -grad * 3 || gpos.x > disp.x + grad * 3 || gpos.y > disp.y + grad * 3) continue;
+            const KindDef& gk = w.kinds[g.kind];
+            drawCreature(dl, gpos, grad, g.kind, C(gk.r, gk.g, gk.b), nightMul(g.trim), g.face, time, 0, nt, g.seed, &gp);
+        }
+        anim.drawAir(dl, nt);
+        anim.end(w);
     }
     if (sel) {
         if (follow) camX = sel->x, camY = sel->y;
@@ -1251,6 +1346,10 @@ void App::drawWorld() {
                 const ImU32 dc = (dropCol[kindIdx] & ~IM_COL32_A_MASK) | (ImU32(int(float((dropCol[kindIdx] >> IM_COL32_A_SHIFT) & 255) * fade)) << IM_COL32_A_SHIFT);
                 if (h.type == H_SNOWC || h.type == H_LIFEC || h.type == H_MAGICC || h.type == H_ASHC) dl->AddCircleFilled(q, std::max(1.5f, zoom * 0.1f), dc, 6);
                 else dl->AddLine({q.x + zoom * 0.2f, q.y - zoom * 0.8f}, q, dc, 1.5f);
+                if (anim.on && zoom >= 6 && (h.type == H_RAIN || h.type == H_ACIDC) && fall - std::floor(fall) > 0.9f) { // a drop lands: a little ring
+                    const float sp = (fall - std::floor(fall) - 0.9f) * 10.f;
+                    dl->AddEllipse(q, {zoom * 0.14f * sp + 1.f, zoom * 0.06f * sp + 0.5f}, (dc & ~IM_COL32_A_MASK) | (ImU32(int(150.f * (1.f - sp) * fade)) << IM_COL32_A_SHIFT), 0, 8, 1.f);
+                }
             }
         for (int s = 0; s < 9; ++s) {
             const float a = s * 0.7f, rr = R * (0.25f + 0.5f * tileNoise(s, 21));
@@ -1297,6 +1396,7 @@ void App::drawWorld() {
         }
     }
     drawFx(dl);
+    drawWorldFx(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, disp, time, nt, nightAmt); // weather, cataclysms, lovers, captains
     if (hover && zoom >= 5 && !ImGui::GetIO().WantCaptureMouse) {
         const KindDef& hk = w.kinds[hover->kind];
         ImVec2 p = toScreen(hover->x, hover->y);
@@ -1537,6 +1637,8 @@ void App::drawMenu() {
             }
             char buf[128];
             std::snprintf(buf, sizeof buf, label, i + 1);
+            ImVec2 tsz;
+            if (const ImTextureID tex = has ? slotThumb(path, tsz) : ImTextureID(0)) ImGui::Image(tex, {tsz.x * 1.3f * scale, tsz.y * 1.3f * scale}); // a picture of the saved world
             ImGui::BeginDisabled(!has);
             if (ImGui::Button(buf, big)) {
                 setSlot(i);
@@ -1714,6 +1816,17 @@ void App::drawUi() {
         ImGui::SetItemTooltip("Shown at 1x and 3x speed only; faster than that it would flicker.");
         ImGui::SameLine();
         ImGui::Checkbox("Cloud shadows", &clouds);
+        ImGui::SameLine();
+        bool animChanged = ImGui::Checkbox("Animations", &anim.on);
+        ImGui::SetItemTooltip("Walk cycles, gliding, drops from the sky, hits, deaths, dust, ripples and footprints. Off draws plain standing sprites.");
+        ImGui::BeginDisabled(!anim.on);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(100 * scale);
+        static const char* animQ[] = {"Low", "Medium", "High"};
+        animChanged |= ImGui::Combo("Animation quality", &anim.quality, animQ, 3);
+        ImGui::SetItemTooltip("Low: poses only. Medium: smooth gliding between ticks and event effects. High: adds footprints, walking dust and splashes.");
+        ImGui::EndDisabled();
+        if (animChanged) saveAnimSettings();
         {
             int walls = 0;
             for (uint8_t t : w.tile) walls += t == T_WALL;
@@ -1735,8 +1848,8 @@ void App::drawUi() {
         ImGui::Checkbox("History panel", &panelHistory);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(130 * scale);
-        static const char* overlays[] = {"No overlay", "Elevation", "Vegetation"};
-        ImGui::Combo("Map overlay", &overlay, overlays, 3);
+        static const char* overlays[] = {"No overlay", "Elevation", "Vegetation", "Temperature"};
+        ImGui::Combo("Map overlay", &overlay, overlays, 4);
         ImGui::SameLine();
         ImGui::TextDisabled("H hides the interface");
         ImGui::SetNextItemWidth(110 * scale);
@@ -1779,6 +1892,7 @@ void App::drawUi() {
         ImGui::SameLine();
         if (ImGui::Button(ICON_OPEN "  Load")) loadWorld(savePath);
         ImGui::SetItemTooltip("Ctrl+L. Replaces the current world with the saved one.");
+        worldTabUi(w, scale);
         ImGui::TextDisabled("Space pause   1-4 speed   [ ] brush   wheel zoom   right-drag or WASD pan   F fit map   Tab next tab   F12 screenshot   Ctrl+Z undo land   Ctrl+K find a tool   Esc inspect");
     }
     ImGui::End();
@@ -1948,6 +2062,7 @@ void App::drawUi() {
         ImGui::SetItemTooltip("Villages whose loyalty falls below about 25 may break away (needs the diplomacy and rebellions laws).");
         if (const Village* t = w.village(v->attack)) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), ICON_WARNING "  Marching on %s", t->name.c_str());
         if (v->capture > 0) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), ICON_WARNING "  Enemy soldiers at the hall");
+        if (ImGui::SmallButton("City overview")) openCity();
         sideY += ImGui::GetWindowHeight() + pad;
         ImGui::End();
     }
@@ -2197,6 +2312,7 @@ void App::drawUi() {
         }
         ImGui::End();
     }
+    { float fx = 0, fy = 0; if (worldWindows(w, scale, selectedVillage, fx, fy)) camX = fx, camY = fy, follow = false; }
     if (showFleet) { // every boat: where it is going, how hurt it is; click a row to fly there
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({760 * scale, 420 * scale}, ImGuiCond_Appearing);
@@ -2826,6 +2942,7 @@ void App::drawSearch() {
 }
 
 void App::frame(float dt) {
+    animNow = opt.run ? animNow + dt : double(SDL_GetTicks()) * 0.001, frameDt = dt;
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
@@ -2838,7 +2955,7 @@ void App::frame(float dt) {
     audio.setAmbience((menu ? 0.35f : 0.12f + 0.7f * clamp01((zoom - 2.f) / 12.f)) * (paused ? 0.4f : 1.f));
     if (!menu && ImGui::IsKeyPressed(ImGuiKey_F10, false)) menu = true, menuPage = 0, wasPaused = paused, paused = true;
     if (!menu) input();
-    if (!paused && opt.screenshot.empty()) {
+    if (!paused && (opt.screenshot.empty() || opt.run)) {
         static const double rate[] = {30, 90, 300, 1200, 1e6}; // Max: as many steps as fit in a frame
         acc = std::min(acc + rate[speed] * dt, rate[speed] * 0.25); // never queue more than a quarter second
         Uint64 t0 = SDL_GetTicksNS();
@@ -2906,9 +3023,17 @@ int runApp(const Options& o) {
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) app.running = false;
         }
         Uint64 now = SDL_GetTicksNS();
-        app.frame(float(now - last) * 1e-9f);
+        app.frame(o.run ? 1.f / 60.f : float(now - last) * 1e-9f);
         last = now;
-        if (!o.screenshot.empty() && frames >= o.frames) {
+        if (!o.screenshot.empty() && o.burst > 0 && frames >= o.frames && (frames - o.frames) % std::max(1, o.burstStep) == 0) { // several pictures of a moving scene
+            int fw, fh;
+            SDL_GetWindowSizeInPixels(app.win, &fw, &fh);
+            std::string name = o.screenshot;
+            if (name.size() > 4 && name.substr(name.size() - 4) == ".png") name.resize(name.size() - 4);
+            const int k = (frames - o.frames) / std::max(1, o.burstStep);
+            savePng(name + "_" + std::to_string(k) + ".png", fw, fh);
+            if (k + 1 >= o.burst) return 0;
+        } else if (!o.screenshot.empty() && o.burst == 0 && frames >= o.frames) {
             int fw, fh;
             SDL_GetWindowSizeInPixels(app.win, &fw, &fh);
             bool ok = savePng(o.screenshot, fw, fh);
