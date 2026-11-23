@@ -966,7 +966,9 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                             if (isSky(b)) { // skyline works (Skyline.cpp): a second frame flips for smoke, flame, beams and blinking lights
                                 const SkyDef& sd = kSky[b - B_SKY0];
                                 nm = std::string("b_sky_") + sd.sprite;
+                                if (pkey != "human") nm += "__" + pkey; // the people's own stone and timber
                                 if (sd.animated && (int(time * (b == B_LAUNCHPAD ? 5.f : b == B_FACTORY ? 2.f : 1.5f) + n * 7.f) & 1)) nm += "_1";
+                                if (!PixelBuildings::instance().has(nm)) nm = std::string("b_sky_") + sd.sprite + (sd.animated && nm.size() > 2 && nm.compare(nm.size() - 2, 2, "_1") == 0 ? "_1" : "");
                             } else if (b >= B_ADV0 && b < B_ADV_END) nm = advBuildingSprite(w, i); else if (b >= B_CWALL && b < B_BLD_END) nm = worldBuildingSprite(w, i); break; // walls, gates, infirmary (WorldUi.cpp)
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {

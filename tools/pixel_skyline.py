@@ -383,6 +383,38 @@ for nm, pal in TOWN_PAL.items():
     c.rect(6, 19, 9, 25, 'd'); c.rect(7, 20, 8, 25, 'b'); c.p(8, 22, 'y')
     put('townhouse_' + nm, c, **pal)
 
+# --- a style per people: the same buildings in each people's own stone and timber (b_sky_<name>__<people>; the animated frame adds _1 after the people) ------
+from pixel_buildings import WALLS
+STONE = {  # g, j, h (light and shadow stone) and e (slate glass frames) where the house palette says nothing
+    'mossborn': dict(g=(150, 164, 130), j=(190, 204, 168), h=(100, 116, 90), e=(78, 94, 74)),
+    'frostborn': dict(g=(170, 192, 212), j=(214, 232, 246), h=(120, 146, 172), e=(92, 116, 142)),
+    'sandstrider': dict(g=(200, 176, 134), j=(232, 212, 170), h=(150, 124, 90), e=(116, 94, 70)),
+    'elf': dict(g=(190, 206, 186), j=(228, 240, 222), h=(130, 150, 126), e=(96, 118, 100)),
+    'dwarf': dict(g=(150, 134, 120), j=(186, 168, 150), h=(100, 88, 78), e=(72, 62, 56)),
+    'orc': dict(g=(116, 120, 100), j=(150, 156, 126), h=(76, 80, 66), e=(54, 58, 48)),
+    'magi': dict(g=(176, 166, 208), j=(216, 208, 240), h=(120, 108, 160), e=(86, 74, 124)),
+}
+def people_styles():
+    out = {}
+    for p, w in WALLS.items():
+        if p == 'human': continue
+        st = dict(w)
+        for k, v in STONE.get(p, {}).items(): st.setdefault(k, v)
+        st.setdefault('e', st.get('h', (86, 88, 100)))
+        out[p] = st
+    return out
+PLAIN = ('scaffold', 'tent', 'townhouse')
+
 def register(ART, PAL):
+    styles = people_styles()
+    names = list(BUILDINGS)
+    for n in list(BUILDINGS):
+        base = n[len('b_sky_'):]
+        if base.startswith(PLAIN): continue
+        stem, frame = (base[:-2], '_1') if base.endswith('_1') else (base, '')
+        for p, st in styles.items():
+            vn = 'b_sky_%s__%s%s' % (stem, p, frame)
+            SKY[vn] = SKY[n]; SPAL[vn] = dict(SPAL[n], **st)
+            names.append(vn)
     ART.update(SKY); PAL.update(SPAL)
-    return BUILDINGS
+    return names
