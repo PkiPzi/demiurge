@@ -16,6 +16,9 @@
 #include <vector>
 
 #include "app/Icons.hpp"
+#include "app/Achievements.hpp"
+#include "app/Scenarios.hpp"
+#include "app/Tips.hpp"
 #include "app/Audio.hpp"
 #include "app/PixelBuildings.hpp"
 #include "app/Fleet.hpp"
@@ -308,11 +311,11 @@ struct App {
         undo.pop_back();
         toast = "Undid the last change to the land", toastUntil = ImGui::GetTime() + 2;
     }
-    std::set<std::string> ach; // unlocked achievements, kept in achievements.txt next to the saves
-    bool showAch = false;
-    double achCheck = 0;
-    void checkAchievements();
-    void drawAchievements();
+    double achCheck = 0; // medals (Achievements.cpp) are checked about once a second
+    ScenParams scnParams; // the Scenarios page's choices
+    void startScenario(int idx);
+    void scenarioFlow();  // goals panel, summary screen and what its buttons do
+    static const char* lockWhy(const Tool& t); // why a tool cannot be used (Progression mode, gods-only scenarios), or nullptr
     Audio audio;
     void playFx(const Fx& f);
     void drawRelations();
@@ -357,10 +360,11 @@ struct App {
     void drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt);
     void drawFx(ImDrawList* dl);
     void worldChanged();
-    void saveWorld() { const bool ok = w.save(savePath); if (ok) writeThumb(w, savePath); toast = ok ? "World saved" : "Could not save the world", toastUntil = ImGui::GetTime() + 3; }
+    void saveWorld() { const bool ok = w.save(savePath); if (ok) writeThumb(w, savePath), scenarioSave(savePath + ".scn"), medals().noteStat(SK_SAVES, 1); toast = ok ? "World saved" : "Could not save the world", toastUntil = ImGui::GetTime() + 3; }
+    void loadedWorld(const std::string& path) { worldChanged(), scenarioLoad(path + ".scn"), medals().noteStat(SK_LOADS, 1); } // a saved world replaced this one: its scenario (if any) comes back
     void loadWorld(const std::string& path) {
         bool ok = w.load(path);
-        if (ok) worldChanged();
+        if (ok) loadedWorld(path);
         toast = ok ? "World loaded" : "No saved world to load", toastUntil = ImGui::GetTime() + 3;
     }
 
@@ -483,15 +487,16 @@ bool App::init(const Options& o) {
     glGenFramebuffers(1, &fbo);
     pal.assign(256 * 256, 0);
     if (char* pref = SDL_GetPrefPath("demiurge", "demiurge")) saveBase = pref, SDL_free(pref);
-    {
-        std::ifstream in(saveBase + "achievements.txt");
-        for (std::string line; std::getline(in, line);) ach.insert(line);
-    }
+    medals().load(saveBase), scenarioInit(saveBase), tipsInit(saveBase, opt.tips, opt.screenshot.empty()); // pictures never show the tips unless asked (--tips N)
     setSlot(0);
     newWorld(opt.worldW, opt.worldH, opt.seed);
     if (!opt.load.empty()) loadWorld(opt.load);
+    if (!opt.scenario.empty()) {
+        if (const int sc = opt.scenario == "daily" ? scenarioCount() : scenarioFind(opt.scenario); sc >= 0) startScenario(sc);
+        else std::fprintf(stderr, "unknown scenario: %s\n", opt.scenario.c_str());
+    }
     runScript(w, opt.script);
-    for (int i = 0; i < opt.warmup; ++i) w.step();
+    for (int i = 0; i < opt.warmup; ++i) w.step(), scenarioTick(w);
     if (opt.dropScript)
         for (const Creature& c : w.cr) anim.drop(c.id, true); // --drop: the script's creatures fall from the sky
     w.fx.clear(); // nothing to animate from before the window opened
@@ -499,9 +504,9 @@ bool App::init(const Options& o) {
     if (opt.noAnim) anim.on = false;
     if (opt.tab >= 0) tab = std::min(opt.tab, TAB_WORLD);
     menu = opt.menu == 1 || (opt.menu == -1 && opt.screenshot.empty() && opt.load.empty() && opt.script.empty() && opt.warmup == 0 && opt.tab < 0 && !opt.seedSet);
-    showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
+    showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, medals().open = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
-    if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
+    if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 3) : 0;
     wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
@@ -524,12 +529,45 @@ void App::startGame() {
     fit();
     menu = false, inGame = true, paused = false, speed = 0, menuPage = 0;
     toast = "Pick a tab below and shape your world. Inspect shows who lives in it.", toastUntil = ImGui::GetTime() + 6;
+    tipsMaybeStart();
 }
 
 void App::newWorld(int ww, int hh, uint64_t seed) {
     if (opt.shape >= 0) w.gen.shape = opt.shape;
+    scenarioStop();
+    medals().noteWorld(w.gen.shape);
     w.generate(ww, hh, seed, opt.wildlife);
     worldChanged();
+}
+
+// A scenario (or today's world): the world is built, its peoples placed and its goals set; then it plays like any other world.
+void App::startScenario(int idx) {
+    const bool daily = idx >= scenarioCount();
+    const uint64_t seed = daily ? dailySeed(dailyKey()) : scnParams.seed > 0 ? uint64_t(scnParams.seed) : uint64_t(opt.seedSet ? opt.seed : SDL_GetTicksNS() % 1000000 + 1);
+    scenarioStart(w, idx, seed, scnParams);
+    medals().noteWorld(-1);
+    worldChanged();
+    tool = kInspect;
+    startGame();
+}
+
+// Every frame: the Goals panel, the end-of-scenario screen and what its buttons do.
+void App::scenarioFlow() {
+    ScenRun& sr = scenarioRun();
+    if (!sr.active) return;
+    if (sr.ended && sr.summary && !paused) paused = true;
+    if (!hideUi) drawGoals(w, scale);
+    const ScenAction a = drawSummary(w, scale);
+    if (a.keep) sr.keepPlaying = true, sr.summary = false, paused = false;
+    else if (a.retry) scnParams.seed = int(sr.seed), startScenario(sr.def >= scenarioCount() ? scenarioCount() : sr.def);
+    else if (a.scenarios || a.menu) menu = true, menuPage = a.scenarios ? 3 : 0, wasPaused = true, paused = true, sr.summary = false;
+}
+
+const char* App::lockWhy(const Tool& t) {
+    const int ty = t.type == TL_TERRAIN ? 1 : t.type == TL_SPAWN ? 2 : t.type == TL_POWER ? 3 : 0;
+    if (!ty) return nullptr;
+    if (const char* r = scenarioBlocks(ty, t.arg)) return r;
+    return medals().lockReason(ty, t.arg, t.name);
 }
 
 // The world was replaced (new or loaded): size the map texture to it and reset the view.
@@ -546,6 +584,7 @@ void App::saveAnimSettings() {
 
 void App::worldChanged() {
     anim.reset();
+    medals().newWorld(w);
     const int ww = w.W, hh = w.H;
     bufA.assign(size_t(ww) * hh, 0), bufB.assign(size_t(ww) * hh, 0);
     mapH = std::max(1, mapW * hh / ww);
@@ -632,6 +671,8 @@ void App::fit() {
 
 void App::useTool(float tx, float ty, bool pressed) {
     int x = int(std::floor(tx)), y = int(std::floor(ty));
+    if (const char* lk = lockWhy(tool)) return (void)(toast = lk, toastUntil = ImGui::GetTime() + 4, tool = kInspect);
+    if (pressed) medals().noteTool(tool.type == TL_TERRAIN ? 1 : tool.type == TL_SPAWN ? 2 : tool.type == TL_POWER ? 3 : 0, tool.arg);
     switch (tool.type) {
         case TL_INSPECT:
             if (pressed) {
@@ -1490,10 +1531,16 @@ bool App::toolButton(const Tool& t) {
     }
     ImVec2 ts = ImGui::CalcTextSize(t.name);
     dl->AddText({(a.x + b.x - ts.x) * 0.5f, b.y - ts.y - 5 * scale}, ImGui::GetColorU32(ImGuiCol_Text), t.name);
-    if (hovered) ImGui::SetTooltip("%s", t.help);
+    const char* locked = lockWhy(t);
+    if (locked) { // Progression mode or a gods-only scenario: dimmed, with a padlock
+        dl->AddRectFilled(a, b, IM_COL32(10, 12, 20, 165), 8 * scale);
+        PixelBuildings::instance().drawIcon(dl, "i_lock", {b.x - 13 * scale, a.y + 15 * scale}, 20 * scale);
+    }
+    if (hovered) ImGui::SetTooltip("%s", locked ? locked : t.help);
     ImGui::PopID();
-    if (clicked) tool = active ? kInspect : t; // clicking the active tool puts it away
-    return clicked;
+    if (clicked && locked) toast = locked, toastUntil = ImGui::GetTime() + 4;
+    else if (clicked) tool = active ? kInspect : t; // clicking the active tool puts it away
+    return clicked && !locked;
 }
 
 // A small on/off button for one trait: green when it helps, red when it hurts.
@@ -1515,7 +1562,7 @@ void App::drawMenu() {
     const ImVec2 disp = io.DisplaySize;
     ImDrawList* bg = ImGui::GetBackgroundDrawList();
     bg->AddRectFilledMultiColor({0, 0}, disp, IM_COL32(8, 10, 18, 235), IM_COL32(8, 10, 18, 120), IM_COL32(8, 10, 18, 40), IM_COL32(8, 10, 18, 200));
-    const float panelW = std::min(disp.x * 0.9f, 460.f * scale);
+    const float panelW = std::min(disp.x * 0.9f, (menuPage == 3 ? 860.f : 460.f) * scale);
     ImGui::SetNextWindowPos({std::max(24.f * scale, disp.x * 0.07f), disp.y * 0.5f}, 0, {0, 0.5f});
     ImGui::SetNextWindowSize({panelW, 0});
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
@@ -1545,12 +1592,15 @@ void App::drawMenu() {
         accent(!inGame);
         if (ImGui::Button(ICON_GLOBE "   New world", big)) menuPage = 1;
         unaccent(!inGame);
+        if (ImGui::Button(ICON_FLAG "   Scenarios", big)) menuPage = 3;
+        ImGui::SetItemTooltip("Preset worlds with goals, win and lose conditions, and the daily world");
         bool anySave = false;
         for (int i = 0; i < 3; ++i) anySave |= std::filesystem::exists(slotPath(i));
         ImGui::BeginDisabled(!anySave);
         if (ImGui::Button(ICON_OPEN "   Load world", big)) menuPage = 2;
         ImGui::EndDisabled();
         if (inGame && ImGui::Button(ICON_SAVE "   Save world", big)) saveWorld();
+        { char lab[64]; std::snprintf(lab, sizeof lab, ICON_TROPHY "   Achievements   %d / %d", medals().unlocked(), kAchCount); if (ImGui::Button(lab, big)) medals().open = !medals().open; }
         if (ImGui::Button(ICON_TIMES "   Quit", big)) running = false;
         ImGui::Dummy({0, 14 * scale});
         ImGui::TextDisabled("Space pause   1-4 speed   wheel zoom   right-drag or WASD pan   F10 menu");
@@ -1596,26 +1646,13 @@ void App::drawMenu() {
         unaccent(true);
         ImGui::Dummy({0, 6 * scale});
         ImGui::Separator();
-        ImGui::TextDisabled("Arena: two realms behind a great wall");
-        static int westP = 0, eastP = 1, wallW = 6;
-        static const char* peoples[] = {"Humans", "Mossborn", "Cinderfolk", "Deepwrights", "Dawnkin", "Tidecallers", "Frostborn", "Sandstriders"};
-        ImGui::SetNextItemWidth(panelW * 0.36f);
-        ImGui::Combo("West", &westP, peoples, 8);
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(panelW * 0.36f);
-        ImGui::Combo("East", &eastP, peoples, 8);
-        ImGui::SetNextItemWidth(panelW * 0.5f);
-        ImGui::SliderInt("Wall width", &wallW, 2, 14);
-        if (ImGui::Button(ICON_CUBES "   Create arena", big)) {
-            const uint64_t seed = newSeed > 0 ? uint64_t(newSeed) : uint64_t(SDL_GetTicksNS() % 1000000 + 1);
-            w.generate(dims[newSize][0], dims[newSize][1], seed, false);
-            w.generateBox(dims[newSize][0], dims[newSize][1], seed, Kind(K_HUMAN + westP), Kind(K_HUMAN + eastP), wallW);
-            worldChanged();
-            tool = kInspect;
-            startGame();
-        }
-        ImGui::SetItemTooltip("A flat mirrored box with one people on each side. Let it run at Max speed for a century or two, inspect the realms, then Remove every wall (World tab) and watch them meet.");
+        if (ImGui::Button(ICON_FLAG "   Scenarios and the daily world (the Arena lives there)", big)) menuPage = 3;
         if (ImGui::Button("Back", {-FLT_MIN, 34 * scale}) || esc) menuPage = 0;
+    } else if (menuPage == 3) {
+        bool back = false;
+        const int pick = drawScenarioPage(scale, panelW, scnParams, back);
+        if (pick >= 0) startScenario(pick);
+        if (back) menuPage = 0;
     } else {
         ImGui::PushFont(bold), ImGui::Text("Load world"), ImGui::PopFont();
         for (int i = 0; i < 3; ++i) {
@@ -1638,7 +1675,7 @@ void App::drawMenu() {
             ImGui::BeginDisabled(!has);
             if (ImGui::Button(buf, big)) {
                 setSlot(i);
-                if (w.load(savePath)) worldChanged(), startGame();
+                if (w.load(savePath)) loadedWorld(savePath), startGame();
                 else toast = "That save could not be read (wrong version?)", toastUntil = ImGui::GetTime() + 4;
             }
             ImGui::EndDisabled();
@@ -2132,7 +2169,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_CROSSHAIRS "  Roster", &showRoster);
         ImGui::Checkbox(ICON_SITEMAP "  Plots", &showPlots);
         ImGui::Checkbox(ICON_GLOBE "  Fleet", &showFleet);
-        ImGui::Checkbox(ICON_STAR "  Achievements", &showAch);
+        ImGui::Checkbox(ICON_TROPHY "  Achievements", &medals().open);
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         ImGui::Checkbox(ICON_STAR "  Faiths and cultures", &showFaiths);
         ImGui::Checkbox(ICON_MAGIC "  Trait editor", &showTraits);
@@ -2523,7 +2560,6 @@ void App::drawUi() {
     drawEvents();
     drawSearch();
     drawRelations();
-    drawAchievements();
     drawLaws();
     drawAffairs();
     if (float fx, fy; drawFaithsWindow(w, showFaiths, scale, faithTab, fx, fy)) camX = fx, camY = fy, follow = gliding = false;
@@ -2573,108 +2609,6 @@ void App::drawRelations() {
     ImGui::Dummy(sz);
     ImGui::End();
     showRelations = open;
-}
-
-struct Achievement { const char* id; const char* name; const char* how; };
-static const Achievement kAchievements[] = {
-    {"people", "First steps", "A people founds a village"},
-    {"city", "The first city", "A village grows into a city"},
-    {"war", "The first war", "Two realms go to war"},
-    {"alliance", "Friends in high places", "Two realms swear an alliance"},
-    {"marriage", "A royal wedding", "Peace is sealed with a marriage"},
-    {"hero", "A hero is born", "A villager takes fifteen kills"},
-    {"slayer", "Monster slayer", "Villagers slay a dragon, troll or serpent"},
-    {"wonder", "Wonder of the world", "A realm raises a wonder"},
-    {"steel", "The Steel Age", "A realm reaches the Steel Age"},
-    {"crowns", "Many crowns", "Five realms at once"},
-    {"thousand", "A thousand souls", "1,000 people alive at once"},
-    {"six", "Every people", "All eight peoples alive in one world"},
-    {"golem", "Guardian", "A golem stands in the world"},
-    {"century", "A hundred years", "Reach year 100"},
-    {"sorcerer", "The arcane arts", "A scholar takes up a calling and puts on the pointed hat"},
-    {"statue", "In stone", "A village raises a statue to a fallen hero"},
-    {"bestiary", "Naturalist", "Discover 25 kinds of creature in one world"},
-    {"morph", "Change of shape", "An old animal changes into a troll, golem, dragon or sea serpent"},
-    {"outlaw", "Gone bad", "A villager takes to the hills as an outlaw"},
-    {"lineage", "Four generations", "A villager has great-grandparents on record"},
-    {"menagerie", "Every beast", "Discover every kind of creature in one world"},
-};
-
-void App::checkAchievements() {
-    std::set<std::string> now;
-    int people = 0, realms = 0, kinds = 0;
-    for (int k = K_HUMAN; k < K_COUNT; ++k) people += w.pop[k], kinds += w.pop[k] > 0 && k != K_UNDEAD;
-    bool city = false, war = false, alliance = false, steel = false;
-    for (auto& v : w.villages) city |= v.alive && !v.planned && v.tier == 2;
-    for (auto& k : w.kingdoms)
-        if (k.alive) ++realms, war |= !k.wars.empty(), alliance |= !k.allies.empty(), steel |= k.age >= 3;
-    bool wonder = false, hero = false;
-    for (uint8_t b : w.bld) wonder |= b == B_WONDER;
-    for (auto& c : w.cr) hero |= isFolk(c.kind) && c.kills >= 15 && !c.dead;
-    if (people) now.insert("people");
-    if (city) now.insert("city");
-    if (war) now.insert("war");
-    if (alliance) now.insert("alliance");
-    if (hero) now.insert("hero");
-    if (wonder) now.insert("wonder");
-    if (steel) now.insert("steel");
-    if (realms >= 5) now.insert("crowns");
-    if (people >= 1000) now.insert("thousand");
-    if (kinds >= K_COUNT - K_HUMAN) now.insert("six");
-    if (w.pop[K_GOLEM]) now.insert("golem");
-    if (w.tick >= 100 * YEAR) now.insert("century");
-    {
-        int found = 0;
-        for (int k = 0; k < K_COUNT; ++k) found += int(w.seenKinds >> k & 1);
-        if (found >= 25) now.insert("bestiary");
-        if (found >= K_COUNT) now.insert("menagerie");
-        bool sorc = false, outlaw = false;
-        for (auto& c : w.cr) sorc |= c.calling != 0, outlaw |= c.st[ST_OUTLAW] != 0;
-        if (sorc) now.insert("sorcerer");
-        if (outlaw) now.insert("outlaw");
-        bool statue = false;
-        for (uint8_t b : w.bld) statue |= b == B_STATUE;
-        if (statue) now.insert("statue");
-        for (size_t i = w.lineage.size(); i-- > 0 && i + 400 > w.lineage.size();) // only the latest births are checked
-            if (const Lineage* p = w.parentsOf(w.lineage[i].mother))
-                if (const Lineage* g = w.parentsOf(p->mother))
-                    if (w.parentsOf(g->mother)) { now.insert("lineage"); break; }
-    }
-    for (size_t i = w.log.size() > 60 ? w.log.size() - 60 : 0; i < w.log.size(); ++i) {
-        if (w.log[i].text.find("royal marriage") != std::string::npos) now.insert("marriage");
-        if (w.log[i].text.find("slew a") != std::string::npos) now.insert("slayer");
-        if (w.log[i].text.find("twisted into a troll") != std::string::npos || w.log[i].text.find("hardened into a golem") != std::string::npos ||
-            w.log[i].text.find("became a dragon") != std::string::npos || w.log[i].text.find("into a sea serpent") != std::string::npos) now.insert("morph");
-    }
-    for (const std::string& id : now) {
-        if (!ach.insert(id).second) continue;
-        for (const Achievement& a : kAchievements)
-            if (id == a.id) {
-                events.push_back({std::string("Achievement: ") + a.name, ICON_TROPHY, IM_COL32(252, 208, 62, 255), 0, 0, ImGui::GetTime()});
-                audio.play(Audio::FANFARE, 0.5f);
-            }
-        std::ofstream(saveBase + "achievements.txt", std::ios::app) << id << "\n";
-    }
-}
-
-void App::drawAchievements() {
-    if (!showAch) return;
-    ImGui::SetNextWindowSize({360 * scale, 0}, ImGuiCond_Appearing);
-    ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.4f}, ImGuiCond_Appearing, {0.5f, 0.5f});
-    bool open = true;
-    ImGui::Begin("Achievements", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
-    int got = 0;
-    for (const Achievement& a : kAchievements) got += ach.count(a.id) > 0;
-    ImGui::TextDisabled("%d of %zu unlocked", got, std::size(kAchievements));
-    ImGui::Separator();
-    for (const Achievement& a : kAchievements) {
-        const bool has = ach.count(a.id) > 0;
-        ImGui::TextColored(has ? ImVec4(0.99f, 0.82f, 0.25f, 1) : ImVec4(0.5f, 0.52f, 0.58f, 1), "%s  %s", has ? ICON_TROPHY : ICON_STAR, a.name);
-        ImGui::SameLine(0, 10 * scale);
-        ImGui::TextDisabled("%s", a.how);
-    }
-    ImGui::End();
-    showAch = open;
 }
 
 // The world-laws window: every rule of the simulation as a switch, in categories, with a filter and three bulk buttons.
@@ -2923,7 +2857,8 @@ void App::drawSearch() {
             ImGui::PopID();
         }
     if (!shown) ImGui::TextDisabled("Nothing matches.");
-    if (pick) tool = *pick, tab = pickTab, searching = false;
+    if (pick && lockWhy(*pick)) toast = lockWhy(*pick), toastUntil = ImGui::GetTime() + 4, searching = false;
+    else if (pick) tool = *pick, tab = pickTab, searching = false;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) searching = false;
     ImGui::End();
 }
@@ -2938,7 +2873,10 @@ void App::frame(float dt) {
         zoom = 5.5f;
         camX = w.W * (0.5f + 0.28f * std::sin(menuClock * 0.045f)), camY = w.H * (0.5f + 0.22f * std::sin(menuClock * 0.031f + 1.f));
     }
-    if (!menu && inGameOrScript() && ImGui::GetTime() - achCheck > 1.0) achCheck = ImGui::GetTime(), checkAchievements();
+    if (!menu && inGameOrScript()) {
+        medals().scanLog(w), medals().seconds(dt);
+        if (ImGui::GetTime() - achCheck > 1.0) achCheck = ImGui::GetTime(), medals().update(w);
+    }
     audio.setAmbience((menu ? 0.35f : 0.12f + 0.7f * clamp01((zoom - 2.f) / 12.f)) * (paused ? 0.4f : 1.f));
     if (!menu && ImGui::IsKeyPressed(ImGuiKey_F10, false)) menu = true, menuPage = 0, wasPaused = paused, paused = true;
     if (!menu) input();
@@ -2947,7 +2885,7 @@ void App::frame(float dt) {
         acc = std::min(acc + rate[speed] * dt, rate[speed] * 0.25); // never queue more than a quarter second
         Uint64 t0 = SDL_GetTicksNS();
         int done = 0;
-        while (acc >= 1 && SDL_GetTicksNS() - t0 < 12'000'000) w.step(), acc -= 1, ++done;
+        while (acc >= 1 && SDL_GetTicksNS() - t0 < 12'000'000) w.step(), scenarioTick(w), acc -= 1, ++done;
         tps = tps * 0.9 + (done / std::max(1e-4f, dt)) * 0.1;
     }
     if (spectate && !w.log.empty() && (w.log.size() != seenLog || w.log.back().tick != seenLogTick)) { // something new happened
@@ -2962,7 +2900,9 @@ void App::frame(float dt) {
     }
     drawWorld();
     if (menu) drawMenu();
-    else drawUi();
+    else drawUi(), scenarioFlow();
+    medals().drawWindow(scale), medals().drawToasts(scale);
+    if (!menu) drawTips(scale);
     ImGui::Render();
     int fw, fh;
     SDL_GetWindowSizeInPixels(win, &fw, &fh);

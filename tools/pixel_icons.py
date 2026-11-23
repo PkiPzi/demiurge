@@ -500,3 +500,6 @@ WiiW...yyyyy....
 
 import pixel_traits
 pixel_traits.register(icon)  # 14x14 icons for every trait and trait category (pixel_traits.py)
+
+import pixel_achievements
+pixel_achievements.register(icon)  # medals, scenario postcards, lock, goal and tip icons (pixel_achievements.py)

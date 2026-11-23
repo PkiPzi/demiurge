@@ -79,7 +79,7 @@ bool PixelBuildings::draw(ImDrawList* dl, const std::string& name, ImVec2 foot, 
     return true;
 }
 
-bool PixelBuildings::drawIcon(ImDrawList* dl, const std::string& name, ImVec2 centre, float box) const {
+bool PixelBuildings::drawIcon(ImDrawList* dl, const std::string& name, ImVec2 centre, float box, ImU32 tint) const {
     const auto it = sprites_.find(name);
     if (it == sprites_.end()) return false;
     const Sprite& s = it->second;
@@ -87,7 +87,7 @@ bool PixelBuildings::drawIcon(ImDrawList* dl, const std::string& name, ImVec2 ce
     if (k >= 1.f) k = std::floor(k); // whole pixels stay crisp
     const int level = k >= 2.5f ? 0 : k >= 1.2f ? 1 : 2;
     const ImVec2 a(centre.x - float(s.w) * k * 0.5f, centre.y - float(s.h) * k * 0.5f), b(a.x + float(s.w) * k, a.y + float(s.h) * k);
-    dl->AddImage(ImTextureID(s.tex[level]), a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE);
+    dl->AddImage(ImTextureID(s.tex[level]), a, b, ImVec2(0, 0), ImVec2(1, 1), tint);
     return true;
 }
 

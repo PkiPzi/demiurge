@@ -5,7 +5,9 @@
 #include <random>
 #include <sstream>
 
+#include "app/Achievements.hpp"
 #include "app/Options.hpp"
+#include "app/Scenarios.hpp"
 #include "sim/World.hpp"
 
 namespace dm {
@@ -37,6 +39,17 @@ void runScript(World& w, const std::string& script) {
             for (auto& b : w.boats) std::printf("  boat %u %s of village %u: %s at %.1f,%.1f hp %.0f\n", unsigned(b.id), kBoatNames[b.type], unsigned(b.village), kBoatTasks[b.task], double(b.x), double(b.y), double(b.hp));
             continue;
         }
+        if (verb == "scenario") { // scenario <id> [seed]: build one of the Scenarios page's worlds (at this world's size); goals are reported at the end
+            std::string id;
+            int sd = 0;
+            s >> id >> sd;
+            const int i = id == "daily" ? scenarioCount() : scenarioFind(id);
+            if (i < 0) { std::fprintf(stderr, "unknown scenario: %s\n", id.c_str()); continue; }
+            ScenParams sp;
+            sp.w = w.W, sp.h = w.H;
+            scenarioStart(w, i, sd > 0 ? uint64_t(sd) : w.seed, sp);
+            continue;
+        }
         if (verb == "breach") { // tear down every wall
             w.removeWalls();
             continue;
@@ -65,7 +78,7 @@ void runScript(World& w, const std::string& script) {
             for (int t = 0; t < TR_COUNT; ++t)
                 if (lower(kTraits[t].name) == what) w.brushTraits = uint16_t(1u << t);
         } else if (verb == "run") {
-            for (int n = 0; n < x; ++n) w.step();
+            for (int n = 0; n < x; ++n) w.step(), scenarioTick(w);
         } else if (!verb.empty()) {
             int p = 0;
             while (p < P_COUNT && verb != kPowerNames[p]) ++p;
@@ -143,6 +156,7 @@ static void report(const World& w) {
             for (auto& b : w.boats)
                 if (b.type == BT_WAR) std::printf("\n    warship %u of village %u: %s dest %u hp %.0f cargo %d at %.1f,%.1f -> %.1f,%.1f path %zu timer %d", unsigned(b.id), unsigned(b.village), kBoatTasks[b.task], unsigned(b.dest), double(b.hp), int(b.cargo), double(b.x), double(b.y), double(b.tx), double(b.ty), b.path.size(), int(b.timer));
     }
+    if (const std::string sc = scenarioReport(w); !sc.empty()) std::printf("\n%s", sc.c_str());
     if (std::getenv("DM_VILLAGES")) for (auto& v : w.villages) if (v.alive && !v.planned) std::printf("\n  VIL %s tier=%d pop=%d stone=%.0f wood=%.0f mines=%d labs=%d radars=%d plants=%d spires=%d batt=%d", v.name.c_str(), v.tier, v.pop, double(v.stone), double(v.wood), v.mines, v.labs, v.radars, v.plants, v.spires, v.batteries);
     if (std::getenv("DM_VILLAGES")) for (size_t i = 0; i < w.bld.size(); ++i) if (w.bld[i] >= B_LAB) std::printf("\n  AT %zu,%zu bld=%d", i % size_t(w.W), i / size_t(w.W), int(w.bld[i]));
     int gearN[3] = {};
@@ -818,6 +832,59 @@ static int selfTest() {
         World r;
         CHECK(r.load(f) && r.hash() == e.hash());
     }
+    { // medals and scenarios
+        CHECK(medalsSelfCheck());
+        World m;
+        m.generate(96, 64, 5, false);
+        m.paint(48, 32, 14, T_GRASS);
+        for (int i = 0; i < 8; ++i) m.spawn(K_HUMAN, 46.f + i % 3, 30.f + i / 3);
+        for (int i = 0; i < 400; ++i) m.step();
+        medals().update(m);
+        CHECK(medals().has("people") && medals().stat(SK_VILLAGES) >= 1);
+        medals().progression = true; // Progression mode: a locked power opens with its medal; the default (off) locks nothing
+        CHECK(medals().lockReason(3, P_BOMB, "Meteor") != nullptr && medals().lockReason(3, P_BOMB, "Lightning") == nullptr);
+        medals().noteBest(SK_CITIES, 1), medals().update(m);
+        CHECK(medals().has("city") && medals().lockReason(3, P_BOMB, "Meteor") == nullptr);
+        medals().progression = false;
+        CHECK(medals().lockReason(3, P_BOMB, "Time warp") == nullptr);
+        medals().noteTool(3, P_METEOR), medals().update(m);
+        CHECK(medals().has("meteor") && medals().stat(SK_DPOWERS) >= 1);
+        for (int i = 0; i < scenarioCount() + 1; ++i) { // every scenario builds and runs; the goal and defeat lists are sized
+            World sw;
+            ScenParams sp;
+            sp.w = 96, sp.h = 64;
+            scenarioStart(sw, i, 7, sp);
+            ScenRun& r = scenarioRun();
+            CHECK(r.active && r.def == i && !r.win.empty() && r.cur.size() == r.win.size() && r.nRealms >= 0);
+            for (int t = 0; t < 400; ++t) sw.step(), scenarioTick(sw);
+            CHECK(!scenarioReport(sw).empty());
+            if (i == 1) { // save and load the sidecar
+                const std::string f = "/tmp/demiurge-selftest-scenario.scn";
+                CHECK(scenarioSave(f));
+                const int64_t st = r.startTick;
+                scenarioStop();
+                CHECK(scenarioLoad(f) && scenarioRun().def == 1 && scenarioRun().startTick == st);
+                std::remove(f.c_str());
+            }
+        }
+        { // winning and losing: a goal already met ends the scenario as a win, a defeat that already holds as a loss
+            World sw;
+            ScenParams sp;
+            sp.w = 96, sp.h = 64;
+            scenarioStart(sw, 8, 3, sp); // Wilderness
+            CHECK(scenarioBlocks(2, K_HUMAN) != nullptr && scenarioBlocks(2, K_WOLF) == nullptr);
+            ScenRun& r = scenarioRun();
+            r.win = {{GK_YEAR, 0, 0, "x"}}, r.cur.assign(1, 0), r.done.assign(1, 0), r.lastEval = -1000;
+            scenarioTick(sw);
+            CHECK(r.ended && r.won && r.stars >= 1 && r.stars <= 3 && scenarioBlocks(2, K_HUMAN) == nullptr);
+            scenarioStart(sw, 8, 3, sp);
+            ScenRun& r2 = scenarioRun();
+            r2.lose = {{LK_YEAR, 0, 0, "x"}}, r2.lost.assign(1, 0), r2.startTick -= 1000, r2.lastEval = -1000;
+            scenarioTick(sw);
+            CHECK(r2.ended && !r2.won);
+        }
+        scenarioStop();
+    }
     std::puts("selftest ok");
     return 0;
 }
@@ -840,6 +907,8 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--fleet") o.fleet = true;
         else if (a == "--win") o.wins += std::string(val()) + ",";
         else if (a == "--shape") o.shape = atoi(val());
+        else if (a == "--scenario") o.scenario = val();
+        else if (a == "--tips") o.tips = atoi(val());
         else if (a == "--ticks") o.ticks = atoll(val());
         else if (a == "--seed") o.seed = strtoull(val(), nullptr, 10), o.seedSet = true;
         else if (a == "--menu") o.menu = 1;
@@ -894,7 +963,7 @@ int main(int argc, char** argv) {
     report(w);
     auto t0 = std::chrono::steady_clock::now();
     for (int64_t i = 1; i <= opt.ticks; ++i) {
-        w.step();
+        w.step(), scenarioTick(w);
         if (i % (YEAR * 10) == 0) report(w);
     }
     double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();

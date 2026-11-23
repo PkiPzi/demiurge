@@ -18,6 +18,8 @@ struct Options {
     std::string screenshot; // render N frames, save a PNG, quit
     bool seedSet = false, relations = false; int overlay = 0; // screenshots: open the relations graph, pick a map overlay
     bool search = false, hideUi = false, achievements = false, laws = false; // search: open the tool search (for screenshots)
+    int tips = -1;         // --tips N: open the first-run hints at step N
+    std::string scenario;  // --scenario id: start that scenario ("daily" for today's world)
     int menu = -1; // -1 = show the main menu only for a plain interactive start, 0 = never, 1 = always
     int shape = -1; // --shape N: continents 0, islands 1, one great land 2, lakeland 3
     std::string wins; // --win plague,armies,history,city,info: open those windows in a screenshot
