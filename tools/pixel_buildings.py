@@ -858,3 +858,34 @@ for _f, _g in enumerate(_CART[0]):
     _rows = [r.ljust(16, '.') for r in _g.strip('\n').split('\n')]
     BART['b_cart_r_%d' % _f] = '\n'.join(_rows) + '\n'
     BART['b_cart_l_%d' % _f] = '\n'.join(r[::-1] for r in _rows) + '\n'
+
+# --- a horse for the mounted soldiers (b_horse_<r|l>_<frame>): the blanket in the realm's colour ----------------------------------------------------
+_HORSE = ["""
+...........cc...
+..........cbbb..
+..........bbbbW.
+..cc.bbbbbbbbbk.
+.cbbbbbbbbbbbb..
+cbbbbMMMMbbbbb..
+cbbbbMMMMbbbb...
+.bbbbbbbbbbbb...
+..b.b......b.b..
+..b.b......b.b..
+..c.c......c.c..
+""", """
+...........cc...
+..........cbbb..
+..........bbbbW.
+..cc.bbbbbbbbbk.
+.cbbbbbbbbbbbb..
+cbbbbMMMMbbbbb..
+cbbbbMMMMbbbb...
+.bbbbbbbbbbbb...
+...b.b....b..b..
+...b.b....b..b..
+...c.c....c..c..
+"""]
+for _f, _g in enumerate(_HORSE):
+    _rows = [r.ljust(16, '.') for r in _g.strip('\n').split('\n')]
+    BART['b_horse_r_%d' % _f] = '\n'.join(_rows) + '\n'
+    BART['b_horse_l_%d' % _f] = '\n'.join(r[::-1] for r in _rows) + '\n'

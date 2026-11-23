@@ -1388,6 +1388,13 @@ void App::drawWorld() {
             px::disc(dl, p, rad * 2.4f, IM_COL32(150, 255, 210, int(40 * glow)));
             px::disc(dl, p, rad * 1.5f, IM_COL32(190, 255, 230, int(60 * glow)));
         }
+        if (c.job == J_SOLDIER && zoom >= 5 && w.mounted(c)) { // a horseman: the horse under him, the rider lifted into the saddle
+            const bool mv = (flags & CF_MOVING) != 0;
+            const std::string hn = std::string("b_horse_") + (face > 0 ? "r_" : "l_") + std::to_string(mv ? int(time * 9.f + float(c.id)) & 1 : 0);
+            const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
+            PixelBuildings::instance().draw(dl, hn, {p.x, p.y + rad * 0.9f}, rad * 3.4f, nightTint, trimRaw);
+            p.y -= rad * 0.55f;
+        }
         drawCreature(dl, p, rad, c.kind, C(k.r, k.g, k.b), trim, face, time, flags, tn, c.id, pose);
         if (zoom >= 9 && (c.traits & (TR_EYEPATCH | TR_SCARRED))) { // cosmetic marks on the face
             const float f = face;

@@ -586,6 +586,7 @@ struct World {
     bool canResearch(const Kingdom& k, int t) const;
     void learnTech(Kingdom& k, int t);
     void techStep(Village& v, int academies);
+    bool mounted(const Creature& c) const; // a soldier of a realm that knows Horsemanship, from a village with a barracks: every third one rides
     void caravanStep();
     bool blockaded(const Village& v) const; // an enemy fleet stands off its coast
     bool landRoute(const Village& a, const Village& b) const; // an unbroken walk of land between two villages
@@ -751,6 +752,7 @@ struct World {
     struct UpgradeInfo { bool exists = false, allowed = false; uint8_t level = 0; const char* cur = ""; const char* name = ""; const char* gives = ""; int wood = 0, stone = 0; std::string why; };
     int bldLevel(int tile) const { return blvl.empty() ? 0 : blvl[size_t(tile)]; }
     UpgradeInfo upgradeInfo(int tile) const;
+    bool addBuilding(Village& v, Bld b) { return place(v, b); } // raises one of a kind for a village (test aids and scripts)
     bool upgradeBuilding(int tile);                           // spends the owning village's stock; false when it is not allowed
     void autoUpgrade(Village& v);
 private:

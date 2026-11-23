@@ -25,6 +25,7 @@ const TechDef kTech[TECHS] = {
     {"Runes", BR_ARCANE, -1, 90, "Libraries and academies add sorcery research"},
     {"Warding", BR_ARCANE, TC_RUNES, 170, "Temples calm the people more"},
     {"High magic", BR_ARCANE, TC_WARDING, 280, "A steady flow of sorcery research"},
+    {"Horsemanship", BR_WAR, TC_BRONZE, 170, "Barracks raise horsemen: faster, harder-hitting, with a charge"},
 };
 
 namespace {
@@ -40,6 +41,12 @@ float lean(uint8_t people, int branch) { // what each people is quick at: a cost
     }
 }
 } // namespace
+
+bool World::mounted(const Creature& c) const {
+    if (c.job != J_SOLDIER || c.id % 3 != 0 || !isFolk(c.kind) || !c.village || c.village > villages.size()) return false;
+    const Village& v = villages[c.village - 1];
+    return v.alive && v.barracks && v.kingdom && (kingdoms[v.kingdom - 1].techs >> TC_HORSEMANSHIP & 1) && c.age >= kinds[c.kind].adultAge;
+}
 
 float World::techCost(const Kingdom& k, int t) const { return float(kTech[t].cost) * lean(k.kind, kTech[t].branch); }
 

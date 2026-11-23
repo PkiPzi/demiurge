@@ -147,11 +147,20 @@ void runScript(World& w, const std::string& script) {
                 w.setWar(1, 2, true);
                 const Village *a = nullptr, *b = nullptr;
                 for (auto& v : w.villages) if (v.alive && !v.planned) { if (v.kingdom == 1 && !a) a = &v; if (v.kingdom == 2 && !b) b = &v; }
+                if (a && b) w.villages[a->id - 1].attack = b->id, w.villages[b->id - 1].attack = a->id; // so the soldiers keep their calling
                 for (int side = 0; side < 2 && a && b; ++side)
                     for (int i = 0; i < std::max(1, int(x)); ++i)
                         if (Creature* c = w.spawn(Kind(side ? w.villages[b->id - 1].kind : w.villages[a->id - 1].kind), float(y) + (side ? 6.f : -6.f) + float(i % 4) * 0.3f, float(r) + float(i / 4) * 0.5f - float(x) * 0.12f))
                             c->village = (side ? b : a)->id, c->job = J_SOLDIER, c->age = 30.f, c->weapon = (i % 2) ? 5 : 1; // every other soldier carries a crossbow
             }
+        } else if (verb == "alltech") { // alltech: every realm learns everything and every village raises a barracks (a test aid)
+            for (auto& k : w.kingdoms) k.techs = (1u << TECHS) - 1;
+            for (auto& v : w.villages) if (v.alive && !v.planned) w.addBuilding(v, B_BARRACKS);
+        } else if (verb == "mounted") { // mounted: print how many soldiers ride (a test aid)
+            int n = 0, soldiers = 0, barracks = 0;
+            for (const Creature& c : w.cr) if (!c.dead && c.job == J_SOLDIER) ++soldiers, n += w.mounted(c);
+            for (const Village& v : w.villages) barracks += v.barracks;
+            std::printf("soldiers %d, mounted %d, barracks %d\n", soldiers, n, barracks);
         } else if (verb == "caravan") { // caravan: sends a trade train from the first village to the second (a test aid)
             if (w.villages.size() >= 2) {
                 Caravan c;
@@ -1417,6 +1426,12 @@ static int selfTest() {
                     bool seen = false;
                     for (int i = 0; i < 96 && !seen; ++i) { s.step(); seen = !s.battles.empty(); }
                     CHECK(seen);
+                    a.barracks = 1, s.kingdoms[a.kingdom - 1].techs |= 1u << TC_HORSEMANSHIP; // horsemen: every third soldier of a realm with Horsemanship and a barracks rides
+                    int soldiers = 0, riders = 0;
+                    for (const Creature& c : s.cr) if (!c.dead && c.job == J_SOLDIER && c.village == a.id) ++soldiers, riders += s.mounted(c);
+                    CHECK(soldiers > 0 && riders > 0 && riders < soldiers);
+                    s.kingdoms[a.kingdom - 1].techs &= ~(1u << TC_HORSEMANSHIP);
+                    for (const Creature& c : s.cr) CHECK(!s.mounted(c) || c.village != a.id);
                 }
             }
         }
