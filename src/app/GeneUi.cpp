@@ -148,7 +148,7 @@ void drawCreatureTraitEditor(World& w, bool& open, float scale, uint32_t selecte
         if (sel && sel->id != lastSelId && sel->sub && sel->sub <= w.subspecies.size()) strainPick = sel->sub - 1; // follow the selected creature's strain when the selection changes, not every frame (that undid the dropdown)
         lastSelId = sel ? sel->id : 0;
         strainPick = std::clamp(strainPick, 0, std::max(0, int(w.subspecies.size()) - 1));
-        if (sel && !isFolk(sel->kind) && !sel->sub && w.subspecies.size() < 200) { // a creature of no strain: offer to start one from it
+        if (sel && !sel->sub && w.subspecies.size() < 200) { // a creature of no strain: offer to start one from it
             if (ImGui::Button(ICON_NEW "  New strain from the selected creature")) {
                 if (const int made = w.newStrain(*sel)) strainPick = made - 1;
             }
@@ -311,11 +311,11 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
     ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##kind", kindFilter < 0 ? "Every species" : w.kinds[kindFilter].name)) {
         if (ImGui::Selectable("Every species", kindFilter < 0)) kindFilter = -1;
-        for (int k = 0; k < K_HUMAN; ++k)
+        for (int k = 0; k < K_COUNT; ++k)
             if (ImGui::Selectable(w.kinds[k].name, kindFilter == k)) kindFilter = k;
         ImGui::EndCombo();
     }
-    ImGui::BeginDisabled(!sel || isFolk(sel->kind));
+    ImGui::BeginDisabled(!sel);
     if (ImGui::Button(ICON_PLUS_SQ "  New strain from selected", {-1, 0})) {
         if (const int i = w.newStrain(*sel)) cur = i - 1;
     }

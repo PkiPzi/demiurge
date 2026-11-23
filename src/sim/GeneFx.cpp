@@ -81,7 +81,6 @@ int World::strainFrom(const Creature& parent, uint32_t genes, CTraits traits) {
 }
 
 int World::newStrain(Creature& c, const char* name) {
-    if (isFolk(c.kind)) return 0;
     const int i = strainFrom(c, genesOf(c), c.traits);
     if (!i) return 0;
     c.sub = uint16_t(i);

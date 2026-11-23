@@ -567,6 +567,10 @@ void World::stepVillage(Village& v) {
             pickParents(v, *c, ia, ib, pa, pb, fa, p1, p2); // a wedded couple of the village are the parents, if there is one
             if (ia) lineage.push_back({c->id, ia, ib, v.culture});
             c->traits = addTraits(inherit(pa, pb), kindTraits[c->kind]), c->hp = maxHp(*c);
+            if (const Creature* sp = p1 && p1->sub ? p1 : p2 && p2->sub ? p2 : nullptr; sp && sp->sub <= subspecies.size()) { // a child of a strain belongs to it and takes its traits
+                c->sub = sp->sub;
+                c->traits = addTraits(c->traits, subspecies[sp->sub - 1].traits), c->hp = maxHp(*c);
+            }
             if (fa) c->fam = fa, clanBirth(*c);
         }
     }
