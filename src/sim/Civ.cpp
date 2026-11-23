@@ -509,7 +509,7 @@ void World::stepVillage(Village& v) {
             }
             pickParents(v, *c, ia, ib, pa, pb, fa, p1, p2); // a wedded couple of the village are the parents, if there is one
             if (ia) lineage.push_back({c->id, ia, ib, v.culture});
-            c->traits = inherit(pa, pb), c->hp = maxHp(*c);
+            c->traits = addTraits(inherit(pa, pb), kindTraits[c->kind]), c->hp = maxHp(*c);
             if (fa) c->fam = fa, clanBirth(*c);
         }
     }
@@ -814,7 +814,7 @@ void World::thinkFolk(Creature& c) {
     if (wars || rules.raceWars) forNear(c.x, c.y, sight, consider); // at war: any neighbour might be the enemy
     else if (!rules.peacefulMonsters)
         for (int i : hostile) consider(cr[i]); // at peace only the few monsters matter, so skip the crowd around the hall
-    if (foe && adult && !(c.traits & TR_GENTLE)) {
+    if (foe && adult && !has(c, TR_GENTLE | TR_PACIFIST)) {
         const float rangeT = weaponRange(c.weapon);
         const bool shoot = bd < std::max(2.25f, rangeT * rangeT);
         c.follow = 0;
@@ -822,12 +822,12 @@ void World::thinkFolk(Creature& c) {
         else c.tx = foe->x, c.ty = foe->y;
         if (shoot) {
             addFx(FX_HIT, foe->x, foe->y, 0);
-            if (c.traits & TR_VENOM) foe->st[ST_POISON] = std::max<uint16_t>(foe->st[ST_POISON], 300);
             const bool alien = c.weapon && itemDoctrine(c.weapon) == DO_ALIEN;
             const float guard = (isFolk(foe->kind) ? guardOf(*foe) : 0.f) * (alien && itemTier(c.weapon) == 3 ? 0.5f : 1.f); // disintegrators eat through armour
-            const float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * dmgMul(c) * k.attack * (c.traits & TR_STRONG ? 1.4f : 1.f) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
+            const float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * defMul(*foe) * dmgMul(c) * k.attack * atkMul(c) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
                               (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (rng.chance(gearMod(c, GF_CRIT)) ? 2.f : 1.f);
             foe->hp -= dmg;
+            onHit(c, *foe, dmg);
             if (c.rune || (isFolk(foe->kind) && foe->arune)) runeStrike(c, *foe, dmg);
             if (rng.chance(0.01f)) c.warfare = uint8_t(std::min(100, c.warfare + 1)); // practice
             if (c.weapon && itemDoctrine(c.weapon) == DO_ARCANE) { // spells spill onto the enemies around the target, scorching them from the second rank up
@@ -865,14 +865,14 @@ void World::thinkFolk(Creature& c) {
             if (isFolk(foe->kind) && foe->armor && itemDoctrine(foe->armor) == DO_ARCANE && rng.chance(0.08f * float(itemTier(foe->armor) + 1))) foe->st[ST_SHIELD] = 120; // wards flare
         }
         if (shoot && foe->hp <= 0) {
-            foe->dead = true, ++c.kills, c.warfare = uint8_t(std::min(100, c.warfare + 2));
+            foe->dead = true, ++c.kills, c.warfare = uint8_t(std::min(100, c.warfare + 2)), onKill(c, *foe);
             if (isFolk(foe->kind) && !foe->st[ST_OUTLAW]) warLoss(kingdomOf(*foe), mine);
             else if (foe->bound) warLoss(foe->bound, mine);
             if (isMonster(foe->kind) && foe->kind != K_UNDEAD) {
                 addLog(nameOf(c) + " of " + v->name + (c.relic ? " fulfilled a quest and slew a " : " slew a ") + kinds[foe->kind].name, c.x, c.y);
                 if (c.relic) v->loyalty = std::min(100.f, v->loyalty + 8.f), kingdoms[mine - 1].lore += 60;
             }
-            else if (c.kills == 15) {
+            else if (c.kills == ((c.traits & TR_HEROIC) ? 8u : 15u)) {
                 static const char* pre[] = {"Ember", "Dawn", "Storm", "Grave", "Iron", "Silver", "Wolf", "Night", "Sun", "Frost"};
                 static const char* post[] = {"fang", "blade", "brand", "bane", "spear", "edge", "song", "ward"};
                 relics.push_back(std::string(pre[rng.below(10)]) + post[rng.below(8)]);
@@ -952,7 +952,7 @@ void World::thinkFolk(Creature& c) {
         c.job = J_HOME;
         return;
     }
-    if (rules.armies && v->attack && (c.id % 100 < unsigned(armyQuota(*v)) || (c.traits & TR_FIERCE)) && !(c.traits & TR_GENTLE) && v->pop >= 6 && !armyBroken(*v)) {
+    if (rules.armies && v->attack && (c.id % 100 < unsigned(armyQuota(*v)) || (c.traits & TR_FIERCE)) && !has(c, TR_GENTLE | TR_PEACEFUL | TR_PACIFIST) && v->pop >= 6 && !armyBroken(*v)) {
         c.job = J_SOLDIER;
         return;
     }

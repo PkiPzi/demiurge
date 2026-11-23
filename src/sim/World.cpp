@@ -11,31 +11,8 @@ const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "
 const char* const kStatusHelp[ST_COUNT] = {"Takes fire damage and spreads flames. Water puts it out.", "Loses health steadily.", "Takes about a third of the damage.", "Hits twice as hard.",
                                            "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight."};
 
-const char* const kGeneNames[GENES] = {"High fecundity", "Long lifespan", "Accelerated healing", "Fenix born", "Butterfly metamorphosis", "Small population"};
-const char* const kGeneHelp[GENES] = {"Breeds a third faster.", "Lives forty percent longer.", "Wounds heal three times faster.", "Often rises again from death, hale and young.",
-                                      "After death, often reborn as a butterfly.", "The strain never grows beyond sixty members."};
-
-void World::maybeBranch(Creature& kid, const Creature& parent) {
-    const float rate = 0.004f * (rules.mutantBox ? 4.f : 1.f) * (rules.geneSpaghetti ? 4.f : 1.f);
-    if (isFolk(kid.kind) || subspecies.size() >= 200 || !rng.chance(rate)) return;
-    static const struct { const char* name; uint8_t r, g, b; } looks[] = {
-        {"Crimson", 255, 140, 140}, {"Amber", 255, 200, 110}, {"Verdant", 170, 240, 150}, {"Azure", 150, 190, 255},
-        {"Violet", 214, 160, 255}, {"Ashen", 190, 190, 200}, {"Golden", 255, 236, 140}, {"Midnight", 110, 110, 160}, {"Ivory", 255, 250, 240}, {"Rust", 240, 160, 110}};
-    const auto& look = looks[rng.below(int(sizeof looks / sizeof looks[0]))];
-    Subspecies s;
-    s.kind = kid.kind, s.r = look.r, s.g = look.g, s.b = look.b;
-    s.traits = uint16_t(1u << rng.below(TR_COUNT));
-    if (rng.chance(0.6f)) s.genes = uint8_t(1u << rng.below(GENES));
-    std::string base = kinds[kid.kind].name;
-    for (auto& ch : base) ch = char(tolower(ch));
-    s.name = std::string(look.name) + " " + base;
-    subspecies.push_back(s);
-    kid.sub = uint16_t(subspecies.size());
-    if (subspecies.size() % 3 == 1) addLog("A new strain emerged: the " + s.name, kid.x, kid.y);
-    (void)parent;
-}
-
 void World::hurt(Creature& v, float damage) {
+    damage *= defMul(v);
     v.hp -= (v.st[ST_SHIELD] ? damage * 0.35f : damage) * std::max(0.2f, 1.f - traitMod(v, MOD_DEF));
     v.st[ST_SLEEP] = 0;
 }
@@ -153,54 +130,9 @@ const FolkDef kFolk[K_COUNT - K_HUMAN] = {
     {0.04f, 270, 0.3f, T_DESERT, "%s Caravan", "Desert nomads. Their caravans carry twice the goods."},
 };
 
-const TraitDef kTraits[TR_COUNT] = {
-    {"Strong", "Hits much harder.", true},
-    {"Swift", "Moves a quarter faster.", true},
-    {"Hardy", "Wounds heal three times as fast.", true},
-    {"Giant", "Half again as much health, and looks it.", true},
-    {"Ancient", "Lives half again as long.", true},
-    {"Fireproof", "Fire does not hurt. Lava still does.", true},
-    {"Immune", "Never catches the plague.", true},
-    {"Fierce", "People always answer the call to war. Hunters kill even when fed.", true},
-    {"Gentle", "Never fights or hunts.", false},
-    {"Frail", "Much less health.", false},
-    {"Slow", "Moves a quarter slower.", false},
-    {"Glutton", "Gets hungry much faster.", false},
-    {"Cursed", "Storms aim their lightning here.", false},
-    {"Regenerating", "Wounds close on their own, fast.", true},
-    {"Venomous", "Its blows poison whatever they hit.", true},
-    {"Lucky", "Shrugs off one killing blow, once, and loses the luck.", true},
-};
-
-uint16_t addTraits(uint16_t have, uint16_t add) {
-    static const uint16_t pairs[][2] = {{TR_SWIFT, TR_SLOW}, {TR_GIANT, TR_FRAIL}, {TR_FIERCE, TR_GENTLE}};
-    uint16_t t = have | add;
-    for (auto& p : pairs)
-        if ((t & p[0]) && (t & p[1])) t &= ~((add & p[0]) ? p[1] : (add & p[1]) ? p[0] : p[1]);
-    return t;
-}
-
 void World::resetGenes() {
     std::copy(kKinds, kKinds + K_COUNT, kinds.begin());
     for (int i = 0; i < K_COUNT - K_HUMAN; ++i) aggression[i] = kFolk[i].aggression;
-}
-
-uint16_t World::rollTraits() {
-    uint16_t t = 0;
-    for (int b = 0; b < TR_COUNT; ++b)
-        if (rng.below(16) == 0) t |= uint16_t(1u << b);
-    return addTraits(0, t);
-}
-
-uint16_t World::inherit(uint16_t a, uint16_t b) {
-    uint16_t mask = uint16_t(rng.next()), t = uint16_t((a & mask) | (b & ~mask));
-    if (rng.chance(mutationRate)) t ^= uint16_t(1u << rng.below(TR_COUNT)); // mutation
-    if (rules.mutantBox && rng.chance(0.3f)) t = addTraits(t, uint16_t(1u << rng.below(TR_COUNT))); // a new strain: one extra random trait
-    if (rules.geneSpaghetti && rng.chance(0.12f)) { // a tangle: several random traits at once, good and bad
-        t = 0;
-        for (int n = 3 + rng.below(3); n > 0; --n) t = addTraits(t, uint16_t(1u << rng.below(TR_COUNT)));
-    }
-    return addTraits(0, t);
 }
 
 bool World::passable(const KindDef& k, float x, float y) const {
@@ -319,7 +251,7 @@ Creature* World::spawn(Kind k, float x, float y, bool adult) {
     c.id = nextId++;
     c.x = c.tx = x, c.y = c.ty = y;
     c.kind = k;
-    c.traits = rollTraits();
+    c.traits = addTraits(rollTraits(), kindTraits[k]);
     c.dip = uint8_t(20 + rng.below(61)), c.joy = 60;
     if (isFolk(k)) rollStats(c);
     if (isFolk(k)) { // founders belong to a family: an existing one of their people half the time, else a new house
@@ -539,7 +471,7 @@ void World::think(Creature& c) {
         });
         if (c.mad && victim) {
             c.follow = 0, c.tx = victim->x, c.ty = victim->y;
-            if (bd < 2.25f && (victim->hp -= std::max(4.f, k.attack) * (c.traits & TR_STRONG ? 1.4f : 1.f)) <= 0) victim->dead = true;
+            if (bd < 2.25f && (victim->hp -= std::max(4.f, k.attack) * atkMul(c)) <= 0) victim->dead = true;
             return;
         }
     }
@@ -552,11 +484,11 @@ void World::think(Creature& c) {
     if (c.bound || (c.kind >= K_FIREEL && c.kind <= K_SPECTRE)) return thinkBound(c);
     auto roam = [&](float r) {
         float x = c.x + rng.range(-r, r), y = c.y + rng.range(-r, r);
-        if (!passable(k, x, y)) return false;
+        if (!passableFor(c, x, y)) return false;
         c.tx = x, c.ty = y;
         return true;
     };
-    if (!passable(k, c.x, c.y)) { // the ground changed under it: drowning, buried or beached
+    if (!passableFor(c, c.x, c.y)) { // the ground changed under it: drowning, buried or beached
         c.hp -= maxHp(c) * 0.05f;
         for (int n = 0; n < 12 && !roam(4); ++n) {}
         return;
@@ -577,25 +509,35 @@ void World::think(Creature& c) {
         }
     }
     const bool hungry = c.food < 0.7f;
-    const float hit = k.attack * (c.traits & TR_STRONG ? 1.4f : 1.f) * dmgMul(c);
-    if (k.prey && !rules.peacefulMonsters && !(c.traits & TR_GENTLE) && (c.food < 0.5f || c.kind == K_UNDEAD || (c.traits & TR_FIERCE))) { // hunters only kill when properly hungry; the undead always do
+    const float hit = k.attack * atkMul(c) * dmgMul(c);
+    const uint32_t genes = c.sub ? genesOf(c) : 0;
+    uint64_t preyMask = k.prey; // diet genes rewrite it: herbivores hunt nothing, carnivores and omnivores hunt what is well under their own weight
+    if (genes & (GN_HERB | GN_CARN | GN_OMNI)) {
+        preyMask = (genes & GN_HERB) ? 0 : preyMask;
+        if (!(genes & GN_HERB)) {
+            const float cap = maxHp(c) * ((genes & GN_CARN) ? 0.8f : 0.4f);
+            for (int j = 0; j < K_COUNT; ++j)
+                if (j != c.kind && !isFolk(j) && !isMonster(j) && kinds[j].diet != D_NONE && kinds[j].maxHp < cap) preyMask |= 1ull << j;
+        }
+    }
+    if (preyMask && !rules.peacefulMonsters && !has(c, TR_GENTLE | TR_PEACEFUL | TR_PACIFIST) && (c.food < 0.5f || c.kind == K_UNDEAD || has(c, TR_FIERCE | TR_BLOODLUST))) { // hunters only kill when properly hungry; the undead always do
         Creature* prey = nullptr;
         float bd = k.sight * k.sight;
         forNear(c.x, c.y, k.sight, [&](Creature& o) {
             float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
-            if (!o.dead && (k.prey >> o.kind & 1) && d < bd) bd = d, prey = &o;
+            if (!o.dead && (preyMask >> o.kind & 1) && d < bd) bd = d, prey = &o;
         });
         if (prey) {
             c.tx = prey->x, c.ty = prey->y;
             if (bd < 1.5f * 1.5f) {
                 hurt(*prey, isFolk(prey->kind) && prey->armor ? hit * (1.f - guardOf(*prey)) : hit); // armour turns monsters' blows too
-                if (c.traits & TR_VENOM) prey->st[ST_POISON] = std::max<uint16_t>(prey->st[ST_POISON], 300);
+                onHit(c, *prey, hit);
                 if (isFolk(prey->kind) && prey->arune) runeStrike(c, *prey, hit);
                 addFx(FX_HIT, prey->x, prey->y, 0);
                 if (c.kind == K_DRAGON || c.kind == K_DRAKE) // dragon fire
                     for (int n = 0; n < 4; ++n) ignite(int(prey->x) + rng.below(5) - 2, int(prey->y) + rng.below(5) - 2);
                 if (prey->hp <= 0) {
-                    prey->dead = true, ++c.kills, c.food = std::min(1.f, c.food + kinds[prey->kind].meat);
+                    prey->dead = true, ++c.kills, c.food = std::min(1.f, c.food + kinds[prey->kind].meat), onKill(c, *prey);
                     if (isMonster(c.kind) && c.kills == 10) addLog(std::string("A ") + k.name + " has killed ten and become a terror", c.x, c.y);
                     if (c.kind == K_UNDEAD && isFolk(prey->kind)) { // the victim rises
                         Creature z{};
@@ -608,18 +550,19 @@ void World::think(Creature& c) {
             return;
         }
     }
-    if (hungry && (k.diet == D_GRAZER || k.diet == D_OMNIVORE)) {
+    if (hungry && (k.diet == D_GRAZER || k.diet == D_OMNIVORE || (genes & (GN_HERB | GN_OMNI)))) {
         int i = idx(int(c.x), int(c.y));
-        const bool berries = k.diet == D_OMNIVORE; // omnivores only forage in forest, which keeps them woodland animals
+        const bool berries = k.diet == D_OMNIVORE && !(genes & (GN_HERB | GN_OMNI));
+        const float bite = (genes & GN_HERB) ? 0.4f : (genes & GN_CARN) ? 0.1f : 0.2f; // food per mouthful (omnivores only forage in forest, which keeps them woodland animals)
         if (veg[i] >= 40 && (!berries || tile[i] == T_FOREST)) {
-            veg[i] -= 40, c.food += 0.2f;
+            veg[i] -= 40, c.food += bite;
             c.tx = c.x, c.ty = c.y;
             return;
         }
         int best = 39;
         for (int n = 0; n < 6; ++n) {
             float x = c.x + rng.range(-5, 5), y = c.y + rng.range(-5, 5);
-            if (passable(k, x, y) && veg[idx(int(x), int(y))] > best && (!berries || at(x, y) == T_FOREST)) best = veg[idx(int(x), int(y))], c.tx = x, c.ty = y;
+            if (passableFor(c, x, y) && veg[idx(int(x), int(y))] > best && (!berries || at(x, y) == T_FOREST)) best = veg[idx(int(x), int(y))], c.tx = x, c.ty = y;
         }
         if (best > 39) return;
     }
@@ -642,20 +585,21 @@ void World::think(Creature& c) {
                 c.tx = mate->x, c.ty = mate->y;
                 return;
             }
-        } else if (near < k.crowd) {
+        } else if (near < int(float(k.crowd) * mod(c, &CrMods::crowd))) {
             Creature kid{};
             kid.id = nextId++;
             kid.x = kid.tx = c.x, kid.y = kid.ty = c.y;
             kid.kind = c.kind, kid.food = 0.6f, kid.cool = k.breedCool;
             kid.traits = inherit(c.traits, mate ? mate->traits : c.traits);
             kid.sub = c.sub;
-            if (c.sub && (subspecies[c.sub - 1].genes & GN_SMALL) && c.sub <= subCount.size() && subCount[c.sub - 1] >= 60) { c.cool = k.breedCool; return; } // a small-population strain is full
+            if (c.sub && c.sub <= subspecies.size() && (subspecies[c.sub - 1].genes & GN_SMALL) && c.sub <= subCount.size() && subCount[c.sub - 1] >= 60) { c.cool = k.breedCool; return; } // a small-population strain is full
             maybeBranch(kid, c);
             if (kid.sub) kid.traits = addTraits(kid.traits, subspecies[kid.sub - 1].traits);
+            kid.traits = addTraits(kid.traits, kindTraits[c.kind]);
             kid.hp = maxHp(kid) * 0.5f;
             born_.push_back(kid);
             ++births[c.kind];
-            c.food -= 0.3f, c.cool = k.breedCool * (c.sub && (subspecies[c.sub - 1].genes & GN_FECUND) ? 0.67f : 1.f);
+            c.food -= 0.3f, c.cool = int(float(k.breedCool) * mod(c, &CrMods::breed));
         } else
             c.cool = k.breedCool / 2; // too crowded: skip this season, or waiting animals breed the moment a gap opens
     }
@@ -675,10 +619,15 @@ void World::move(Creature& c) {
     }
     float dx = c.tx - c.x, dy = c.ty - c.y, d = std::sqrt(dx * dx + dy * dy);
     if (d < 0.05f) return;
-    float sp = k.speed * (c.traits & TR_SWIFT ? 1.25f : c.traits & TR_SLOW ? 0.75f : 1.f) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f) * (1.f + gearMod(c, GF_SPEED));
-    if (!k.aquatic && !k.flying) {
+    float sp = k.speed * mod(c, &CrMods::speed) * (1.f + gearMod(c, GF_SPEED)) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f);
+    const uint32_t mg = c.sub ? genesOf(c) : 0;
+    if (c.traits & TR_COLDBLOOD) sp *= season() > 0.75f ? 0.66f : season() > 0.2f && season() < 0.45f ? 1.15f : 1.f; // sluggish in winter, brisk in summer
+    if (!k.aquatic && !k.flying && !(mg & GN_HOVER)) {
         int i = idx(int(c.x), int(c.y));
-        if (tile[i] == T_FOREST) {
+        const bool light = (c.traits & TR_WEIGHTLESS) != 0; // floats over what slows others
+        const float water = (mg & GN_FINS) ? 1.35f : (mg & GN_AQUATIC) ? 1.f : 0.5f;
+        if (light) {}
+        else if (tile[i] == T_FOREST) {
             if (rules.entanglewood) sp *= 0.65f; // roots and branches slow everyone
             if (rules.rootPranks && rng.chance(0.0006f)) c.st[ST_STUN] = 40, addFx(FX_DUST, c.x, c.y, 1.2f); // tripped
         } else if (tile[i] == T_FUNGUS) sp *= 0.85f;
@@ -686,11 +635,11 @@ void World::move(Creature& c) {
             addFx(FX_SPARK, c.x, c.y, 2.f);
             forNear(c.x, c.y, 2.5f, [&](Creature& o) { if (!o.dead) o.st[ST_SLEEP] = 200; });
         }
-        sp *= c.sail && tile[i] <= T_WATER ? 1.3f : road[i] == kRoadPaved ? 1.85f : road[i] ? 1.4f : tile[i] == T_WATER ? 0.5f : tile[i] == T_SWAMP ? 0.6f : 1.f;
+        sp *= light ? 1.f : c.sail && tile[i] <= T_WATER ? 1.3f : road[i] == kRoadPaved ? 1.85f : road[i] ? 1.4f : tile[i] == T_WATER || (tile[i] == T_DEEP && (mg & (GN_FINS | GN_AQUATIC))) ? water : tile[i] == T_SWAMP ? 0.6f : 1.f;
     }
     sp = std::min(d, sp);
     float nx = c.x + dx / d * sp, ny = c.y + dy / d * sp;
-    auto ok = [&](float x, float y) { return passable(k, x, y) || (c.sail && at(x, y) == T_DEEP && in(int(x), int(y))); };
+    auto ok = [&](float x, float y) { return passableFor(c, x, y) || (c.sail && at(x, y) == T_DEEP && in(int(x), int(y))); };
     if (!ok(c.x, c.y)) { // stranded: let it scramble out
         c.x = clampf(nx, 0, W - 0.01f), c.y = clampf(ny, 0, H - 0.01f);
     } else if (ok(nx, ny)) c.x = nx, c.y = ny;
@@ -720,7 +669,7 @@ void World::step() {
         if (rules.aging) c.age += 1.f / YEAR;
         if (c.cool > 0) --c.cool;
         if (rules.hunger) {
-            c.food -= k.metab * (c.traits & TR_GLUTTON ? 1.6f : 1.f);
+            c.food -= k.metab * mod(c, &CrMods::metab);
             if (k.diet == D_NONE) c.food = 1; // filter feeders are always fed
             if (rules.peacefulMonsters && k.prey && !isFolk(c.kind)) c.food = 1; // hunters that may not hunt live on air
             if (k.diet == D_FOLK && c.food < 0.5f)
@@ -729,14 +678,14 @@ void World::step() {
             else if (c.hp < mh) c.hp += mh / (c.traits & TR_HARDY ? 700 : 2000);
         }
         if (c.traits & TR_REGEN && c.hp > 0 && c.hp < mh) c.hp = std::min(mh, c.hp + mh / 250);
-        const uint8_t genes = c.sub && c.sub <= subspecies.size() ? subspecies[c.sub - 1].genes : 0;
+        const uint32_t genes = genesOf(c);
         if ((genes & GN_HEAL) && c.hp > 0 && c.hp < mh) c.hp = std::min(mh, c.hp + mh / 700);
         if (c.sick && --c.sick == 0) c.immune = true;
         if (c.sick) c.hp -= mh / 800;
         if (c.mad) --c.mad;
         int ti = idx(int(c.x), int(c.y));
         const float resB = 1.f - std::min(0.9f, gearMod(c, GF_RESBURN)), resP = 1.f - std::min(0.9f, gearMod(c, GF_RESPOIS)); // boots, rings and amulets that shrug off fire and venom
-        if (fire[ti] && !(c.traits & TR_FIREPROOF)) c.hp -= 3 * resB, c.st[ST_BURN] = std::max<uint16_t>(c.st[ST_BURN], 180);
+        if (fire[ti] && !(c.traits & (TR_FIREPROOF | TR_PYRO | TR_LAVAWALK))) c.hp -= ((genes & GN_HEATRES) ? 1.5f : 3.f) * resB, c.st[ST_BURN] = std::max<uint16_t>(c.st[ST_BURN], 180);
         if (tile[ti] == T_GLOW) c.st[ST_ENCHANT] = std::max<uint16_t>(c.st[ST_ENCHANT], 240);
         if (tile[ti] == T_BLIGHT && !c.st[ST_CURSE] && rng.chance(0.01f)) c.st[ST_CURSE] = 600;
         for (int sidx = 0; sidx < ST_COUNT; ++sidx)
@@ -744,7 +693,7 @@ void World::step() {
         if (c.st[ST_BURN]) {
             if (tile[ti] <= T_WATER) c.st[ST_BURN] = 0; // water puts it out
             else {
-                c.hp -= mh * 0.004f * resB;
+                c.hp -= mh * ((genes & GN_HEATRES) ? 0.002f : 0.004f) * resB;
                 if (rng.chance(0.015f)) ignite(int(c.x), int(c.y));
             }
         }
@@ -753,29 +702,35 @@ void World::step() {
         if (c.st[ST_CURSE]) c.food -= k.metab * 0.5f; // the cursed starve faster and do not mend
         if (((tick + c.id) & 31) == 0) { // mood
             float target = 55.f + (c.food > 0.7f ? 12.f : c.food < 0.3f ? -22.f : 0.f) + (c.sick ? -18.f : 0.f) + (c.st[ST_BURN] ? -12.f : 0.f) + (c.st[ST_CURSE] ? -14.f : 0.f) +
-                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + traitMod(c, MOD_JOY); // realm, culture, faith and clan moods
+                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + joyMod(c) + traitMod(c, MOD_JOY); // realm, culture, faith and clan moods
             c.joy = uint8_t(std::clamp(float(c.joy) + (std::clamp(target, 0.f, 100.f) - float(c.joy)) * 0.15f, 0.f, 100.f));
             traitCreatureStep(c);
         }
-        if (tile[ti] == T_LAVA) c.hp -= 25;
+        if (tile[ti] == T_LAVA && !(c.traits & TR_LAVAWALK)) c.hp -= 25;
         if (tile[ti] == T_GLOW && c.hp < mh) c.hp += mh / 400;
         if (biome[ti] == 4 && ((tick + c.id) & 31) == 0) c.joy = uint8_t(std::min(100, c.joy + 4)); // candy land: everyone is a little happier
         if (tile[ti] == T_BLIGHT && !c.sick && !c.immune && c.kind != K_UNDEAD && rng.chance(0.01f)) c.sick = 600;
-        float lifespan = k.maxAge * (0.8f + 0.4f * float(c.id * 2654435761u >> 24) / 255.f) * (c.traits & TR_ANCIENT ? 1.5f : 1.f) * (genes & GN_LONG ? 1.4f : 1.f);
-        if ((c.hp <= 0 || c.age > lifespan) && (genes & (GN_FENIX | GN_FLUTTER)) && rng.chance(0.5f)) { // strain genes: rise again, or change into a butterfly
+        float lifespan = k.maxAge * (0.8f + 0.4f * float(c.id * 2654435761u >> 24) / 255.f) * mod(c, &CrMods::life);
+        if ((c.hp <= 0 || c.age > lifespan) && (genes & (GN_FENIX | GN_MORPH_MASK)) && rng.chance(0.5f)) { // strain genes: rise again, or change into a butterfly, bee, frog or crab
             if (genes & GN_FENIX) c.hp = mh, c.age = std::min(c.age, kinds[c.kind].adultAge), c.food = 0.8f;
-            else c.kind = K_BUTTERFLY, c.sub = 0, c.hp = maxHp(c), c.age = kinds[K_BUTTERFLY].adultAge, c.food = 0.8f;
+            else {
+                const Kind to = (genes & GN_FLUTTER) ? K_BUTTERFLY : (genes & GN_BEEMORPH) ? K_BEE : (genes & GN_FROGMORPH) ? K_FROG : K_CRAB;
+                c.kind = to, c.sub = 0, c.hp = maxHp(c), c.age = kinds[to].adultAge, c.food = 0.8f;
+            }
             addFx(FX_SPARK, c.x, c.y, 1.6f);
             continue;
         }
         if (c.hp <= 0 && ((c.traits & TR_LUCKY) ? rng.chance(0.6f) : rng.chance(std::min(0.5f, gearMod(c, GF_LUCK))))) { // a stroke of luck: a lethal blow, survived once
-            c.hp = mh * 0.3f, c.traits = uint16_t(c.traits & ~TR_LUCKY);
+            c.hp = mh * 0.3f, c.traits = c.traits & ~TR_LUCKY;
             addFx(FX_SPARK, c.x, c.y, 1.4f);
         }
+        if (c.hp <= 0 && (c.traits & (TR_UNDYING | TR_FAVOURITE))) secondLife(c, mh);
         if (c.hp <= 0 || c.age > lifespan) {
+            if (c.traits & TR_VOLATILE) explode(c);
             c.dead = true;
             continue;
         }
+        if ((c.traits & TR_STEP_MASK) || (c.sub && (genes & (GN_COLDRES | GN_SCAVENGE | GN_POLLEN)))) traitStep(c, mh);
         if (c.st[ST_SLEEP] || c.st[ST_STUN]) continue; // asleep or stunned: nothing happens
         if (c.kind == K_CRABZILLA && ((tick + c.id) & 15) == 0) { // it tramples whatever it stands on and the tiles beside it
             for (int oy = -1; oy <= 1; ++oy)
@@ -870,7 +825,13 @@ void World::step() {
     born_.clear();
     std::fill(pop, pop + K_COUNT, 0);
     subCount.assign(subspecies.size(), 0);
-    for (auto& c : cr) ++pop[c.kind], subCount[c.sub ? c.sub - 1 : 0] += c.sub != 0;
+    for (auto& c : cr) {
+        ++pop[c.kind];
+        if (c.sub && c.sub <= subCount.size()) ++subCount[c.sub - 1];
+    }
+    if (tick % YEAR == 0) // a strain nobody belongs to any more is forgotten, so the list (and the 200 cap) holds living strains
+        for (int i = int(subspecies.size()) - 1; i >= 0; --i)
+            if (size_t(i) < subCount.size() && subCount[size_t(i)] == 0) removeStrain(i);
     for (int k = 0; k < K_COUNT; ++k) seenKinds |= uint64_t(pop[k] > 0) << k;
     stepTiles();
     stepCiv();

@@ -25,6 +25,7 @@
 #include "app/Options.hpp"
 #include "imgui.h"
 #include "app/CultureUi.hpp"
+#include "app/GeneUi.hpp"
 #include "app/WorldUi.hpp"
 #include "app/TraitUi.hpp"
 #include "app/GearUi.hpp"
@@ -228,6 +229,11 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_SHAPE, "Shapeshift", ICON_STAR, "Animals under the brush take a new form: rabbit, deer, wolf, bear or boar."},
      {TL_POWER, P_BANISH, "Banish", ICON_ARROWS_H, "Flings everyone under the brush to a random place in the world."},
      {TL_POWER, P_MUTATE, "Gene bomb", ICON_FLASK, "Two random traits, good or bad, land on everyone under the brush. Their children inherit them."},
+     {TL_POWER, P_BOON, "Boon bomb", ICON_GIFT, "Two helpful traits land on everyone under the brush: rare ones are rare, but legends exist."},
+     {TL_POWER, P_BANE, "Bane bomb", ICON_SKULL, "Two handicaps land on everyone under the brush: clumsy, jinxed, short-lived or worse."},
+     {TL_POWER, P_GENE, "Mutate gene", ICON_RANDOM, "Strains under the brush gain a random gene (aquatic, hovering, venom gland, metamorphosis...). Stock animals found a new strain with one."},
+     {TL_POWER, P_CLONESTRAIN, "Clone strain", ICON_COPY, "The creature nearest the brush founds a strain if it has none, and eight of its kin appear around it."},
+     {TL_POWER, P_PURGE, "Purge strain", ICON_TRASH, "Everyone under the brush returns to the stock species: strain genes gone."},
      {TL_POWER, P_STASIS, "Stasis", ICON_CLOCK, "Freezes everyone under the brush for a hundred seconds: no hunger, no ageing, no blows."},
      {TL_POWER, P_WARD, "Ward", ICON_CROSSHAIRS, "A standing dome for two minutes: monsters are shoved out and singed, fires die, villagers heal."},
      {TL_POWER, P_CHARM, "Charm", ICON_HEART, "Monsters, wolves and bears under the brush turn Gentle: they stop fighting and hunting."},
@@ -281,6 +287,7 @@ struct App {
     bool showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false;
     int faithTab = -1;
     bool showArmoury = false; ArmouryState armoury; // items, crafting and equipment (GearUi.cpp)
+    bool showTraitEd = false, showStrainEd = false, wantStrainTraits = false;
     bool showTraits = false; TraitEditorState traitEd; uint16_t lastSelK = 0, lastSelV = 0; uint32_t lastSelC = 0; // Trait editor (TraitUi.cpp) and the selection it last followed
     int rosterRealm = 0;
     bool showRecords = false, spectate = false, wantShot = false, gliding = false;
@@ -348,7 +355,7 @@ struct App {
     struct Fav { uint32_t id; std::string name; };
     std::vector<Fav> favs; // creatures the player is keeping an eye on
     void setSlot(int s) { slot = s, savePath = saveBase + (s ? "world" + std::to_string(s + 1) : std::string("world")) + ".dmg"; }
-    uint16_t giftMask = TR_STRONG;
+    CTraits giftMask = TR_STRONG;
     int geneKind = K_HUMAN;
     struct LiveFx { Fx f; double t0; };
     std::vector<LiveFx> fxs;
@@ -378,7 +385,6 @@ struct App {
     void drawWorld();
     void drawUi();
     bool toolButton(const Tool& t);
-    bool traitChip(int bit, bool on);
     ImVec2 toScreen(float x, float y) const {
         ImVec2 d = ImGui::GetIO().DisplaySize;
         return {d.x * 0.5f + (x - camX) * zoom, d.y * 0.5f + (y - camY) * zoom};
@@ -508,6 +514,7 @@ bool App::init(const Options& o) {
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
     showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
+    showTraitEd = opt.ctEd, showStrainEd = opt.strainEd;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
     return true;
@@ -1251,7 +1258,7 @@ void App::drawWorld() {
         if (c.x < lo.x - 2 || c.y < lo.y - 2 || c.x > hi.x + 2 || c.y > hi.y + 2) continue;
         const KindDef& k = w.kinds[c.kind];
         ImVec2 p = toScreen(c.x, c.y);
-        float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.5f + 0.2f * c.age / std::max(0.1f, k.adultAge) : 1.f) * (c.traits & TR_GIANT ? 1.3f : c.traits & TR_FRAIL ? 0.85f : 1.f);
+        float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.5f + 0.2f * c.age / std::max(0.1f, k.adultAge) : 1.f) * w.mod(c, &CrMods::size);
         const Kingdom* realm = c.village && w.villages[c.village - 1].alive ? &w.kingdoms[w.villages[c.village - 1].kingdom - 1] : nullptr;
         if (c.kind == K_DUNEWYRM && c.amount) { // burrowed: only a mound of sand shows
             if (rad >= 2.5f) dl->AddCircleFilled({p.x, p.y + rad * 0.3f}, rad * 0.8f, C(196, 160, 100, 170), 14);
@@ -1286,7 +1293,18 @@ void App::drawWorld() {
             const Subspecies& sp = w.subspecies[c.sub - 1];
             tn[0] *= float(sp.r) / 255.f, tn[1] *= float(sp.g) / 255.f, tn[2] *= float(sp.b) / 255.f;
         }
+        if (c.traits & TR_ALBINO) tn[0] = tn[0] * 0.55f + 0.45f * nt[0], tn[1] = tn[1] * 0.55f + 0.45f * nt[1], tn[2] = tn[2] * 0.55f + 0.45f * nt[2]; // washed pale
+        if ((c.traits & TR_LUMINOUS) || (c.sub && (w.genesOf(c) & GN_GLOW))) { // glows: a soft halo that shows most at night
+            const float glow = 0.25f + 0.75f * (1.f - nt[0]);
+            dl->AddCircleFilled(p, rad * 2.4f, IM_COL32(150, 255, 210, int(40 * glow)), 20);
+            dl->AddCircleFilled(p, rad * 1.5f, IM_COL32(190, 255, 230, int(60 * glow)), 20);
+        }
         drawCreature(dl, p, rad, c.kind, C(k.r, k.g, k.b), trim, face, time, flags, tn, c.id, pose);
+        if (zoom >= 9 && (c.traits & (TR_EYEPATCH | TR_SCARRED))) { // cosmetic marks on the face
+            const float f = face;
+            if (c.traits & TR_EYEPATCH) dl->AddRectFilled({p.x + f * rad * 0.28f - rad * 0.12f, p.y - rad * 0.55f - rad * 0.12f}, {p.x + f * rad * 0.28f + rad * 0.12f, p.y - rad * 0.55f + rad * 0.12f}, IM_COL32(20, 16, 20, 255));
+            if (c.traits & TR_SCARRED) dl->AddLine({p.x + f * rad * 0.1f, p.y - rad * 0.8f}, {p.x + f * rad * 0.4f, p.y - rad * 0.3f}, IM_COL32(230, 120, 110, 255), std::max(1.f, rad * 0.08f));
+        }
         if (zoom >= 9) drawStatusIcons(dl, p, rad, c, time);
         if (c.sick) dl->AddCircleFilled({p.x - rad, p.y - rad}, std::max(2.5f, rad * 0.4f), IM_COL32(120, 230, 60, 255));
         if (c.mad) dl->AddCircle(p, rad * 1.3f + 3, IM_COL32(200, 70, 240, 255), 0, 2.f);
@@ -1502,20 +1520,6 @@ bool App::toolButton(const Tool& t) {
     if (clicked) tool = active ? kInspect : t; // clicking the active tool puts it away
     return clicked;
 }
-
-// A small on/off button for one trait: green when it helps, red when it hurts.
-bool App::traitChip(int bit, bool on) {
-    const TraitDef& t = kTraits[bit];
-    ImGui::PushID(bit);
-    ImGui::PushStyleColor(ImGuiCol_Button, !on ? IM_COL32(40, 46, 60, 255) : t.good ? IM_COL32(52, 112, 64, 255) : IM_COL32(132, 56, 52, 255));
-    ImGui::PushStyleColor(ImGuiCol_Text, on ? IM_COL32(255, 255, 255, 255) : IM_COL32(150, 158, 172, 255));
-    bool clicked = ImGui::Button(t.name, {74 * scale, 0});
-    ImGui::PopStyleColor(2);
-    ImGui::SetItemTooltip("%s", t.help);
-    ImGui::PopID();
-    return clicked;
-}
-
 
 void App::drawMenu() {
     ImGuiIO& io = ImGui::GetIO();
@@ -1753,11 +1757,10 @@ void App::drawUi() {
         }
         if (tool.type == TL_POWER && (tool.arg == P_GIFT || tool.arg == P_STRIP)) { // which traits the brush hands out
             ImGui::TextDisabled(tool.arg == P_GIFT ? "Traits to give:" : "Traits to take:");
-            for (int b = 0; b < TR_COUNT; ++b) {
-                ImGui::SameLine();
-                if (ImGui::GetCursorPosX() + 90 * scale > pw) ImGui::NewLine();
-                if (traitChip(b, giftMask >> b & 1)) giftMask = giftMask >> b & 1 ? uint16_t(giftMask & ~(1u << b)) : addTraits(giftMask, uint16_t(1u << b));
-            }
+            ImGui::SameLine();
+            if (!traitIconRow(w, giftMask, scale)) ImGui::TextDisabled("none");
+            ImGui::SameLine();
+            if (ImGui::Button(ICON_FLASK "  Pick traits")) showTraitEd = true, opt.ctEd = true, opt.ctTarget = 3, opt.ctTab = -1;
         }
     } else if (tab == TAB_GENES) {
         ImGui::TextDisabled("Rewrite a whole kind at once. Every creature of that kind changes right away, and the genes are saved with the world.");
@@ -1937,7 +1940,7 @@ void App::drawUi() {
         ImGui::PopFont();
         if (c.sub && c.sub <= w.subspecies.size())
             for (int g = 0; g < GENES; ++g)
-                if (w.subspecies[c.sub - 1].genes >> g & 1) ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.7f, 1.f), ICON_LEAF "  %s", kGeneNames[g]), ImGui::SetItemTooltip("%s", kGeneHelp[g]);
+                if (w.subspecies[c.sub - 1].genes >> g & 1) ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.7f, 1.f), ICON_LEAF "  %s", kGenes[g].name), ImGui::SetItemTooltip("%s", kGenes[g].help);
         ImGui::TextDisabled("%s, %.1f years old", c.age < k.adultAge ? "Young" : "Adult", c.age);
         if (c.kills) ImGui::SameLine(), ImGui::TextDisabled("  %d kill%s", c.kills, c.kills == 1 ? "" : "s");
         if (isFolk(c.kind)) { // skills and kit: both can be edited, the god's own gene splicing for one person
@@ -2014,10 +2017,14 @@ void App::drawUi() {
         } else
             ImGui::TextDisabled("%s", c.kind == K_UNDEAD ? "Hunts the living" : k.diet == D_GRAZER ? "Eats plants" : k.diet == D_PREDATOR ? "Hunts other animals" : k.diet == D_OMNIVORE ? "Eats plants and animals" : "Lives in water");
         ImGui::Separator();
-        ImGui::TextDisabled("Traits (click to give or take)");
-        for (int b = 0; b < TR_COUNT; ++b) {
-            if (b % 3) ImGui::SameLine();
-            if (traitChip(b, c.traits >> b & 1)) c.traits = c.traits >> b & 1 ? uint16_t(c.traits & ~(1u << b)) : addTraits(c.traits, uint16_t(1u << b));
+        ImGui::TextDisabled("Traits");
+        ImGui::SameLine();
+        if (!traitIconRow(w, c.traits, scale)) ImGui::TextDisabled("none");
+        if (ImGui::Button(ICON_FLASK "  Edit traits")) showTraitEd = true, opt.ctEd = true, opt.ctTarget = 0, opt.ctTab = -1;
+        ImGui::SetItemTooltip("Opens the Trait editor on this creature.");
+        if (!isFolk(c.kind)) {
+            ImGui::SameLine();
+            if (ImGui::Button(ICON_LEAF "  Edit strain")) showStrainEd = true;
         }
         if (ImGui::Checkbox("Follow with the camera", &follow) && follow) zoom = std::max(zoom, 10.f);
         auto fav = std::find_if(favs.begin(), favs.end(), [&](const Fav& f) { return f.id == c.id; });
@@ -2139,6 +2146,8 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_STAR "  Achievements", &showAch);
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         ImGui::Checkbox(ICON_STAR "  Faiths and cultures", &showFaiths);
+        ImGui::Checkbox(ICON_FLASK "  Creature traits", &showTraitEd);
+        ImGui::Checkbox(ICON_LEAF "  Subspecies editor", &showStrainEd);
         ImGui::Checkbox(ICON_MAGIC "  Trait editor", &showTraits);
         ImGui::Checkbox(ICON_CROSSHAIRS "  Armoury", &showArmoury);
         if (showStats) {
@@ -2547,6 +2556,10 @@ void App::drawUi() {
     drawLaws();
     drawAffairs();
     if (float fx, fy; drawFaithsWindow(w, showFaiths, scale, faithTab, fx, fy)) camX = fx, camY = fy, follow = gliding = false;
+    drawCreatureTraitEditor(w, showTraitEd, scale, selected, giftMask, opt.ctEd ? opt.ctTarget : -1, opt.ctTab);
+    opt.ctEd = false;
+    if (float fx, fy; drawStrainEditor(w, showStrainEd, scale, selected, fx, fy, selected, wantStrainTraits)) camX = fx, camY = fy, follow = gliding = false, zoom = std::max(zoom, 8.f);
+    if (wantStrainTraits) showTraitEd = opt.ctEd = true, opt.ctTarget = 1, opt.ctTab = -1;
     if (selectedKingdom != lastSelK) lastSelK = selectedKingdom, traitEd.sel[TS_REALM] = selectedKingdom; // the editor follows what the god has selected
     if (selectedVillage != lastSelV) {
         lastSelV = selectedVillage;
