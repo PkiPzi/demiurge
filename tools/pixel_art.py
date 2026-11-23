@@ -708,12 +708,15 @@ NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'ser
 STYLED = [n + '_s%d' % st for n in PEOPLE for st in (1, 2)]
 import pixel_arcane
 ART.update(pixel_arcane.CART); PAL.update(pixel_arcane.CPAL); NAMES = NAMES[:-len(PEOPLE)] + pixel_arcane.CNAMES + PEOPLE
+import pixel_items   # items, crafting and equipment slots: 96 item icons, the workshop, the loot pile (pixel_items.py)
 import pixel_buildings, pixel_beasts
 BNAMES = pixel_buildings.register(ART, PAL)
 NAMES = NAMES[:-len(PEOPLE)] + pixel_beasts.register(ART, PAL) + PEOPLE   # colonies, bosses and monsters (pixel_beasts.py)
 BNAMES += pixel_beasts.BUILDINGS
 import pixel_world   # world and civilisation: walls, gates, infirmary, hearts and the icons for weather, plague, roads and cataclysms
 BNAMES += pixel_world.register(ART, PAL)
+import pixel_adventure   # ruins and dungeons, merchant, wagon, pennant and the quest, rank and mystery icons
+BNAMES += pixel_adventure.register(ART, PAL)
 import pixel_walk
 import pixel_menagerie
 NAMES = NAMES[:-len(PEOPLE)] + pixel_menagerie.register(ART, PAL) + PEOPLE   # mimic, wyrms, spirit, lodestone, rootwalker, beetle, leech (pixel_menagerie.py)

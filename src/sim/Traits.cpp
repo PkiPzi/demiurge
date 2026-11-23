@@ -176,6 +176,7 @@ float World::traitMod(const Creature& c, int ch) const {
 
 void World::traitCreatureStep(Creature& c) {
     if (!isFolk(c.kind)) return;
+    gearHeal(c);
     if (const float h = traitMod(c, MOD_HEAL); h != 0.f) {
         const float mh = maxHp(c);
         c.hp = std::clamp(c.hp + h * mh * 0.03f, std::min(c.hp, 1.f), mh);

@@ -12,10 +12,12 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "crown",     "uprising", "drought", "frost",  "storm",
                                           "locusts",
                                           "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant", "crashsite", "runestorm", "circle", "shipwreck", "whirlpool", "prophet", "festival", "tome", "babel", "tame", "horde", "evolve", "eggstorm",
-                                          "whisper_realm", "whisper_culture", "whisper_clan", "whisper_faith"};
+                                          "boonbomb", "banebomb", "mutategene", "clonestrain", "purgestrain", "whisper_realm", "whisper_culture", "whisper_clan", "whisper_faith",
+                                          "raiseruin", "planttreasure", "wanderhero", "cursesite"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
+    if (p >= GP_LOOTDROP) return gearPower(p, cx, cy, r);
     if (p >= PW_HOT) return worldPower(p, cx, cy, r); // Extras: weather, plagues, roads, cataclysms, map tools
     auto disc = [&](int rad, auto&& f) { // f(tile index, squared distance)
         for (int y = cy - rad; y <= cy + rad; ++y)
@@ -76,7 +78,7 @@ void World::power(Power p, int cx, int cy, int r) {
         }
         case P_GIFT:
         case P_STRIP:
-            each(float(r), [&](Creature& c) { c.traits = p == P_GIFT ? addTraits(c.traits, brushTraits) : uint16_t(c.traits & ~brushTraits); });
+            each(float(r), [&](Creature& c) { c.traits = p == P_GIFT ? addTraits(c.traits, brushTraits) : CTraits(c.traits & ~brushTraits); });
             addFx(FX_SPARK, float(cx), float(cy), float(r));
             break;
         case P_CROWN: { // the nearest adult under the brush takes the throne of their realm
@@ -108,7 +110,7 @@ void World::power(Power p, int cx, int cy, int r) {
             });
             break;
         case P_FROST:
-            each(float(r), [](Creature& c) { c.hp -= 1; });
+            each(float(r), [&](Creature& c) { if (!(c.traits & TR_FROSTHARDY) && !(genesOf(c) & GN_COLDRES)) c.hp -= 1; });
             disc(r, [&](int i, int) {
                 fire[i] = 0, veg[i] = uint8_t(veg[i] * 0.9f);
                 if (rng.chance(0.06f) && !bld[i] && (tile[i] == T_GRASS || tile[i] == T_DESERT || tile[i] == T_SAND || tile[i] == T_SWAMP)) set(i, T_TUNDRA);
@@ -285,17 +287,9 @@ void World::power(Power p, int cx, int cy, int r) {
         case P_MUSE: each(float(r), [](Creature& c) { c.st[ST_INSPIRED] = 1500; c.joy = uint8_t(std::min(100, c.joy + 20)); }), addFx(FX_SPARK, float(cx), float(cy), float(r)); break;
         case P_VENOM: each(float(r), [](Creature& c) { c.st[ST_POISON] = 900; }), addFx(FX_ACID, float(cx), float(cy), float(r)); break;
         case P_HEX: each(float(r), [](Creature& c) { c.st[ST_CURSE] = 1500; c.joy = uint8_t(std::max(0, int(c.joy) - 25)); }), addFx(FX_DUST, float(cx), float(cy), float(r)); break;
-        case P_LOOT: // loot rain: everyone under the brush finds a weapon and armour, any doctrine, mostly ordinary but sometimes epic
+        case P_LOOT: // loot rain: everyone under the brush finds a full kit (all six slots), any doctrine, mostly ordinary but sometimes epic
             each(float(r), [&](Creature& c) {
-                if (!isFolk(c.kind)) return;
-                for (int slot = 0; slot < 2; ++slot) {
-                    const int item = 1 + rng.below(DO_COUNT) * 4 + rng.below(4);
-                    const float roll = rng.range(0.f, 1.f);
-                    (slot ? c.armor : c.weapon) = uint8_t(item);
-                    (slot ? c.arune : c.rune) = 0;
-                    (slot ? c.aq : c.wq) = roll < 0.01f ? Q_LEGEND : roll < 0.07f ? Q_EPIC : roll < 0.2f ? Q_RARE : roll < 0.45f ? Q_FINE : Q_COMMON;
-                    (slot ? c.aseed : c.wseed) = uint16_t(rng.below(65536));
-                }
+                if (isFolk(c.kind)) giveRandomKit(c);
             });
             addFx(FX_SPARK, float(cx), float(cy), float(r) + 1.f);
             break;
@@ -344,6 +338,7 @@ void World::power(Power p, int cx, int cy, int r) {
         }
         case P_TAME: case P_HORDE: case P_EVOLVE: case P_EGGSTORM: menageriePower(p, cx, cy, r); break; // Menagerie.cpp
         case P_PROPHET: case P_FESTIVAL: case P_TOME: case P_BABEL: culturePower(p, cx, cy, r); break; // Culture.cpp
+        case P_RAISERUIN: case P_PLANTTREASURE: case P_WANDERHERO: case P_CURSESITE: adventurePower(p, cx, cy, r); break; // Adventure.cpp
         case P_WHISPER_REALM: case P_WHISPER_CULTURE: case P_WHISPER_CLAN: case P_WHISPER_FAITH: traitPower(p, cx, cy, r); break; // Traits.cpp
         case P_SHIPWRECK: // every boat under the brush goes down; the debris floats for a while
             sinkBoats(float(cx) + 0.5f, float(cy) + 0.5f, float(r) + 1.f, "was wrecked by the gods");
@@ -416,8 +411,52 @@ void World::power(Power p, int cx, int cy, int r) {
         case P_MUTATE: // a gene bomb: two random traits, good or bad, land on everyone under the brush
             addFx(FX_SPARK, float(cx), float(cy), float(r));
             each(float(r), [&](Creature& c) {
-                for (int i = 0; i < 2; ++i) c.traits = addTraits(c.traits, uint16_t(1u << rng.below(TR_COUNT)));
+                for (int i = 0; i < 2; ++i) c.traits = addTraits(c.traits, randomTrait(rng));
             });
+            break;
+        case P_BOON: case P_BANE: // boon bomb: two good traits (rarity decides which); bane bomb: two handicaps
+            addFx(FX_SPARK, float(cx), float(cy), float(r));
+            each(float(r), [&](Creature& c) {
+                for (int i = 0; i < 2; ++i) c.traits = addTraits(c.traits, randomTrait(rng, p == P_BOON ? 1 : 2));
+            });
+            break;
+        case P_GENE: { // mutate gene: every strain under the brush gains a gene; stock animals found a new strain (one per kind) with one
+            addFx(FX_SPARK, float(cx), float(cy), float(r));
+            std::vector<int> founded(K_COUNT, 0);
+            std::vector<char> done(subspecies.size() + 1, 0); // one new gene per strain, however many of its members stand under the brush
+            each(float(r), [&](Creature& c) {
+                if (isFolk(c.kind)) return;
+                if (!c.sub) {
+                    if (!founded[c.kind]) founded[c.kind] = strainFrom(c, randomGene(rng), 0);
+                    c.sub = uint16_t(founded[c.kind]);
+                } else if (c.sub <= subspecies.size() && !done[c.sub]) {
+                    done[c.sub] = 1;
+                    subspecies[c.sub - 1].genes = addGenes(subspecies[c.sub - 1].genes, randomGene(rng, subspecies[c.sub - 1].genes)); // all its members share the strain, so the whole strain changes
+                }
+            });
+            break;
+        }
+        case P_CLONESTRAIN: { // the nearest creature under the brush founds a strain (if it has none) and eight kin of it appear around it
+            Creature* best = nullptr;
+            float bd = float(std::max(2, r) * std::max(2, r));
+            each(float(std::max(2, r)), [&](Creature& c) {
+                const float d = (c.x - cx) * (c.x - cx) + (c.y - cy) * (c.y - cy);
+                if (!isFolk(c.kind) && d <= bd) bd = d, best = &c;
+            });
+            if (!best) break;
+            if (!best->sub) newStrain(*best);
+            const Creature src = *best;
+            for (int n = 0; n < 8 && cr.size() + born_.size() < 14000; ++n) {
+                Creature t = src;
+                t.id = nextId++, t.x += rng.range(-1.5f, 1.5f), t.y += rng.range(-1.5f, 1.5f), t.tx = t.x, t.ty = t.y, t.kills = 0, t.age = std::min(t.age, kinds[t.kind].adultAge), t.cool = rng.below(100);
+                if (passableFor(t, t.x, t.y)) born_.push_back(t), ++births[t.kind];
+            }
+            addFx(FX_SPARK, src.x, src.y, 2.f);
+            break;
+        }
+        case P_PURGE: // purge strain: everyone under the brush returns to the stock species, its genes gone
+            addFx(FX_DUST, float(cx), float(cy), float(r));
+            each(float(r), [](Creature& c) { c.sub = 0; });
             break;
         case P_STASIS: // frozen in time for a hundred seconds: no hunger, no ageing, no blows
             addFx(FX_DUST, float(cx), float(cy), float(r));

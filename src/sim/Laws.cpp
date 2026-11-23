@@ -30,6 +30,7 @@ const LawDef kLaws[] = {
     {"citywalls", "Civilisation", "City walls", "Towns in danger and every city ring themselves with stone walls and gates, which sieges can breach.", &Rules::cityWalls},
     {"refugees", "Civilisation", "Refugees", "People flee famine, siege, plague and unrest to a safer village.", &Rules::refugees},
     {"marriage", "Civilisation", "Marriage", "Villagers pair off; couples have the children and are seen together.", &Rules::marriage},
+    {"mysteries", "Civilisation", "Mysteries", "Now and then something strange happens: lights over the hills, a fallen star, a wandering merchant, a haunted hill, a buried dungeon. Heroes ride out to meet them.", &Rules::mysteries},
     // Civilisation
     {"noosphere", "Civilisation", "Glitched noosphere", "Religions, names and cultures drift off the rails with random changes.", &Rules::noosphere},
     {"terramorph", "Civilisation", "Terramorphing", "Villages slowly turn the land around them into their people's natural biome.", &Rules::terramorph},
@@ -181,7 +182,7 @@ void World::monolithsAct() {
             pick->kind = forms[rng.below(5)], pick->hp = maxHp(*pick);
             addLog(std::string("A monolith's glow evolved a creature into a ") + kinds[pick->kind].name, mx, my);
         } else
-            pick->traits = addTraits(pick->traits, uint16_t(1u << rng.below(TR_COUNT)));
+            pick->traits = addTraits(pick->traits, randomTrait(rng));
         addFx(FX_SPARK, pick->x, pick->y, 1.5f);
     }
 }
@@ -219,7 +220,7 @@ void World::mintOutlaws() {
         Creature* pick = nullptr;
         int seen = 0;
         for (auto& o : cr)
-            if (!o.dead && o.village == v.id && o.age >= kinds[o.kind].adultAge && o.job != J_SOLDIER && !o.relic && !o.calling && !(o.traits & TR_GENTLE) && rng.below(++seen) == 0) pick = &o;
+            if (!o.dead && o.village == v.id && o.age >= kinds[o.kind].adultAge && o.job != J_SOLDIER && !o.relic && !o.calling && !has(o, TR_GENTLE | TR_PACIFIST) && rng.below(++seen) == 0) pick = &o;
         if (!pick) continue;
         pick->village = 0, pick->follow = 0, pick->job = J_IDLE, pick->carry = C_NONE, pick->st[ST_OUTLAW] = 60000;
         addLog(nameOf(*pick) + " left " + v.name + " to live as an outlaw", pick->x, pick->y);
