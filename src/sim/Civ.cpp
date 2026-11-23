@@ -238,16 +238,16 @@ static bool fitsPlan(int plan, int dx, int dy) {
 }
 
 bool World::place(Village& v, Bld b) {
-    const float R = (b == B_HOUSE ? 2.5f : b == B_DOCK || b == B_MINE ? 10.f : 5.f) + std::sqrt(float(v.houses + v.farms)) * 1.6f;
+    const float R = (b == B_HOUSE ? 2.5f : b == B_DOCK || b == B_MINE || b == B_LIGHTHOUSE || b == B_QUARRY ? 10.f : 5.f) + std::sqrt(float(v.houses + v.farms)) * 1.6f;
     for (int n = 0; n < 40; ++n) {
         int x = v.x + int(rng.range(-R, R)), y = v.y + int(rng.range(-R, R));
         if (!in(x, y)) continue;
         int i = idx(x, y);
         Tile t = Tile(tile[i]);
         if (bld[i] || fire[i] || (own[i] && own[i] != v.id) || v.d(x, y) == 0xFFFF) continue;
-        if (n < 26 && b != B_FARM && b != B_DOCK && b != B_MINE && !fitsPlan(planOf(kingdoms[v.kingdom - 1]), x - v.x, y - v.y)) continue; // the last tries ignore the plan, so a cramped town still grows
-        if (b == B_FARM ? t != T_GRASS : b == B_MINE ? t != T_HILL : (t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN || t == T_WALL)) continue;
-        if (b == B_DOCK) { // a dock stands on the shore
+        if (n < 26 && b != B_FARM && b != B_DOCK && b != B_MINE && b != B_LIGHTHOUSE && b != B_QUARRY && !fitsPlan(planOf(kingdoms[v.kingdom - 1]), x - v.x, y - v.y)) continue; // the last tries ignore the plan, so a cramped town still grows
+        if (b == B_FARM ? t != T_GRASS : b == B_MINE || b == B_QUARRY ? t != T_HILL : (t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN || t == T_WALL)) continue;
+        if (b == B_DOCK || b == B_LIGHTHOUSE) { // a dock and a lighthouse stand on the shore
             bool shore = false;
             for (int d = 0; d < 4; ++d) shore |= in(x + (d == 0) - (d == 1), y + (d == 2) - (d == 3)) && tile[idx(x + (d == 0) - (d == 1), y + (d == 2) - (d == 3))] <= T_WATER;
             if (!shore) continue;
@@ -284,13 +284,15 @@ void World::stepVillage(Village& v) {
     if (!hall && v.wood >= 10 && !fire[idx(v.x, v.y)] && passable(kinds[K_HUMAN], float(v.x), float(v.y))) v.wood -= 10, raiseHall(v);
 
     const FolkDef& f = kFolk[v.kind - K_HUMAN];
-    const int room = 5 + v.houses * 4;
+    const auto sky = skyCounts(v);
+    const int houseEq = v.houses + 2 * sky[B_APARTMENT - B_SKY0] + 5 * sky[B_SKYSCRAPER - B_SKY0]; // a block of flats houses as many as two houses, a skyscraper five
+    const int room = 5 + houseEq * 4;
     static const int capBase[] = {8, 14, 22}; // houses a village, town and city can hold: about 37, 61 and 93 people
     const uint64_t cu = kingdoms[v.kingdom - 1].customs;
     const int capN = int(100.f * std::max(0.3f, 1.f + v.fx[MOD_HOUSE])), capD = 100; // Close Quarters x1.5, Wide Hearths x0.8, ... (Traits.hpp)
     const int civic = 2 * v.temples + 3 * std::min(1, v.wells) + 3 * std::min(2, v.statues) + std::min(3, v.dummies); // wiki: temples, wells, statues and dummies all make room for more houses
     const int cap[] = {capBase[0] * capN / capD + civic, capBase[1] * capN / capD + civic, capBase[2] * capN / capD + civic};
-    if (v.tier < 2 && v.houses >= cap[v.tier] && v.stone >= (v.tier ? 80 : 30)) { // quarried stone turns a village into a town
+    if (v.tier < 2 && houseEq >= cap[v.tier] && v.stone >= (v.tier ? 80 : 30)) { // quarried stone turns a village into a town
         v.stone -= v.tier ? 80 : 30, ++v.tier;
         addLog(v.name + (v.tier == 1 ? " grew into a town" : " grew into a city"), float(v.x), float(v.y));
     }
@@ -319,6 +321,8 @@ void World::stepVillage(Village& v) {
     else if (v.tier >= 1 && realm.tech >= 1 && v.labs && !v.radars && v.stone >= 55 && place(v, B_RADAR)) v.stone -= 45;
     else if (v.tier >= 1 && realm.tech >= 2 && v.labs && v.mines && !v.plants && v.stone >= 70 && place(v, B_POWER)) v.stone -= 60;
     arcaneBuild(v, realm);
+    skylineBuild(v, realm);
+    skylineWork(v, realm);
     const bool wars = !realm.wars.empty();
     // What they do, once a step each.
     for (int i : v.blds) {

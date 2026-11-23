@@ -59,7 +59,7 @@ F12 saves a screenshot next to the save files.
 ./build/demiurge --seed 42 --warmup 30000 --zoom 12 --at 96,84 --tab 4 --screenshot shot.png
 ```
 
-`--do` script verbs: `paint <terrain> x y r`, `spawn <kind> x y count`, `run <ticks>`, `trait <name>` (sets what `gift` and
+`--do` script verbs (`develop N` makes every realm level N and every village a rich city, handy for seeing the skyline buildings): `paint <terrain> x y r`, `spawn <kind> x y count`, `run <ticks>`, `trait <name>` (sets what `gift` and
 `strip` hand out), and every power by name (`lightning fire rain bless plague madness smite meteor bomb quake volcano
 tornado discord harmony raise lower acid gift strip crown uprising drought frost storm locusts`) as `<power> x y r`. Add `--inspect` to a screenshot to select the
 creature nearest to `--at`.

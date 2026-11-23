@@ -47,7 +47,7 @@ void blast(World& w, Creature& c, float r, float dmg) {
                 const int x = int(b.x) + ox, y = int(b.y) + oy;
                 if (!w.in(x, y) || !w.rng.chance(0.3f)) continue;
                 uint8_t& bl = w.bld[w.idx(x, y)];
-                if (bl && bl != B_MONOLITH && bl != B_RUIN && bl < B_MOUND1) bl = bl == B_FARM ? B_NONE : B_RUIN;
+                if (bl && bl != B_MONOLITH && bl != B_RUIN && World::razable(bl)) bl = bl == B_FARM ? B_NONE : B_RUIN;
             }
     }
 }
@@ -134,7 +134,7 @@ bool World::menagerieThink(Creature& c) {
                         for (int ox = -1; ox <= 1; ++ox)
                             if (in(int(c.x) + ox, int(c.y) + oy) && rng.chance(0.3f)) { // the ground gives way under buildings
                                 uint8_t& bl = bld[idx(int(c.x) + ox, int(c.y) + oy)];
-                                if (bl && bl != B_MONOLITH && bl != B_RUIN && bl < B_MOUND1) bl = bl == B_FARM ? B_NONE : B_RUIN;
+                                if (bl && bl != B_MONOLITH && bl != B_RUIN && World::razable(bl)) bl = bl == B_FARM ? B_NONE : B_RUIN;
                             }
                 }
             } else if (rng.chance(0.3f)) roam(c.x, c.y, 10);

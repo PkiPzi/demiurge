@@ -884,7 +884,12 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_MOUND2: nm = "b_mound2"; break;
                         case B_MOUND3: nm = "b_mound3"; break;
                         case B_NEST: nm = "b_nest"; break;
-                        default: if (b >= B_ADV0 && b < B_ADV_END) nm = advBuildingSprite(w, i); else if (b >= B_CWALL && b < B_BLD_END) nm = worldBuildingSprite(w, i); break; // walls, gates, infirmary (WorldUi.cpp)
+                        default:
+                            if (isSky(b)) { // skyline works (Skyline.cpp): a second frame flips for smoke, flame, beams and blinking lights
+                                const SkyDef& sd = kSky[b - B_SKY0];
+                                nm = std::string("b_sky_") + sd.sprite;
+                                if (sd.animated && (int(time * (b == B_LAUNCHPAD ? 5.f : b == B_FACTORY ? 2.f : 1.5f) + n * 7.f) & 1)) nm += "_1";
+                            } else if (b >= B_ADV0 && b < B_ADV_END) nm = advBuildingSprite(w, i); else if (b >= B_CWALL && b < B_BLD_END) nm = worldBuildingSprite(w, i); break; // walls, gates, infirmary (WorldUi.cpp)
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {
                         const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
@@ -895,7 +900,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         pb.draw(dl, nm, foot, z, nightTint, realmCol);
                         if (b == B_HALL && pv && pv->tier) // towns and cities raise stone towers beside the hall
                             for (int side = pv->tier == 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f, foot.y}, z, nightTint, realmCol);
-                        const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f) || b == B_LAB || b == B_POWER);
+                        const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f) || b == B_LAB || b == B_POWER || (isSky(b) && b != B_SAWMILL && b != B_QUARRY && b != B_GRANARY && b != B_GREENHOUSE && b != B_AQUEDUCT));
                         if (litB) {
                             dl->AddCircleFilled({c.x, foot.y - z * 0.25f}, z * 0.45f, IM_COL32(255, 200, 100, 22), 14);
                         }

@@ -393,7 +393,7 @@ void World::stepTiles() {
         }
         if (fire[i] == 1) { // burnt out
             if (tile[i] == T_GRASS || tile[i] == T_FOREST) tile[i] = T_ASH, veg[i] = 0;
-            if (bld[i] && bld[i] < B_MOUND1) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
+            if (bld[i] && razable(bld[i])) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
         }
         fire[i] = 0; // 0 already means rain put it out
         burning[b] = burning.back();

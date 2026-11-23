@@ -12,6 +12,7 @@
 #include "sim/CreatureTraits.hpp"
 #include "sim/Extras.hpp"
 #include "sim/Gear.hpp"
+#include "sim/Skyline.hpp"
 #include "sim/Traits.hpp"
 
 namespace dm {
@@ -616,6 +617,11 @@ struct World {
     void mystery(int which, float x = -1, float y = -1);        // one of the MY_* events, at a random wild spot or at (x, y)
     void adventurePower(Power p, int cx, int cy, int r);
     bool advValid() const;
+    // Skyline buildings (Skyline.cpp)
+    std::array<int, SKY_COUNT> skyCounts(const Village& v) const;
+    void skylineBuild(Village& v, Kingdom& realm);             // raises at most one of them per village step
+    void skylineWork(Village& v, Kingdom& realm);              // what they do, once a village step
+    static bool razable(uint8_t b) { return b < B_MOUND1 || isSky(b); } // fire, monsters and war turn these into ruins (walls, mounds and ruins of old do not)
     // Sorcery (Arcane.cpp)
     void runeStrike(Creature& att, Creature& def, float dmg); // weapon runes of the striker, armour runes of the struck
     void arcaneBuild(Village& v, Kingdom& realm);             // forges, summoning circles and archives: placed and put to work
@@ -632,7 +638,7 @@ struct World {
     void setWar(uint16_t a, uint16_t b, bool war);
     Village* foundVillage(Kind kind, int x, int y, uint16_t kingdom, bool planned);
     void destroyVillage(Village& v, const char* why);
-    bool flammable(int i) const { return bld[i] < B_MOUND1 && (kTiles[tile[i]].burn > 0.f || (bld[i] && bld[i] != B_RUIN && bld[i] != B_WRECK)); } // mounds and nests are bare earth
+    bool flammable(int i) const { return (bld[i] < B_MOUND1 || isSky(bld[i])) && (kTiles[tile[i]].burn > 0.f || (bld[i] && bld[i] != B_RUIN && bld[i] != B_WRECK)); } // mounds and nests are bare earth
     Creature* nearest(float x, float y, float r);
     uint64_t hash() const; // cheap state fingerprint for regression checks
     bool save(const std::string& path); // Save.cpp

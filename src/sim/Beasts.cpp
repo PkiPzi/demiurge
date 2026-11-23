@@ -274,7 +274,7 @@ void World::beastStep(Creature& c) {
                 const int i = idx(x, y);
                 if (!landOk(tile[i]) || tile[i] == T_FUNGUS) continue;
                 tile[i] = T_FUNGUS, veg[i] = 0, ore[i] = 0;
-                if (bld[i] && bld[i] != B_MONOLITH && bld[i] != B_RUIN && bld[i] < B_MOUND1) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN; // a monster ignores Gaia's covenant
+                if (bld[i] && bld[i] != B_MONOLITH && bld[i] != B_RUIN && World::razable(bld[i])) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN; // a monster ignores Gaia's covenant
                 break;
             }
             int near = 0;
@@ -303,7 +303,7 @@ void World::beastStep(Creature& c) {
                     default: break;
                 }
                 ore[i] = 0;
-                if (bld[i] && bld[i] != B_MONOLITH && bld[i] != B_RUIN && bld[i] < B_MOUND1) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
+                if (bld[i] && bld[i] != B_MONOLITH && bld[i] != B_RUIN && World::razable(bld[i])) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
             };
             dissolve(ti);
             const int nx = int(c.x) + rng.below(3) - 1, ny = int(c.y) + rng.below(3) - 1;

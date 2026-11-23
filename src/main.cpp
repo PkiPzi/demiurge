@@ -105,6 +105,9 @@ void runScript(World& w, const std::string& script) {
                 if (what == kLaws[i].id) w.rules.*(kLaws[i].flag) = x != 0;
         } else if (verb == "arcana") { // arcana N [focus]: every realm masters sorcery to level N (a test aid), and r = 2 tilts it toward sorcery
             for (auto& k : w.kingdoms) k.arcana = uint8_t(std::clamp(x, 0, 4)), k.focus = uint8_t(r == 2 ? 2 : k.focus);
+        } else if (verb == "develop") { // develop N: every realm masters technology and sorcery to level N, and every village becomes a rich city (a test aid)
+            for (auto& k : w.kingdoms) k.tech = k.arcana = uint8_t(std::clamp(x, 0, 4));
+            for (auto& v : w.villages) v.tier = 2, v.stone = std::max(v.stone, 6000.f), v.wood = std::max(v.wood, 2500.f);
         } else if (verb == "maxpeople") {
             w.rules.maxPeople = x;
         } else if (verb == "gaia") {
@@ -172,6 +175,10 @@ static void report(const World& w) {
         std::printf("\n  BLDS ");
         for (size_t i = 1; i < sizeof bn / sizeof bn[0]; ++i) std::printf("%s=%d ", bn[i], counts[i]);
         std::printf("mound=%d/%d/%d nest=%d ", wild[0], wild[1], wild[2], wild[3]);
+        int sky[SKY_COUNT] = {};
+        for (uint8_t b : w.bld) sky[isSky(b) ? b - B_SKY0 : 0] += isSky(b);
+        std::printf("\n  SKYLINE");
+        for (int k = 0; k < SKY_COUNT; ++k) if (sky[k]) std::printf(" %s=%d", kSky[k].sprite, sky[k]);
     }
     {
         int walls = 0, gates = 0, roads = 0, paved = 0, infirm = 0, sick = 0, hot = 0;
@@ -1173,6 +1180,33 @@ static int selfTest() {
         m.generate(96, 64, 22, true);
         runScript(m, "fuzz 40 3");
         for (auto& c : m.cr) CHECK(c.x >= 0 && c.y >= 0 && c.x < float(m.W) && c.y < float(m.H));
+    }
+    { // skyline buildings: a developed city raises towers, they work, burn to ruins, and survive a save
+        World s;
+        s.generate(96, 64, 31, false);
+        s.rules.storms = false;
+        s.paint(48, 32, 30, T_GRASS);
+        for (int i = 0; i < 12; ++i) CHECK(s.spawn(K_HUMAN, 46.f + i % 3, 31.f + i / 3));
+        for (int i = 0; i < 6 * YEAR; ++i) s.step();
+        CHECK(!s.villages.empty());
+        Village& v = s.villages[0];
+        Kingdom& k = s.kingdoms[v.kingdom - 1];
+        v.tier = 2, k.tech = 4, k.arcana = 3, v.stone = 5000, v.wood = 2000, v.pop = 60;
+        for (int i = 0; i < 1500; ++i) { if (i % 8 == 0) v.stone = 5000, v.wood = 2000, v.tier = 2; s.step(); }
+        int made = 0;
+        for (uint8_t b : s.bld) made += isSky(b);
+        CHECK(made >= 8);
+        const double before = k.techPts + k.arcPts + k.lore;
+        for (int i = 0; i < 700; ++i) { if (i % 8 == 0) v.stone = 5000, v.wood = 2000; s.step(); }
+        CHECK(k.techPts + k.arcPts + k.lore > before);
+        for (int i = 0; i < int(s.bld.size()); ++i)
+            if (isSky(s.bld[size_t(i)])) { CHECK(s.flammable(i)); break; }
+        const std::string sf = "/tmp/demiurge-selftest-sky.dmg";
+        World l;
+        CHECK(s.save(sf) && l.load(sf) && l.hash() == s.hash());
+        std::remove(sf.c_str());
+        for (int i = 0; i < 300; ++i) s.step(), l.step();
+        CHECK(l.hash() == s.hash());
     }
     std::puts("selftest ok");
     return 0;

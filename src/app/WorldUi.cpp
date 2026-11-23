@@ -296,6 +296,15 @@ void cityWindow(World& w, float scale, uint16_t sel) {
         ImGui::SameLine();
         ImGui::Text("%s %d", r.name, n);
     }
+    for (int k = 0; k < SKY_COUNT; ++k) { // the skyline works (Skyline.cpp)
+        const int n = counts[B_SKY0 + k];
+        if (!n) continue;
+        if (col++ % 3) ImGui::SameLine(0, 18 * scale);
+        icon((std::string("b_sky_") + kSky[k].sprite).c_str(), 22, scale);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kSky[k].blurb);
+        ImGui::SameLine();
+        ImGui::Text("%s %d", kSky[k].name, n);
+    }
     ImGui::NewLine();
     ImGui::TextDisabled("Farms %d", counts[B_FARM]);
     ImGui::End();
@@ -337,7 +346,7 @@ void infoWindow(World& w, float scale) {
     for (int k = 0; k < K_COUNT; ++k) (isFolk(k) ? people : animals) += w.pop[k];
     for (const Village& v : w.villages) villages += v.alive && !v.planned;
     for (const Kingdom& k : w.kingdoms) realms += k.alive, wars += k.alive ? int(k.wars.size()) : 0;
-    for (uint8_t b : w.bld) bld += b != B_NONE && b != B_FARM && b != B_RUIN && b < B_MOUND1;
+    for (uint8_t b : w.bld) bld += b != B_NONE && b != B_FARM && b != B_RUIN && World::razable(b);
     ImGui::Text("%d people, %d animals, %d villages in %d realms, %d wars, %d buildings", people, animals, villages, realms, wars / 2, bld);
     float mean = 0;
     int n = 0;

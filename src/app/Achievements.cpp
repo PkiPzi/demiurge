@@ -434,7 +434,7 @@ void Medals::update(const World& w) {
     for (const Kingdom& k : w.kingdoms)
         if (k.alive) ++realms, atWar += !k.wars.empty(), allies = std::max<int>(allies, int(k.allies.size())), vassals += k.overlord != 0, age = std::max<int>(age, k.age), tech = std::max<int>(tech, k.tech), arcana = std::max<int>(arcana, k.arcana), alien = std::max<int>(alien, k.alien), bigRealm = std::max(bigRealm, k.pop);
     int bld[B_COUNT] = {}, wild = 0;
-    for (uint8_t b : w.bld) if (b < B_COUNT) ++bld[b]; else ++wild;
+    for (uint8_t b : w.bld) if (b < B_COUNT) ++bld[b]; else if (!isSky(b)) ++wild;
     int forests = 0, lava = 0, terr = 0, tiles[T_COUNT] = {};
     for (uint8_t t : w.tile) ++tiles[t];
     for (int t = 0; t < T_COUNT; ++t) terr += tiles[t] > 0;
