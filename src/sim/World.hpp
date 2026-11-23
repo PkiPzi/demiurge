@@ -148,6 +148,8 @@ struct Subspecies { // a strain that branched off: its own look, inherited trait
     CTraits traits = 0; // handed to every newborn of the strain
     uint32_t genes = 0;  // GN_* strain-wide qualities
     std::string name;
+    uint8_t sorc = 0, intel = 0; // selective breeding: bloodline levels 0..10 in sorcery and in intellect (Selection.cpp); saved
+    uint8_t focus = 0;           // what births deepen: 0 nothing, 1 sorcery, 2 intellect
     uint8_t loci[LOCI] = {}; // the chromosome: gene index + 1 in each cell, 0 = empty (saved)
     uint32_t gold = 0, weak = 0; // genes that are golden (double bonus) or weakened (half): worked out from the loci, not saved
 };
@@ -559,6 +561,11 @@ struct World {
     std::vector<Battle> battles;      // live battles, biggest first (Armies.cpp); never saved
     uint32_t nextBattle = 1;
     void battleStep();
+    // Selective breeding (Selection.cpp)
+    int sorcLevel(const Creature& c) const;
+    int intelLevel(const Creature& c) const;
+    void selectionGain(const Creature& kid);
+    void selectionStep();
     // Combat actions and spells (Combat.cpp): the wiki's dodge, block, deflect, dash, backstep and thrown bombs, and the casters' spells
     void combatFlair(Creature& c, Creature& foe, float dist2, bool ranged); // before the blow: spells, bombs, dashes and backsteps
     bool defend(Creature& att, Creature& def, float& dmg, bool projectile); // as the blow lands: true when the defender turned it aside

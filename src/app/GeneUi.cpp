@@ -385,6 +385,25 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
         ImGui::SameLine();
         if (!traitIconRow(w, sp.traits, scale)) ImGui::TextDisabled("none");
         ImGui::Separator();
+        { // selective breeding: bred for sorcery or for intellect, a line grows steadily more gifted
+            ImGui::Text("Selective breeding");
+            ImGui::SetItemTooltip("Bloodlines grow gifted over the generations. Choose what the strain is bred for: every birth in it may deepen that gift (harder the higher it is). Or set the levels yourself.");
+            const bool folk = isFolk(sp.kind);
+            if (!folk) ImGui::TextDisabled("Only the peoples cast spells and study: animal strains gain nothing."), ImGui::SetItemTooltip("Humans, elves, dwarves, orcs, magi and the other peoples.");
+            static const char* focusNames[] = {"Nothing: the line stays as it is", "Sorcery: births deepen its magic", "Intellect: births sharpen its minds"};
+            int fo = std::clamp<int>(sp.focus, 0, 2);
+            ImGui::SetNextItemWidth(320 * scale);
+            if (ImGui::Combo("Bred for", &fo, focusNames, 3)) sp.focus = uint8_t(fo);
+            int sl = sp.sorc, il = sp.intel;
+            ImGui::SetNextItemWidth(220 * scale);
+            if (ImGui::SliderInt("Sorcery", &sl, 0, 10)) sp.sorc = uint8_t(sl);
+            ImGui::SetItemTooltip("Level 1+: members cast spells even without a staff. Spells hit %d%% harder at this level, and the realm gains sorcery research. Level 3 unlocks Curse and Heal, 5 Lightning and Silence, 7 Tornado and Blink.", 12 * sl);
+            ImGui::SetNextItemWidth(220 * scale);
+            if (ImGui::SliderInt("Intellect", &il, 0, 10)) sp.intel = uint8_t(il);
+            ImGui::SetItemTooltip("Members learn war skills %d%% faster, read blows coming (more dodging), and their realm researches discoveries and gains lore faster.", 15 * il);
+            if (sp.sorc >= 10 || sp.intel >= 10) ImGui::TextColored(ImVec4(1.f, 0.85f, 0.4f, 1.f), "%s", sp.sorc >= 10 && sp.intel >= 10 ? "A line of archmages and sages." : sp.sorc >= 10 ? "A line of archmages." : "A line of sages.");
+        }
+        ImGui::Separator();
         { // the chromosome: pick a gene up (from the grid or the unplaced row), drop it on a cell; matching side colours make golden genes
             synergize(sp);
             static int hold = -1; // gene index being carried

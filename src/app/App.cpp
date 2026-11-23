@@ -2192,6 +2192,10 @@ void App::drawUi() {
         if (c.sub && c.sub <= w.subspecies.size())
             for (int g = 0; g < GENES; ++g)
                 if (w.subspecies[c.sub - 1].genes >> g & 1) ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.7f, 1.f), ICON_LEAF "  %s", kGenes[g].name), ImGui::SetItemTooltip("%s", kGenes[g].help);
+        if (c.sub && c.sub <= w.subspecies.size() && (w.subspecies[c.sub - 1].sorc || w.subspecies[c.sub - 1].intel)) {
+            const Subspecies& bl = w.subspecies[c.sub - 1];
+            ImGui::TextColored(ImVec4(0.8f, 0.7f, 1.f, 1.f), ICON_MAGIC "  Bred line: sorcery %d, intellect %d (of 10)", int(bl.sorc), int(bl.intel));
+        }
         ImGui::TextDisabled("%s, %.1f years old", c.age < k.adultAge ? "Young" : "Adult", c.age);
         if (c.kills) ImGui::SameLine(), ImGui::TextDisabled("  %d kill%s", c.kills, c.kills == 1 ? "" : "s");
         if (isFolk(c.kind)) { // skills and kit: both can be edited, the god's own gene splicing for one person

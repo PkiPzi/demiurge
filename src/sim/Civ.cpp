@@ -656,6 +656,7 @@ void World::stepVillage(Village& v) {
             c->traits = addTraits(inherit(pa, pb), kindTraits[c->kind]), c->hp = maxHp(*c);
             if (const Creature* sp = p1 && p1->sub ? p1 : p2 && p2->sub ? p2 : nullptr; sp && sp->sub <= subspecies.size()) { // a child of a strain belongs to it and takes its traits
                 c->sub = sp->sub;
+                selectionGain(*c);
                 c->traits = addTraits(c->traits, subspecies[sp->sub - 1].traits), c->hp = maxHp(*c);
             }
             if (fa) c->fam = fa, clanBirth(*c);
@@ -989,7 +990,7 @@ void World::thinkFolk(Creature& c) {
             addFx(FX_HIT, foe->x, foe->y, dealt); // r carries the damage, for the floating number
             onHit(c, *foe, dmg);
             if (c.rune || (isFolk(foe->kind) && foe->arune)) runeStrike(c, *foe, dmg);
-            if (rng.chance(0.01f)) c.warfare = uint8_t(std::min(100, c.warfare + 1)); // practice
+            if (rng.chance(0.01f * (1.f + 0.15f * float(intelLevel(c))))) c.warfare = uint8_t(std::min(100, c.warfare + 1)); // practice: quick minds learn it faster
             if (c.weapon && itemDoctrine(c.weapon) == DO_ARCANE) { // spells spill onto the enemies around the target, scorching them from the second rank up
                 int extra = itemTier(c.weapon) + 1;
                 const int tier = itemTier(c.weapon);

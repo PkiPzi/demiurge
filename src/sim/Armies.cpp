@@ -58,6 +58,7 @@ void World::armiesStep() { // every 32 ticks
         }
     }
     battleStep();
+    selectionStep();
     for (Creature& c : cr) { // a captain's presence steadies the soldiers beside him
         if (c.dead || c.job != J_SOLDIER || !isFolk(c.kind) || !c.village || c.village > villages.size()) continue;
         const uint32_t cap = ex.vs[c.village].captain;

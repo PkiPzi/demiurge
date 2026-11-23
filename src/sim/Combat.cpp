@@ -17,11 +17,14 @@ constexpr int kCastBase = 100; // FX_CAST radius field: kCastBase + spell, so th
 void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
     if (c.st[ST_STUN] || c.st[ST_SLEEP] || !isFolk(c.kind)) return;
     const uint16_t mine = kingdomOf(c);
-    const int doc = c.weapon ? itemDoctrine(c.weapon) : -1, tier = c.weapon ? itemTier(c.weapon) : 0;
-    const float power = 1.f + 0.1f * float(kingdoms[mine - 1].age) + 0.08f * float(kingdoms[mine - 1].arcana);
+    const int doc = c.weapon ? itemDoctrine(c.weapon) : -1, wtier = c.weapon ? itemTier(c.weapon) : 0;
+    const int sl = sorcLevel(c); // a line bred for sorcery casts without a staff, harder and more often
+    const float power = (1.f + 0.1f * float(kingdoms[mine - 1].age) + 0.08f * float(kingdoms[mine - 1].arcana)) * (1.f + 0.12f * float(sl));
     auto enemyOf = [&](const Creature& o) { return !o.dead && (isFolk(o.kind) ? (o.st[ST_OUTLAW] || atWar(mine, kingdomOf(o))) : (kinds[o.kind].prey >> c.kind & 1) != 0); };
     // --- spells: a sorcerer's staff or blade; a third of the time a spell comes before the blow ---------------------------------------------------------
-    if (doc == DO_ARCANE && !c.st[ST_SILENCE] && !c.st[ST_SPELLREC] && rng.chance(0.33f)) {
+    const int bredTier = sl >= 7 ? 3 : sl >= 5 ? 2 : sl >= 3 ? 1 : 0;
+    if ((doc == DO_ARCANE || sl >= 1) && !c.st[ST_SILENCE] && !c.st[ST_SPELLREC] && rng.chance(0.33f + 0.03f * float(sl))) {
+        const int tier = std::max(doc == DO_ARCANE ? itemTier(c.weapon) : 0, bredTier);
         int pool[CS_COUNT], n = 0;
         pool[n++] = CS_FIRE, pool[n++] = CS_SHIELD;
         if (tier >= 1) pool[n++] = CS_CURSE, pool[n++] = CS_HEAL;
@@ -84,7 +87,7 @@ void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
             }
         }
         if (done) {
-            c.st[ST_SPELLREC] = 150;
+            c.st[ST_SPELLREC] = uint16_t(150 - 8 * sl);
             addFx(FX_CAST, c.x, c.y, float(kCastBase + sp));
             return;
         }
@@ -92,7 +95,7 @@ void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
     // --- the technologists' and the fighters' moves ---------------------------------------------------------------------------------------------------
     if (c.st[ST_ACTREC]) return;
     const float reach = weaponRange(c.weapon);
-    if ((doc == DO_TECH || doc == DO_ALIEN) && dist2 > 9.f && dist2 < 81.f && rng.chance(0.06f + 0.02f * float(tier))) { // a thrown grenade bursts among the enemy
+    if ((doc == DO_TECH || doc == DO_ALIEN) && dist2 > 9.f && dist2 < 81.f && rng.chance(0.06f + 0.02f * float(wtier))) { // a thrown grenade bursts among the enemy
         addShot(FX_BOMB, c.x, c.y - 0.3f, foe.x, foe.y);
         forNear(foe.x, foe.y, 2.2f, [&](Creature& o) { if (enemyOf(o)) o.hp -= 22.f * power; });
         addFx(FX_BLAST, foe.x, foe.y, 1.3f);
@@ -116,7 +119,7 @@ void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
 
 bool World::defend(Creature& att, Creature& def, float& dmg, bool projectile) {
     if (!isFolk(def.kind) || def.st[ST_ACTREC] || def.st[ST_STUN] || def.st[ST_SLEEP] || def.age < kinds[def.kind].adultAge) return false;
-    const float chance = 0.15f + float(def.warfare) / 300.f + (def.st[ST_INSPIRED] ? 0.1f : 0.f);
+    const float chance = 0.15f + float(def.warfare) / 300.f + (def.st[ST_INSPIRED] ? 0.1f : 0.f) + 0.012f * float(intelLevel(def)); // clever fighters read the blow coming
     if (!rng.chance(chance)) return false;
     const int doc = def.weapon ? itemDoctrine(def.weapon) : -1, tier = def.weapon ? itemTier(def.weapon) : 0;
     if (projectile && (doc == DO_ALIEN || doc == DO_ARCANE) && tier >= 2) { // a deflector field or a warding charm: the shot goes back where it came from

@@ -1461,6 +1461,25 @@ static int selfTest() {
                             bool leaked = false;
                             for (int i = 0; i < 120; ++i) s.combatFlair(*mage, *victim, 9.f, true), leaked |= mage->st[ST_SPELLREC] > 0;
                             CHECK(!leaked);
+                            { // selective breeding: a strain bred for sorcery deepens with births, and its members cast without a staff
+                                Subspecies bl;
+                                bl.kind = mage->kind, bl.name = "Test line", bl.focus = 1;
+                                s.subspecies.push_back(bl);
+                                const uint16_t bi = uint16_t(s.subspecies.size());
+                                mage->sub = bi, mage->weapon = 0, mage->st[ST_SILENCE] = 0, mage->st[ST_SPELLREC] = 0;
+                                for (int i = 0; i < 400; ++i) s.selectionGain(*mage);
+                                CHECK(s.subspecies[bi - 1].sorc >= 4 && s.subspecies[bi - 1].intel == 0);
+                                s.subspecies[bi - 1].sorc = 5;
+                                bool innate = false;
+                                for (int i = 0; i < 80 && !innate; ++i) mage->st[ST_SPELLREC] = 0, s.combatFlair(*mage, *victim, 9.f, true), innate = mage->st[ST_SPELLREC] > 0;
+                                CHECK(innate);
+                                s.subspecies[bi - 1].sorc = 0, s.subspecies[bi - 1].intel = 7, s.subspecies[bi - 1].focus = 2;
+                                const float sci0 = s.kingdoms[a.kingdom - 1].sci + s.kingdoms[a.kingdom - 1].lore;
+                                mage->village = a.id;
+                                s.selectionStep();
+                                CHECK(s.kingdoms[a.kingdom - 1].sci + s.kingdoms[a.kingdom - 1].lore > sci0);
+                                mage->sub = 0, mage->weapon = 1 + DO_ARCANE * 4 + 3; // back to the plain mage for the rest
+                            }
                             victim->hp = s.maxHp(*victim), mage->x = 1.f, mage->y = 1.f;
                             Strike t;
                             t.land = s.tick + 2, t.x = victim->x, t.y = victim->y, t.r = 4.f, t.dmg = 20.f, t.kingdom = a.kingdom;

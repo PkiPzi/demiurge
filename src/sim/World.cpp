@@ -618,6 +618,7 @@ void World::think(Creature& c) {
             kid.kind = c.kind, kid.food = 0.6f, kid.cool = k.breedCool;
             kid.traits = inherit(c.traits, mate ? mate->traits : c.traits);
             kid.sub = c.sub;
+            selectionGain(kid);
             if (c.sub && c.sub <= subspecies.size() && (subspecies[c.sub - 1].genes & GN_SMALL) && c.sub <= subCount.size() && subCount[c.sub - 1] >= 60) { c.cool = k.breedCool; return; } // a small-population strain is full
             maybeBranch(kid, c);
             if (kid.sub) kid.traits = addTraits(kid.traits, subspecies[kid.sub - 1].traits);
