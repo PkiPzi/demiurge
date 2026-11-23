@@ -9,7 +9,9 @@
 #include "core/Random.hpp"
 #include "sim/Adventure.hpp"
 #include "sim/Arcane.hpp"
+#include "sim/CreatureTraits.hpp"
 #include "sim/Extras.hpp"
+#include "sim/Gear.hpp"
 #include "sim/Traits.hpp"
 
 namespace dm {
@@ -32,7 +34,7 @@ constexpr uint64_t FOLK_MASK = ((1ull << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; /
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
 enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK, B_CIRCLE, B_FORGE, B_ARCHIVE, B_SHRINE, B_COUNT };
 enum BldWild : uint8_t { B_MOUND1 = 40, B_MOUND2, B_MOUND3, B_NEST }; // ant mound in three stages, and a dragon's nest (Beasts.cpp); a separate block so other building ids can keep appending above
-enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER };
+enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER, J_CRAFT };
 enum Carry : uint8_t { C_NONE, C_FOOD, C_WOOD, C_STONE };
 struct KindDef {
     const char* name;
@@ -129,14 +131,10 @@ struct Book {
     int64_t written = 0, arrive = 0;
 };
 
-enum Gene : uint8_t { GN_FECUND = 1, GN_LONG = 2, GN_HEAL = 4, GN_FENIX = 8, GN_FLUTTER = 16, GN_SMALL = 32 };
-constexpr int GENES = 6;
-extern const char* const kGeneNames[GENES];
-extern const char* const kGeneHelp[GENES];
-struct Subspecies { // a strain that branched off: its own look and an inherited trait
+struct Subspecies { // a strain that branched off: its own look, inherited traits and strain-wide genes (Traits.hpp)
     uint8_t kind = 0, r = 255, g = 255, b = 255;
-    uint16_t traits = 0;
-    uint8_t genes = 0; // GN_* strain-wide qualities
+    CTraits traits = 0; // handed to every newborn of the strain
+    uint32_t genes = 0;  // GN_* strain-wide qualities
     std::string name;
 };
 
@@ -177,7 +175,7 @@ struct Creature {
     uint16_t sick, mad; // ticks left
     uint16_t kills;
     bool immune;
-    uint16_t traits; // bit per Trait
+    CTraits traits; // bit per Trait
     bool sail;       // a settler crossing the sea: may move over deep water until it lands
     uint16_t frozen; // ticks left in stasis: it neither moves, eats nor ages
     uint16_t cult;   // 1-based index into World::cultures: the culture it was raised in (its name is spoken in that tongue)
@@ -194,22 +192,16 @@ struct Creature {
     uint16_t bound;        // a summoned guardian or spectre: the realm that bound it (0 = free)
     uint8_t rune, arune;   // RU_*: the rune graven on the weapon and on the armour
     uint8_t cd[3];         // a sorcerer's spell cooldowns, in casts
+    uint8_t gear[EXTRA_SLOTS], gq[EXTRA_SLOTS]; // helm, boots, ring, amulet: item ids and Quality (Gear.hpp)
+    uint16_t gseed[EXTRA_SLOTS];
 };
-
-// Inherited qualities. Children get a mix of their parents' traits, now and then with a mutation.
-enum Trait : uint16_t {
-    TR_STRONG = 1, TR_SWIFT = 2, TR_HARDY = 4, TR_GIANT = 8, TR_ANCIENT = 16, TR_FIREPROOF = 32, TR_IMMUNE = 64,
-    TR_FIERCE = 128, TR_GENTLE = 256, TR_FRAIL = 512, TR_SLOW = 1024, TR_GLUTTON = 2048, TR_CURSED = 4096, TR_REGEN = 8192, TR_VENOM = 16384, TR_LUCKY = 32768
-};
-constexpr int TR_COUNT = 16;
-struct TraitDef {
-    const char* name;
-    const char* help;
-    bool good;
-};
-extern const TraitDef kTraits[TR_COUNT];
-// Add traits to a set; where two contradict (swift and slow), the newly added one wins.
-uint16_t addTraits(uint16_t have, uint16_t add);
+// A creature's item in any of the six slots (0 weapon, 1 armour, 2-5 helm, boots, ring, amulet).
+inline uint8_t& itemRef(Creature& c, int s) { return s == SL_WEAPON ? c.weapon : s == SL_ARMOR ? c.armor : c.gear[s - 2]; }
+inline uint8_t& qualRef(Creature& c, int s) { return s == SL_WEAPON ? c.wq : s == SL_ARMOR ? c.aq : c.gq[s - 2]; }
+inline uint16_t& seedRef(Creature& c, int s) { return s == SL_WEAPON ? c.wseed : s == SL_ARMOR ? c.aseed : c.gseed[s - 2]; }
+inline uint8_t itemOf(const Creature& c, int s) { return s == SL_WEAPON ? c.weapon : s == SL_ARMOR ? c.armor : c.gear[s - 2]; }
+inline uint8_t qualOf(const Creature& c, int s) { return s == SL_WEAPON ? c.wq : s == SL_ARMOR ? c.aq : c.gq[s - 2]; }
+inline uint16_t seedOf(const Creature& c, int s) { return s == SL_WEAPON ? c.wseed : s == SL_ARMOR ? c.aseed : c.gseed[s - 2]; }
 
 struct Wreck { // a crashed UFO that villages near it pick over for alien technology
     int tile = 0;
@@ -319,7 +311,7 @@ enum Power : uint8_t {
     P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
     P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_CRASH, P_RUNESTORM, P_CIRCLE, P_SHIPWRECK, P_WHIRLPOOL, P_PROPHET, P_FESTIVAL, P_TOME, P_BABEL, P_TAME, P_HORDE, P_EVOLVE, P_EGGSTORM,
-    P_WHISPER_REALM, P_WHISPER_CULTURE, P_WHISPER_CLAN, P_WHISPER_FAITH,
+    P_BOON, P_BANE, P_GENE, P_CLONESTRAIN, P_PURGE, P_WHISPER_REALM, P_WHISPER_CULTURE, P_WHISPER_CLAN, P_WHISPER_FAITH,
     P_RAISERUIN, P_PLANTTREASURE, P_WANDERHERO, P_CURSESITE, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
@@ -430,7 +422,7 @@ struct World {
     GenOptions gen;
     std::array<KindDef, K_COUNT> kinds;   // this world's species table; starts as kKinds, edited in the Genes tab
     float aggression[K_COUNT - K_HUMAN];  // same for each people's taste for war
-    uint16_t brushTraits = TR_STRONG;     // what the gift and strip powers hand out
+    CTraits brushTraits = TR_STRONG;     // what the gift and strip powers hand out
     std::vector<Fx> fx;
     std::vector<Grave> graves;
     Rng rng;
@@ -461,9 +453,25 @@ struct World {
     void floodFill(int x, int y, Tile t);
     void worldTerrainPower(int p, int cx, int cy, int r); // island, range, river, shower, tsunami, eruption
     void resetGenes();
-    float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * (c.traits & TR_GIANT ? 1.5f : 1.f) * (c.traits & TR_FRAIL ? 0.6f : 1.f); }
-    uint16_t rollTraits();
-    uint16_t inherit(uint16_t a, uint16_t b);
+    uint32_t genesOf(const Creature& c) const { return c.sub && c.sub <= subspecies.size() ? subspecies[c.sub - 1].genes : 0; }
+    bool has(const Creature& c, CTraits t) const { return (c.traits & t) || (c.sub && (impliedTraits(genesOf(c)) & t)); } // a trait of its own, or one its strain's genes imply
+    float mod(const Creature& c, float CrMods::*f) const { return (c.traits ? modProd(c.traits, f) : 1.f) * (c.sub ? geneProd(genesOf(c), f) : 1.f); } // product of every trait's and gene's multiplier
+    float joyMod(const Creature& c) const { return (c.traits ? modSum(c.traits, &CrMods::joy) : 0.f) + (c.sub ? geneSum(genesOf(c), &CrMods::joy) : 0.f); }
+    float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * mod(c, &CrMods::hp); }
+    float atkMul(const Creature& c) const; // traits and genes that change the damage it deals (Strong, Berserker, ...)
+    float defMul(const Creature& c) const { return mod(c, &CrMods::def); } // and what it takes
+    void onHit(Creature& c, Creature& victim, float damage); // on-hit trait effects: venom, vampirism, stunning, fire, plague; thorns and kill rewards
+    void onKill(Creature& c, Creature& victim);
+    void secondLife(Creature& c, float mh), explode(Creature& c); // Undying / Favourite survive a killing blow; Volatile bursts on death
+    void traitStep(Creature& c, float mh); // per-tick trait specials (auras, pyromania, stumbling, skills); called when it has any
+    bool passableFor(const Creature& c, float x, float y) const; // its kind's terrain, widened by strain genes (aquatic, hovering)
+    CTraits rollTraits();
+    CTraits inherit(CTraits a, CTraits b);
+    std::array<CTraits, K_COUNT> kindTraits{}; // species-wide edits: every newborn of a kind gets these too (saved)
+    // Strains (Subspecies.cpp)
+    int newStrain(Creature& c, const char* name = nullptr); // a new strain founded by this creature (it moves into it); returns its index + 1
+    void removeStrain(int index);                           // its members return to the stock; later strains shift down
+    int strainFrom(const Creature& parent, uint32_t genes, CTraits traits); // copies the parent's strain with changed genes/traits as a new strain, returns index + 1 or 0
     void addFx(FxType t, float x, float y, float r) { if (fx.size() < 64) fx.push_back({t, x, y, r}); }
     void generate(int w, int h, uint64_t seed, bool wildlife = true);
     void step();
@@ -580,6 +588,24 @@ struct World {
     void menageriePower(Power p, int cx, int cy, int r); // tame, horde, evolution, egg storm
     bool disguised(const Creature& c) const { return c.kind == K_MIMIC && c.cool == 0; } // a sleeping mimic passes for a chest: villagers do not hunt it
     void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
+    // Items, crafting and equipment slots (Gear.cpp)
+    GearState gs;
+    void gearStep();                                       // pickups, workshops, distribution, caravans, charisma
+    float gearMod(const Creature& c, int fx) const;        // what a person's helm, boots, ring and amulet give in one channel
+    float guardOf(const Creature& c) const;                // share of damage turned aside: armour plus the helm (never above 85%)
+    void gearOnDeath(Creature& c);                         // the fallen leave their kit as loot (or as heirlooms)
+    bool takeCraftJob(Creature& c, Village& v);            // an idle villager goes to the workshop
+    void craftWork(Creature& c, Village& v);               // one working step of a craftsman
+    void gearHeal(Creature& c);                            // regeneration amulets, every 32 ticks
+    void equip(Creature& c, int slot, int item, int q, uint16_t seed, const char* how); // puts an item on, with its history
+    void noteMake(int slot, int item, int q, uint16_t seed, uint32_t maker, uint16_t village, const std::string& how); // an epic or legendary item gets a history
+    void noteEvent(int slot, int item, int q, uint16_t seed, const std::string& line, int state, uint32_t holder);
+    void dropLoot(float x, float y, int slot, int item, int q, uint16_t seed);
+    void gearPower(int p, int cx, int cy, int r);          // loot drop, relic rain, full kit
+    void giveRandomKit(Creature& c);                       // loot rain: all six slots
+    bool gearValid() const;
+    bool placeShop(Village& v) { return place(v, Bld(B_WORKSHOP)); }
+    bool canUse(const Creature& c, int item) const;
     // Adventure layer (Adventure.cpp): ruins and dungeons, hero parties and quest boards, the Hall of Heroes, mysteries
     Adventure adv;
     void adventureStep();                          // called each tick right after the spatial hash is built

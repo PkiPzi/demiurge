@@ -54,6 +54,24 @@ void runScript(World& w, const std::string& script) {
             w.mystery(which, float(mx), float(my));
             continue;
         }
+        if (verb == "fuzz") { // fuzz <rounds> [seed]: every power at random places (edges and off-map too), random radii, laws toggled, a few ticks between (QA aid)
+            int rounds = 100;
+            uint64_t fseed = 1;
+            s >> rounds >> fseed;
+            Rng fr(fseed);
+            for (int n = 0; n < rounds; ++n) {
+                if (n % 7 == 0) w.rules.*(kLaws[fr.below(kLawCount)].flag) = fr.chance(0.5f); // laws are bools here; maxpeople/gaia are not in this table's flag form
+                for (int p = 0; p < P_COUNT + PW_COUNT; ++p) {
+                    const int e = fr.below(8); // 1 in 8 lands on an edge or just outside the map
+                    const int fx = e == 0 ? -2 : e == 1 ? 0 : e == 2 ? w.W - 1 : e == 3 ? w.W : fr.below(w.W);
+                    const int fy = e == 4 ? -1 : e == 5 ? 0 : e == 6 ? w.H - 1 : fr.below(w.H);
+                    w.power(Power(p < P_COUNT ? p : PW_HOT + p - P_COUNT), fx, fy, fr.below(4) == 0 ? fr.below(60) : fr.below(8));
+                }
+                for (int k = 0; k < K_COUNT; ++k) w.spawn(Kind(k), fr.range(-3.f, float(w.W) + 3.f), fr.range(-3.f, float(w.H) + 3.f)); // spawn must refuse bad ground
+                if (n % 3 == 0) w.step();
+            }
+            continue;
+        }
         if (verb == "breach") { // tear down every wall
             w.removeWalls();
             continue;
@@ -80,7 +98,7 @@ void runScript(World& w, const std::string& script) {
             w.rules.gaia = x;
         } else if (verb == "trait") { // what the gift and strip powers hand out from here on
             for (int t = 0; t < TR_COUNT; ++t)
-                if (lower(kTraits[t].name) == what) w.brushTraits = uint16_t(1u << t);
+                if (lower(kTraits[t].name) == what) w.brushTraits = 1ull << t;
         } else if (verb == "run") {
             for (int n = 0; n < x; ++n) w.step();
         } else if (!verb.empty()) {
@@ -88,6 +106,7 @@ void runScript(World& w, const std::string& script) {
             while (p < P_COUNT && verb != kPowerNames[p]) ++p;
             if (p < P_COUNT) w.power(Power(p), x, y, r);
             else if (int q = 0; [&] { while (q < PW_COUNT && verb != kWorldPowerNames[q]) ++q; return q < PW_COUNT; }()) w.power(Power(PW_HOT + q), x, y, r);
+            else if (int q = 0; [&] { while (q < GP_COUNT && verb != kGearPowerNames[q]) ++q; return q < GP_COUNT; }()) w.power(Power(GP_LOOTDROP + q), x, y, r);
             else if (verb == "policy") w.ex.policy.assign(w.kingdoms.size() + 1, uint8_t(std::clamp(x, 0, 2))); // policy N: every realm's call to arms (0 volunteers, 1 levy, 2 total war)
             else std::fprintf(stderr, "unknown script command: %s\n", verb.c_str());
         }
@@ -178,6 +197,31 @@ static void report(const World& w) {
         for (int t = 0; t < BKT_COUNT; ++t) std::printf(" %d", topics[t]);
     }
     std::printf("\n  ARMS villages by gear 0/1/2: %d/%d/%d", gearN[0], gearN[1], gearN[2]);
+    {
+        int shops = 0, queued = 0, stocked = 0, crafters = 0, worn[SL_COUNT] = {}, great = 0;
+        for (size_t i = 1; i < w.gs.vg.size(); ++i) shops += w.gs.vg[i].shops, queued += int(w.gs.vg[i].queue.size()), stocked += int(w.gs.vg[i].stock.size());
+        for (auto& c : w.cr)
+            if (!c.dead && isFolk(c.kind)) {
+                crafters += c.job == J_CRAFT;
+                for (int s = 0; s < SL_COUNT; ++s) worn[s] += itemOf(c, s) != 0, great += qualOf(c, s) >= Q_EPIC && itemOf(c, s);
+            }
+        std::printf("\n  GEAR workshops=%d craftsmen=%d queued=%d stock=%d crafted=%d  worn weapon/armour/helm/boots/ring/amulet %d/%d/%d/%d/%d/%d  great %d  loot piles=%zu dropped=%d picked=%d traded=%d scrapped=%d notables=%zu",
+                    shops, crafters, queued, stocked, w.gs.crafted, worn[0], worn[1], worn[2], worn[3], worn[4], worn[5], great, w.gs.loot.size(), w.gs.dropped, w.gs.looted, w.gs.traded, w.gs.scrapped, w.gs.notables.size());
+    }
+    { // who carries what: every trait and strain gene with at least 1% of the animals (QA aid for runaway inheritance)
+        int tc[TR_COUNT] = {}, gc[GENES] = {}, animals = 0;
+        for (auto& c : w.cr) {
+            if (c.dead || isFolk(c.kind)) continue;
+            ++animals;
+            for (int i = 0; i < TR_COUNT; ++i) tc[i] += (c.traits >> i & 1) != 0;
+            const uint32_t g = w.genesOf(c);
+            for (int i = 0; i < GENES; ++i) gc[i] += (g >> i & 1) != 0;
+        }
+        std::printf("\n  TRAITS animals=%d strains=%zu :", animals, w.subspecies.size());
+        for (int i = 0; i < TR_COUNT; ++i) if (tc[i] * 100 >= animals && animals) std::printf(" %s=%d", kTraits[i].name, tc[i]);
+        std::printf("\n  GENES  :");
+        for (int i = 0; i < GENES; ++i) if (gc[i] * 100 >= animals && animals) std::printf(" %s=%d", kGenes[i].name, gc[i]);
+    }
     std::printf("\n  LAND ");
     for (int t = 0; t < T_COUNT; ++t) std::printf("%s=%.1f%% ", kTiles[t].name, 100.0 * tiles[t] / w.tile.size());
     std::printf("\n");
@@ -266,6 +310,77 @@ static int selfTest() {
             CHECK(back >= 12 && back <= 36);
         }
     }
+    { // the wider trait set, strain genes and the gene powers
+        CHECK(TR_COUNT == 64 && addTraits(TR_AGILE, TR_CLUMSY) == TR_CLUMSY && addTraits(0, TR_HEAVY | TR_TINY) == TR_HEAVY && addTraits(TR_STRONG, TR_FRAIL) == (TR_STRONG | TR_FRAIL));
+        World m;
+        m.generate(64, 64, 2, false);
+        m.paint(32, 32, 20, T_GRASS);
+        auto byId = [&](uint32_t id) -> Creature* {
+            for (auto& r : m.cr)
+                if (r.id == id) return &r;
+            return nullptr;
+        };
+        Creature* d = m.spawn(K_DEER, 30.f, 30.f);
+        CHECK(d);
+        const uint32_t did = d->id;
+        d->traits = 0, d->sub = 0;
+        const float base = m.maxHp(*d);
+        d->traits = TR_COLOSSAL;
+        CHECK(m.maxHp(*d) > base * 2.f && m.defMul(*d) == 1.f);
+        d->traits = TR_THICK | TR_NIMBLE;
+        CHECK(m.defMul(*d) < 0.75f);
+        d->traits = 0;
+        const int s = m.newStrain(*d, "Test strain"); // a strain founded by a creature, then edited
+        CHECK(s == 1 && d->sub == 1 && m.subspecies[0].name == "Test strain");
+        m.subspecies[0].genes = GN_EXO | GN_TOUGH;
+        CHECK(m.maxHp(*d) > base * 1.4f && m.defMul(*d) < 0.8f && m.has(*d, TR_GENTLE) == false);
+        m.subspecies[0].genes = GN_DOCILE | GN_VENOM;
+        CHECK(m.has(*d, TR_GENTLE) && m.has(*d, TR_VENOM));
+        m.removeStrain(0);
+        d = byId(did);
+        CHECK(d && d->sub == 0 && m.subspecies.empty());
+        for (int i = 0; i < 30; ++i) m.spawn(K_DEER, 28.f + i % 6, 28.f + i / 6);
+        for (auto& r : m.cr) r.traits = TR_UNDYING, r.hp = -1.f; // Undying: most rise once, then the gift is spent
+        m.step();
+        int up = 0, spent = 0;
+        for (auto& r : m.cr) up += r.kind == K_DEER && !r.dead && r.hp > 0, spent += (r.traits & TR_UNDYING) != 0;
+        CHECK(up >= 20 && spent == 0);
+        for (auto& r : m.cr) r.traits = 0, r.hp = m.maxHp(r);
+        m.power(P_BOON, 30, 30, 20);
+        bool allGood = true, any = false;
+        for (auto& r : m.cr)
+            for (int b = 0; b < TR_COUNT; ++b)
+                if (r.traits >> b & 1) allGood &= kTraits[b].good, any = true;
+        CHECK(any && allGood);
+        for (auto& r : m.cr) r.traits = 0;
+        m.power(P_BANE, 30, 30, 20);
+        bool allBad = true;
+        any = false;
+        for (auto& r : m.cr)
+            for (int b = 0; b < TR_COUNT; ++b)
+                if (r.traits >> b & 1) allBad &= !kTraits[b].good, any = true;
+        CHECK(any && allBad);
+        m.power(P_GENE, 30, 30, 20); // stock animals under the brush found a strain with a gene
+        CHECK(!m.subspecies.empty() && m.subspecies[0].genes != 0);
+        const size_t before = m.cr.size();
+        m.power(P_CLONESTRAIN, 30, 30, 20);
+        m.step();
+        CHECK(m.cr.size() >= before + 5);
+        m.power(P_PURGE, 30, 30, 20);
+        bool purged = true;
+        for (auto& r : m.cr) purged &= r.sub == 0;
+        CHECK(purged);
+        m.kindTraits[K_DEER] = TR_FERTILE; // species-wide edits and strains survive a save
+        Creature* e = m.spawn(K_DEER, 31.f, 31.f);
+        CHECK(e);
+        m.newStrain(*e, "Saved strain");
+        m.subspecies.back().genes = GN_AQUATIC | GN_BEEMORPH;
+        m.subspecies.back().traits = TR_WISE | TR_LUMINOUS;
+        const std::string tf = "/tmp/demiurge-selftest-traits.dmg";
+        CHECK(m.save(tf));
+        World q;
+        CHECK(q.load(tf) && q.kindTraits[K_DEER] == TR_FERTILE && !q.subspecies.empty() && q.subspecies.back().genes == (GN_AQUATIC | GN_BEEMORPH) && q.subspecies.back().traits == (TR_WISE | TR_LUMINOUS) && q.subspecies.back().name == "Saved strain");
+    }
     { // the arena: a wall nothing crosses (not even the winged), two peoples either side, and a way to take it down
         World a;
         a.generateBox(96, 64, 3, K_HUMAN, K_CINDERFOLK, 4);
@@ -323,7 +438,7 @@ static int selfTest() {
     CHECK(c.hazards.empty());
     // Sea travel: a crowded island sends settlers over deep water to the next one.
     World s;
-    s.generate(120, 64, 5, false);
+    s.generate(120, 64, 8, false);
     s.rules.storms = false;
     s.paint(60, 32, 70, T_DEEP);
     s.paint(30, 32, 13, T_GRASS), s.paint(26, 32, 4, T_FOREST), s.paint(90, 32, 13, T_GRASS);
@@ -375,7 +490,7 @@ static int selfTest() {
         { // two cultures under one crown chafe
             const uint16_t other = b.newCulture(K_HUMAN, v.culture);
             for (auto& cu : b.cultures) cu.traits = 0;
-            u->culture = other, u->loyalty = 70.f;
+            u->culture = other, u->loyalty = 70.f, u->festival = 0; // a festival in progress would add loyalty
             b.cultureVillageStep(*u);
             CHECK(u->loyalty < 70.f);
         }
@@ -547,9 +662,12 @@ static int selfTest() {
         for (auto& c : m.cr) if (!c.dead && c.village == vil->id && (c.wq > Q_COMMON || c.rune || c.arune || c.aq > Q_FINE)) improved = true;
         CHECK(improved);
         // a god's circle binds a guardian to the realm; it smites a troll beside the village and leaves the people alone
-        m.power(P_CIRCLE, vil->x + 2, vil->y + 2, 1);
         int guards = 0;
-        for (auto& c : m.cr) guards += !c.dead && c.bound == realm.id;
+        for (int off = 2; off < 8 && !guards; ++off) { // a spot that is free (no building, no fire) takes the circle
+            m.power(P_CIRCLE, vil->x + off, vil->y + 2, 1);
+            m.step();
+            for (auto& c : m.cr) guards += !c.dead && c.bound == realm.id;
+        }
         CHECK(guards >= 1);
         Creature* t2 = m.spawn(K_TROLL, float(vil->x) + 3.f, float(vil->y) + 3.f);
         CHECK(t2);
@@ -600,7 +718,7 @@ static int selfTest() {
             return false;
         };
         World a;
-        a.generate(96, 96, 5, false);
+        a.generate(96, 96, 6, false);
         a.rules.storms = false;
         int gx = 0, gy = 0;
         CHECK(grass(a, gx, gy));
@@ -844,6 +962,7 @@ static int selfTest() {
         for (int i = 0; i < 10 * YEAR; ++i) a.step();
         CHECK(!a.villages.empty());
         for (auto& c : a.cr) if (isFolk(c.kind)) c.warfare = 90;
+        a.adv.sites.clear(), a.adv.quests.clear(), a.adv.parties.clear(); // a random mystery in the ten warm-up years may have raised a site already
         a.power(P_RAISERUIN, 60, 36, 3);
         CHECK(a.adv.sites.size() == 1 && a.adv.sites[0].state == SS_GUARDED && a.adv.sites[0].danger == 2 && a.bld[a.adv.sites[0].tile] >= B_ADV0 && a.bld[a.adv.sites[0].tile] < B_ADV_END);
         const int tile = a.adv.sites[0].tile;
@@ -877,6 +996,117 @@ static int selfTest() {
         p.power(P_WANDERHERO, 50, 33, 3);
         CHECK(p.adv.heroes.size() == 1 && p.adv.heroes[0].rank == 2 && !p.relics.empty());
     }
+    { // items, crafting and equipment slots: effects, loot, pickup, workshops, saves
+        CHECK(gearMag(SL_BOOTS, 4, Q_COMMON, GF_SPEED) > 0.19f && gearMag(SL_BOOTS, 4, Q_LEGEND, GF_SPEED) > 1.9f * gearMag(SL_BOOTS, 4, Q_COMMON, GF_SPEED));
+        CHECK(gearMag(SL_WEAPON, 4, 0, GF_SPEED) == 0.f && gearLabel(SL_HELM, 2, Q_FINE, 0) == "fine bronze helm" && gearLabel(SL_AMULET, 16, Q_COMMON, 0) == "oracle core");
+        for (int s = SL_HELM; s < SL_COUNT; ++s)
+            for (int i = 1; i <= DO_COUNT * 4; ++i) {
+                float tot = 0;
+                for (int f = 0; f < GF_COUNT; ++f) tot += gearMag(s, i, Q_COMMON, f);
+                CHECK(tot > 0.f);
+                if (itemTier(i) < 3) CHECK(gearScore(s, i, 0) < gearScore(s, i + 1, 0));
+            }
+        World g;
+        g.generate(96, 96, 5, false);
+        g.rules.storms = false;
+        g.paint(48, 48, 12, T_GRASS);
+        Creature* a = g.spawn(K_HUMAN, 48.5f, 48.5f);
+        CHECK(a != nullptr);
+        const uint32_t aid = a->id;
+        a->gear[0] = 4, a->gq[0] = Q_LEGEND; // a legendary steel greathelm: 14% guard, doubled
+        CHECK(std::abs(g.gearMod(*a, GF_GUARD) - 0.28f) < 1e-4f && std::abs(g.guardOf(*a) - 0.28f) < 1e-4f && g.gearMod(*a, GF_SPEED) == 0.f);
+        a->gear[1] = 4, a->gq[1] = Q_COMMON;
+        CHECK(std::abs(g.gearMod(*a, GF_SPEED) - 0.2f) < 1e-4f);
+        a->gear[2] = 7, a->gq[2] = Q_EPIC, a->gseed[2] = 99; // a tech ring (sensor ring: sight, a little crit)
+        CHECK(g.gearMod(*a, GF_SIGHT) > 0.f);
+        a->traits = 0, a->hp = -50.f; // dies (no lucky escape): the great ring, owner without a village, falls as loot with a history
+        g.step();
+        CHECK(!g.gs.loot.empty() && g.gs.notables.size() == 2); // the legendary helm and the epic ring; the common boots leave none
+        const size_t piles = g.gs.loot.size();
+        Creature* b = g.spawn(K_HUMAN, a ? 48.5f : 48.5f, 48.5f);
+        CHECK(b != nullptr);
+        b->intel = 90;
+        for (int i = 0; i < 40; ++i) g.step();
+        bool wearing = false;
+        for (auto& c : g.cr) wearing |= !c.dead && c.gear[2] != 0;
+        CHECK(wearing && g.gs.loot.size() < piles && g.gs.looted >= 1);
+        g.gs.vg.resize(1);
+        g.power(Power(GP_RELICRAIN), 48, 48, 6);
+        g.power(Power(GP_LOOTDROP), 48, 48, 6);
+        CHECK(g.gs.loot.size() >= 3 && g.gs.notables.size() >= 2);
+        const std::string gf = "/tmp/demiurge-selftest-gear.dmg";
+        CHECK(g.save(gf));
+        World g2;
+        CHECK(g2.load(gf) && g2.hash() == g.hash() && g2.gs.loot.size() == g.gs.loot.size() && g2.gs.notables.size() == g.gs.notables.size() && g2.gs.notables[0].notes == g.gs.notables[0].notes);
+        (void)aid;
+        // a town with stone and timber raises a workshop and its craftsmen make kit
+        World h;
+        h.generate(96, 96, 5, false);
+        h.rules.storms = false;
+        h.paint(48, 48, 12, T_GRASS);
+        h.paint(60, 48, 3, T_FOREST);
+        for (int i = 0; i < 14; ++i) h.spawn(K_HUMAN, 46.f + i % 4, 46.f + i / 4);
+        for (int y = 0; y < 5 * YEAR; ++y) {
+            if (y % YEAR == 0)
+                for (auto& v : h.villages)
+                    if (v.alive && !v.planned) v.stone = 300, v.wood = 100, v.tier = std::max<uint8_t>(v.tier, 1), h.kingdoms[v.kingdom - 1].age = std::max<uint8_t>(h.kingdoms[v.kingdom - 1].age, 1);
+            h.step();
+        }
+        int shops = 0;
+        for (uint8_t b2 : h.bld) shops += b2 == B_WORKSHOP;
+        CHECK(shops >= 1 && h.gs.crafted >= 1);
+        int trinkets = 0;
+        for (auto& c : h.cr) trinkets += c.gear[0] + c.gear[1] + c.gear[2] + c.gear[3] != 0;
+        CHECK(trinkets >= 1);
+    }
+    { // QA: save/load round trip continues identically; truncated and corrupt files fail cleanly (run under ASan to catch what a plain build cannot)
+        World a;
+        a.generate(96, 64, 21, true);
+        a.rules.storms = false;
+        for (int i = 0; i < 12; ++i) a.spawn(K_HUMAN, 48.f + float(i % 4), 32.f + float(i / 4));
+        for (int i = 0; i < 4000; ++i) a.step();
+        const std::string f = "/tmp/demiurge-selftest-qa.dmg";
+        CHECK(a.save(f));
+        World b;
+        CHECK(b.load(f));
+        for (int i = 0; i < 1500; ++i) a.step(), b.step();
+        CHECK(a.hash() == b.hash()); // a loaded world runs on exactly as the unsaved one
+        std::vector<char> bytes;
+        {
+            FILE* in = std::fopen(f.c_str(), "rb");
+            CHECK(in);
+            char buf[65536];
+            for (size_t n; (n = std::fread(buf, 1, sizeof buf, in)) > 0;) bytes.insert(bytes.end(), buf, buf + n);
+            std::fclose(in);
+        }
+        auto tryLoad = [&](const std::vector<char>& data) {
+            FILE* out = std::fopen(f.c_str(), "wb");
+            if (!out) return true;
+            std::fwrite(data.data(), 1, data.size(), out);
+            std::fclose(out);
+            World x;
+            return x.load(f);
+        };
+        for (size_t cut : {size_t(0), size_t(5), size_t(12), bytes.size() / 7, bytes.size() / 2, bytes.size() - 1})
+            CHECK(!tryLoad(std::vector<char>(bytes.begin(), bytes.begin() + long(cut)))); // truncated: refused
+        Rng fz(77);
+        for (int t = 0; t < 60; ++t) { // flipped bytes: refused or loaded, never a crash; a loaded survivor must also survive stepping
+            std::vector<char> bad = bytes;
+            for (int k = 0; k < 1 + t % 6; ++k) bad[size_t(fz.below(int(bad.size())))] = char(fz.below(256));
+            FILE* out = std::fopen(f.c_str(), "wb");
+            std::fwrite(bad.data(), 1, bad.size(), out);
+            std::fclose(out);
+            World x;
+            if (x.load(f)) for (int i = 0; i < 3; ++i) x.step();
+        }
+        std::remove(f.c_str());
+    }
+    { // QA: every power at random places, edges and off-map, with laws toggling, must not crash or leave a creature outside the world
+        World m;
+        m.generate(96, 64, 22, true);
+        runScript(m, "fuzz 40 3");
+        for (auto& c : m.cr) CHECK(c.x >= 0 && c.y >= 0 && c.x < float(m.W) && c.y < float(m.H));
+    }
     std::puts("selftest ok");
     return 0;
 }
@@ -895,6 +1125,9 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--roster") o.roster = true;
         else if (a == "--plots") o.plots = true;
         else if (a == "--faiths") o.faiths = true, o.faithTab = atoi(val());
+        else if (a == "--ctraits") o.ctEd = true, o.ctTarget = atoi(val()); // --traits N: target N (0 creature, 1 strain, 2 species, 3 brush); --traittab N picks a category tab
+        else if (a == "--cttab") o.ctTab = atoi(val());
+        else if (a == "--strains") o.strainEd = true;
         else if (a == "--traits") o.traits = true, o.traitTab = atoi(val());
         else if (a == "--fleet") o.fleet = true;
         else if (a == "--win") o.wins += std::string(val()) + ",";

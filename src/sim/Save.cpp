@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 42; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 44; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -56,7 +56,7 @@ static bool archive(World& w, Archive& a) {
         }
         a.ok = a.ok && k.sight <= 40.f && k.speed <= 2.f;
     }
-    a.pod(w.aggression);
+    a.pod(w.aggression), a.pod(w.kindTraits);
     for (float g : w.aggression) a.ok = a.ok && g >= 0.f && g <= 1.f;
     a.vec(w.tile), a.vec(w.elev), a.vec(w.veg), a.vec(w.fire), a.vec(w.bld), a.vec(w.own), a.vec(w.road), a.vec(w.ore), a.vec(w.biome), a.vec(w.burning);
     a.vec(w.cr), a.vec(w.hazards);
@@ -81,6 +81,7 @@ static bool archive(World& w, Archive& a) {
     a.each(w.relics, [&](std::string& n) { a.str(n); });
     a.each(w.log, [&](LogEntry& e) { a.pod(e.tick), a.str(e.text), a.pod(e.x), a.pod(e.y); });
     archiveExtras(a, w.ex); // Extras.hpp
+    archiveGear(a, w.gs);   // Gear.hpp
     archiveAdventure(a, w.adv); // Adventure.hpp
     return a.ok;
 }
@@ -111,7 +112,7 @@ bool World::load(const std::string& path) {
     for (uint8_t t : w.tile) ok &= t < T_COUNT;
     if (!ok) std::fprintf(stderr, "save check: bad tile\n");
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
-    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
+    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || b == B_WORKSHOP || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
     for (int i : w.burning) ok &= i >= 0 && size_t(i) < n;
     for (auto& c : w.cr) {
         const bool good = c.kind < K_COUNT && c.rune < RU_COUNT && c.arune < RU_COUNT && c.calling < CL_COUNT && c.bound <= w.kingdoms.size() && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
@@ -132,7 +133,8 @@ bool World::load(const std::string& path) {
         for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
     }
     for (auto& v : w.villages) ok &= v.culture <= w.cultures.size() && v.faith <= w.religions.size();
-    for (auto& c : w.cr) ok &= c.cult <= w.cultures.size();
+    for (auto& c : w.cr) ok &= c.cult <= w.cultures.size() && c.sub <= w.subspecies.size();
+    for (auto& sp : w.subspecies) ok &= sp.kind < K_COUNT && !(sp.genes >> GENES);
     for (auto& r : w.religions) ok &= r.parent <= w.religions.size() && r.creed < CREEDS && r.traits < (1u << FTRAITS);
     for (auto& f : w.families) ok &= f.traits < (1u << KTRAITS) && f.seat <= w.villages.size() && f.kind < K_COUNT;
     for (auto& k : w.kingdoms) ok &= k.customs < (1ull << CUSTOMS) && k.royal <= w.families.size() && k.plan < PLANS;
@@ -146,7 +148,7 @@ bool World::load(const std::string& path) {
     for (const Heirloom& h : w.heirlooms) ok &= h.item <= DO_COUNT * 4;
     for (const Wreck& wr : w.wrecks) ok &= wr.tile >= 0 && size_t(wr.tile) < n;
     for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;
-    ok &= w.extrasValid() && w.advValid();
+    ok &= w.extrasValid() && w.gearValid() && w.advValid();
     if (!ok) { std::fprintf(stderr, "save check: village or realm table is out of range\n"); return false; }
     w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
     w.cellStart.assign(size_t(w.gw) * w.gh + 1, 0);

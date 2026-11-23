@@ -708,6 +708,7 @@ NAMES = ['rabbit', 'deer', 'wolf', 'bear', 'boar', 'fox', 'fish', 'dragon', 'ser
 STYLED = [n + '_s%d' % st for n in PEOPLE for st in (1, 2)]
 import pixel_arcane
 ART.update(pixel_arcane.CART); PAL.update(pixel_arcane.CPAL); NAMES = NAMES[:-len(PEOPLE)] + pixel_arcane.CNAMES + PEOPLE
+import pixel_items   # items, crafting and equipment slots: 96 item icons, the workshop, the loot pile (pixel_items.py)
 import pixel_buildings, pixel_beasts
 BNAMES = pixel_buildings.register(ART, PAL)
 NAMES = NAMES[:-len(PEOPLE)] + pixel_beasts.register(ART, PAL) + PEOPLE   # colonies, bosses and monsters (pixel_beasts.py)

@@ -452,6 +452,135 @@ kkkkkkkkkkkkkkkk
 .kkkkkkkkkkkkk..
 """)
 
+
+# ---- gene tools: the five gene powers ------------------------------------------------------------------------------------------------------------
+_BOMB = """
+..........y.F...
+...........yF...
+.........tt.....
+.....aaaaaaa....
+....aaccaaaaa...
+...aaccaaaaaaa..
+...acaaaaaaaaa..
+...aaaaaaaaaab..
+...aaaaaaaaabb..
+....aaaaaabbb...
+.....aabbbbb....
+"""
+def _bomb(mark):
+    rows = [list(r.ljust(16, '.')) for r in _BOMB.strip('\n').split('\n')]
+    for (x, y, ch) in mark: rows[y][x] = ch
+    return '\n'.join(''.join(r) for r in rows)
+icon('boon_bomb', _bomb([(8, 5, 'W'), (7, 6, 'W'), (8, 6, 'W'), (9, 6, 'W'), (8, 7, 'W')]), a=(70, 190, 100), b=(36, 120, 60), c=(180, 250, 190))
+icon('bane_bomb', _bomb([(7, 5, 'k'), (9, 5, 'k'), (7, 6, 'k'), (9, 6, 'k'), (8, 8, 'k'), (7, 8, 'k'), (9, 8, 'k')]), a=(150, 70, 190), b=(84, 38, 120), c=(214, 160, 250))
+icon('mutate_gene', """
+.aa........bb..
+..aa......bb...
+...aa....bb....
+....aaWWbb.....
+.....aabb......
+.....bbaa......
+....bbWWaa.....
+...bb....aa....
+..bb......aa...
+.bb........aa..
+bb..........aa.
+""", a=(80, 200, 120), b=(240, 190, 70))
+icon('clone_strain', """
+.a.a.a..........
+................
+..aaa...........
+.aaaaa..........
+.aaaaa..b.b.b...
+..aaa...........
+..........bbb...
+.........bbbbb..
+.........bbbbb..
+..........bbb...
+""", a=(220, 180, 110), b=(150, 220, 255))
+icon('purge_strain', """
+.aa........bb..
+..aa......bb...
+...aa....bb....
+....aaWWbb.....
+.....aabb......
+.....bbaa......
+....bbWWaa.....
+...bb....aa....
+..bb......aa...
+.bb........aa..
+bb..........aa.
+.r..........r..
+..r........r...
+...r......r....
+....r....r.....
+.....rrrr......
+""", a=(150, 150, 160), b=(110, 110, 124), r=(222, 64, 56))
+
+
+# ---- trait and gene icons: generated from the tables in src/sim/Traits.cpp ------------------------------------------------------------------------
+# A 10 px glyph per category (two shapes each), tinted by a colour of its own per trait, with rarity pips along the top and a small mark in the corner.
+import colorsys, os, re
+_G = {
+ 'body0': ["..aaaa....", "..acca....", "..aaaa....", "..aaaa....", "..aaaa....", ".aaaaaaa..", "aaaaaaaaaa", "abbbbbbbba", ".bbbbbbbb."],
+ 'body1': ["aaaaaaaaaa", "acccaaaaab", "acaaaaaaab", "aaaaaaaaab", ".aaaaaaab.", ".aaaaaaab.", "..aaaaab..", "...aaab...", "....ab...."],
+ 'combat0': [".........c", "........cc", ".......cc.", "......cc..", ".c...cc...", ".cc.cc....", "..ccc.....", "...ab.....", "..baa.....", ".bb..a...."],
+ 'combat1': ["aaaaaaaaaa", "acccaaaaab", ".aaaaaaab.", "..aaaaab..", "...aaab...", "....ab....", ".....b...."],
+ 'mind0': ["..........", "...aaaa...", ".aacccaaa.", "aacmmmcaab", ".aacccaab.", "...bbbb..."],
+ 'mind1': ["...aaaa...", "..aaccaa..", ".aaccaaaa.", ".aaaaaaab.", "..aaaaab..", "...bbbb...", "....mm....", "...m..m...", "....mm...."],
+ 'life0': [".aa...aa..", "aaaa.aaaa.", "acaaaaaaab", "aaaaaaaaab", ".aaaaaaab.", "..aaaaab..", "...aaab...", "....ab...."],
+ 'life1': ["bbbbbbbbbb", ".aaaaaaaa.", "..acccca..", "...acca...", "....aa....", "...abba...", "..abbbba..", ".abbbbbba.", "bbbbbbbbbb"],
+ 'element0': ["....a.....", "....aa....", "...aaa....", "..aaaaa.a.", ".aaacaaaaa", ".aacccaaaa", ".aacccaaab", "..aaaaabb.", "...bbbb..."],
+ 'element1': ["....a.....", ".a..a..a..", "..a.a.a...", "...aaa....", "aaaaaaaaaa", "...aaa....", "..a.a.a...", ".a..a..a..", "....a....."],
+ 'fortune0': ["....a.....", "....a.....", "...aaa....", "aaaaaaaaaa", ".aaaaaaaa.", "..aaaaaa..", "..aaaaaa..", ".aaa..aaa.", ".aa....aa."],
+ 'fortune1': ["...aaaa...", "..acccca..", ".accaaccb.", ".acamaacb.", ".accaaccb.", "..abbbba..", "...bbbb..."],
+ 'look0': [".aaaaaaaa.", "aacaaaacaa", "aa.m..m.aa", "aaaaaaaaaa", ".aab..baa.", "..aaaaaa.."],
+ 'look1': ["..aaaaaa..", ".acccaaab.", "aaccaaaaab", ".aaaaaaab.", "..aaaaab..", "...aab....", "....b....."],
+ 'diet0': [".......aaa", ".....aaaaa", "...aaaccaa", "..aaacaaab", ".aaaaaaabb", ".aaaaaabb.", "aabaabb...", ".ab......."],
+ 'diet1': ["aaaaaaaaaa", "acccaaaaab", ".aaaaaaab.", "..aaaaab..", "...aaab...", "....ab....", ".....b...."],
+ 'habitat0': ["..........", ".aa..aa...", "a..aa..aaa", "..........", ".bb..bb...", "b..bb..bbb"],
+ 'habitat1': [".......aaa", ".....aaaaa", "...aaaaaab", ".aaaaaaabb", "aaccaaabb.", "accaabbb..", ".aabbb....", "..bb......"],
+ 'gbody0': ["...aaaa...", "..aaccaaa.", ".aacaaaaab", ".acaabbaab", ".acabaabab", ".aaabbbaab", "..aaaaaab.", "...bbbbb.."],
+ 'gbody1': ["...a......", "...aa.....", "..aaaa....", "..aaaaa...", ".aaacaaa..", ".aaccaaaa.", "aaaaaaaaaa", ".bbbbbbbb."],
+ 'morph0': [".aa....aa.", "aaaa..aaaa", "aaca..acaa", "aaaa..aaaa", ".aaabbaaa.", "..aabbaa..", ".aaa..aaa.", ".aa....aa."],
+ 'morph1': ["...aaaa...", "..acccaa..", ".accaaaaab", ".acaaaaaab", ".aaaaaaaab", ".aaaaaaab.", "..aabbbb..", "...bbbb..."],
+}
+_G['glife0'], _G['glife1'] = _G['life0'], _G['life1']
+_CATKEY = {'TC_BODY': 'body', 'TC_COMBAT': 'combat', 'TC_MIND': 'mind', 'TC_LIFE': 'life', 'TC_ELEMENT': 'element', 'TC_FORTUNE': 'fortune', 'TC_LOOK': 'look',
+           'GC_DIET': 'diet', 'GC_HABITAT': 'habitat', 'GC_BODY': 'gbody', 'GC_LIFE': 'glife', 'GC_MORPH': 'morph'}
+_HUE = {'body': .33, 'combat': .0, 'mind': .60, 'life': .12, 'element': .05, 'fortune': .78, 'look': .50, 'diet': .28, 'habitat': .55, 'gbody': .08, 'glife': .95, 'morph': .85}
+_PIP = [None, (110, 205, 140), (92, 152, 255), (194, 104, 255), (255, 192, 60)]
+_MARKS = [[(10, 10)], [(10, 10), (9, 10)], [(10, 10), (10, 9)], [(1, 10), (2, 10)], [(10, 10), (9, 9)], [(1, 10), (1, 9)]]
+
+def _slug(name):
+    return ''.join('_' if c in ' -' else c.lower() for c in name if c != "'")
+
+def _tint(h, s, v):
+    return tuple(int(x * 255) for x in colorsys.hsv_to_rgb(h % 1.0, max(0, min(1, s)), max(0, min(1, v))))
+
+def _make(prefix, name, cat, rar, idx, good):
+    key = _CATKEY[cat]; rows = _G[key + str(idx % 2)]
+    grid = [['.'] * 12 for _ in range(12)]
+    oy = 1 + (10 - len(rows)) // 2
+    for y, r in enumerate(rows):
+        for x, ch in enumerate(r): grid[oy + y][1 + x] = ch
+    h = _HUE[key] + (idx // 2) * 0.035 - 0.06
+    s = 0.62 if good else 0.45
+    pal = {'a': _tint(h, s, .86), 'b': _tint(h, s + .15, .50), 'c': _tint(h, s - .32, 1.0), 'm': _tint(h + .5, .7, .95), 'p': _PIP[rar] or (0, 0, 0)}
+    for i in range([0, 1, 1, 2, 3][rar]): grid[0][1 + i * 2] = 'p'              # rarity pips: none, one, two or three along the top edge
+    for (x, y) in _MARKS[(idx * 7 + len(name)) % len(_MARKS)]:   # a corner mark so neighbours in a category differ
+        if grid[y][x] == '.': grid[y][x] = 'm'
+    icon(prefix + _slug(name), '\n'.join(''.join(r) for r in grid), **pal)
+
+def _register_traits():
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'sim', 'CreatureTraits.cpp')).read()
+    rx = re.compile(r'\{"([^"]+)", "(?:[^"\\]|\\.)*", (true|false), ([TG]C_\w+), (R_\w+),')
+    seen = {}
+    for m in rx.finditer(src):
+        name, good, cat, rar = m.group(1), m.group(2) == 'true', m.group(3), ['R_COMMON', 'R_UNCOMMON', 'R_RARE', 'R_EPIC', 'R_LEGEND'].index(m.group(4))
+        idx = seen.get(cat, 0); seen[cat] = idx + 1
+        _make('t_' if cat.startswith('TC') else 'g_', name, cat, rar, idx, good)
+_register_traits()
 # ---- whisper powers: a curl of breath carrying a trait to a realm (banner), culture (tablet), clan (shield) or faith (star) ----
 icon('whisper_realm', """
 .W..............
@@ -500,3 +629,5 @@ WiiW...yyyyy....
 
 import pixel_traits
 pixel_traits.register(icon)  # 14x14 icons for every trait and trait category (pixel_traits.py)
+
+icon('gene_bomb', _bomb([(7, 5, 'W'), (9, 5, 'W'), (8, 6, 'W'), (7, 7, 'W'), (9, 7, 'W')]), a=(232, 176, 70), b=(150, 100, 36), c=(255, 232, 160))  # an X of base pairs on a golden bomb

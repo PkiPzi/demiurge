@@ -99,7 +99,7 @@ void World::thinkBound(Creature& c) {
         if (c.kind == K_STORMEL) c.tx = c.x, c.ty = c.y; // it strikes from a distance
         const float pw = (1.f + 0.2f * float(realm ? realm->arcana : 2));
         float dmg = pw * (c.kind == K_FIREEL ? 16.f : c.kind == K_STORMEL ? 14.f : c.kind == K_SPECTRE ? 11.f : 22.f) * dmgMul(c);
-        if (isFolk(foe->kind)) dmg *= 1.f - armorGuard(foe->armor, foe->aq);
+        if (isFolk(foe->kind)) dmg *= 1.f - guardOf(*foe);
         hurt(*foe, dmg);
         switch (c.kind) {
             case K_FIREEL: foe->st[ST_BURN] = std::max<uint16_t>(foe->st[ST_BURN], 60), addFx(FX_BLAST, foe->x, foe->y, 0.8f); break;
