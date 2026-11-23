@@ -71,7 +71,10 @@ enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
 
+enum WarType : uint8_t { WT_CONQUEST, WT_SPITE, WT_REBELLION, WT_DIVINE, WT_BETRAYAL, WT_COUNT }; // why a war began; Spite and Divine wars are forced and no peace talks can end them
+extern const char* const kWarTypeNames[WT_COUNT];
 struct War { // a war between two realms, kept for the record
+    uint8_t type = WT_CONQUEST;
     uint16_t a = 0, b = 0;
     int64_t start = 0, end = -1; // end = -1 while it rages
     int lossA = 0, lossB = 0;    // people each side has lost
@@ -726,7 +729,8 @@ struct World {
     std::vector<int> monoliths_;
     bool monolithsKnown_ = false;
     float mutationRate = 0.08f; // chance a newborn's traits mutate; not saved
-    void setWar(uint16_t a, uint16_t b, bool war);
+    void setWar(uint16_t a, uint16_t b, bool war, uint8_t type = WT_CONQUEST);
+    bool forcedWar(uint16_t a, uint16_t b); // a war the gods forced: peace talks cannot end it
     Village* foundVillage(Kind kind, int x, int y, uint16_t kingdom, bool planned);
     void destroyVillage(Village& v, const char* why);
     bool flammable(int i) const { return (bld[i] < B_MOUND1 || isSky(bld[i])) && (kTiles[tile[i]].burn > 0.f || (bld[i] && bld[i] != B_RUIN && bld[i] != B_WRECK)); } // mounds and nests are bare earth

@@ -99,7 +99,7 @@ void World::power(Power p, int cx, int cy, int r) {
             Village* v = own[idx(cx, cy)] ? village(own[idx(cx, cy)]) : nullptr;
             if (!v || v->planned) break;
             const uint16_t old = v->kingdom;
-            if (Kingdom* nk = secede(*v, 0)) setWar(old, nk->id, true), marchingOrders();
+            if (Kingdom* nk = secede(*v, 0)) setWar(old, nk->id, true, WT_REBELLION), marchingOrders();
             break;
         }
         case P_DROUGHT:
@@ -207,7 +207,7 @@ void World::power(Power p, int cx, int cy, int r) {
                     if (u.alive && !u.planned && u.kingdom != realm->id && !atWar(realm->id, u.kingdom) && d < bd) bd = d, target = &u;
                 }
                 if (!target) break;
-                setWar(realm->id, target->kingdom, true);
+                setWar(realm->id, target->kingdom, true, WT_DIVINE);
                 addLog(realm->name + " was driven to war with " + kingdoms[target->kingdom - 1].name, float(cx), float(cy));
             }
             marchingOrders();
@@ -331,7 +331,7 @@ void World::power(Power p, int cx, int cy, int r) {
                 addLog(kingdoms[a - 1].name + " and " + kingdoms[b - 1].name + " became friends", float(cx), float(cy));
             } else if (p == P_SPITE && !atWar(a, b)) {
                 if (allied(a, b)) setAlly(a, b, false);
-                setWar(a, b, true);
+                setWar(a, b, true, WT_SPITE);
                 addLog("Spite poisoned the hearts of " + kingdoms[a - 1].name + " and " + kingdoms[b - 1].name, float(cx), float(cy));
             }
             addFx(FX_SPARK, float(cx), float(cy), 3.f);

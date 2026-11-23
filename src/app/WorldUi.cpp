@@ -210,14 +210,16 @@ void historyWindow(World& w, float scale) {
     ImGui::Dummy({b.x - a.x, b.y - a.y});
     ImGui::Separator();
     ImGui::Text("Wars of this realm");
-    if (ImGui::BeginTable("wars", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit, {0, 150 * scale})) {
-        ImGui::TableSetupColumn("War", 0, 240 * scale), ImGui::TableSetupColumn("Years", 0, 90 * scale), ImGui::TableSetupColumn("Lost", 0, 60 * scale), ImGui::TableSetupColumn("Foe lost", 0, 70 * scale);
+    if (ImGui::BeginTable("wars", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit, {0, 150 * scale})) {
+        ImGui::TableSetupColumn("War", 0, 240 * scale), ImGui::TableSetupColumn("Cause", 0, 80 * scale), ImGui::TableSetupColumn("Years", 0, 90 * scale), ImGui::TableSetupColumn("Lost", 0, 60 * scale), ImGui::TableSetupColumn("Foe lost", 0, 70 * scale);
         ImGui::TableHeadersRow();
         for (size_t i = w.wars.size(); i-- > 0;) {
             const War& wr = w.wars[i];
             if (wr.a != ui.realm && wr.b != ui.realm) continue;
             ImGui::TableNextRow();
             ImGui::TableNextColumn(), ImGui::TextUnformatted(wr.name.empty() ? "A war" : wr.name.c_str());
+            ImGui::TableNextColumn(), ImGui::TextColored(wr.type == WT_SPITE || wr.type == WT_DIVINE ? ImVec4(1.f, 0.5f, 0.45f, 1.f) : wr.type == WT_REBELLION ? ImVec4(1.f, 0.8f, 0.4f, 1.f) : ImVec4(0.8f, 0.82f, 0.9f, 1.f), "%s", kWarTypeNames[wr.type % WT_COUNT]);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(wr.type == WT_SPITE || wr.type == WT_DIVINE ? "Forced by the gods: no peace talks can end it" : "Began on its own");
             ImGui::TableNextColumn(), ImGui::Text("%lld-%s", (long long)(wr.start / YEAR) + 1, wr.end < 0 ? "now" : std::to_string(wr.end / YEAR + 1).c_str());
             ImGui::TableNextColumn(), ImGui::Text("%d", wr.a == ui.realm ? wr.lossA : wr.lossB);
             ImGui::TableNextColumn(), ImGui::Text("%d", wr.a == ui.realm ? wr.lossB : wr.lossA);

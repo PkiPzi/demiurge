@@ -161,6 +161,8 @@ void runScript(World& w, const std::string& script) {
             for (const Creature& c : w.cr) if (!c.dead && c.job == J_SOLDIER) ++soldiers, n += w.mounted(c);
             for (const Village& v : w.villages) barracks += v.barracks;
             std::printf("soldiers %d, mounted %d, barracks %d\n", soldiers, n, barracks);
+        } else if (verb == "siege") { // siege N: the second village is N/30 of the way to being captured by the first one's realm (a test aid)
+            if (w.villages.size() >= 2) w.villages[1].captor = w.villages[0].kingdom, w.villages[1].capture = std::clamp(x, 1, 29), w.setWar(w.villages[0].kingdom, w.villages[1].kingdom, true, WT_SPITE);
         } else if (verb == "caravan") { // caravan: sends a trade train from the first village to the second (a test aid)
             if (w.villages.size() >= 2) {
                 Caravan c;
@@ -1405,6 +1407,14 @@ static int selfTest() {
                 b.kingdom = k2.id;
             }
             CHECK(a.kingdom != b.kingdom);
+            { // war types: a Spite war is forced (no peace talks end it); a Conquest war is not; the type survives
+                s.setWar(a.kingdom, b.kingdom, false);
+                s.setWar(a.kingdom, b.kingdom, true, WT_SPITE);
+                CHECK(s.forcedWar(a.kingdom, b.kingdom));
+                s.setWar(a.kingdom, b.kingdom, false);
+                s.setWar(a.kingdom, b.kingdom, true);
+                CHECK(!s.forcedWar(a.kingdom, b.kingdom) && s.activeWar(a.kingdom, b.kingdom)->type == WT_CONQUEST);
+            }
             if (a.kingdom != b.kingdom) { // a siege ship stands off the enemy coast: it blockades, then batters the buildings
                 s.kingdoms[a.kingdom - 1].wars.push_back(b.kingdom), s.kingdoms[b.kingdom - 1].wars.push_back(a.kingdom);
                 s.paint(b.x + 7, b.y, 2, T_WATER);

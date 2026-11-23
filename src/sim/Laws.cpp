@@ -326,6 +326,8 @@ void World::plotsStep() {
                 for (uint16_t ally : std::vector<uint16_t>(kingdoms[x - 1].allies))
                     if (ally != y && !allied(ally, y) && !atWar(ally, y)) setWar(ally, y, true);
             }
+        } else if (forcedWar(k.id, o.id)) {
+            addLog("Peace talks between " + a + " and " + b + " failed: the war was forced on them", 0, 0);
         } else {
             setWar(k.id, o.id, false);
             addLog("Peace talks between " + a + " and " + b + " ended their war", 0, 0);

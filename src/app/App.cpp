@@ -1560,6 +1560,24 @@ void App::drawWorld() {
         if (zoom >= 5) shadowText(ImGui::GetFont(), ImGui::GetFontSize() * 0.9f, p, IM_COL32(255, 255, 255, 255), v.name.c_str());
         else if (!named[k.id]) shadowText(bold, ImGui::GetFontSize(), p, IM_COL32(k.r, k.g, k.b, 255), k.name.c_str());
         named[k.id] = true;
+        if (v.capture > 0 && v.captor && v.captor <= w.kingdoms.size() && v.captor != v.kingdom && zoom >= 3) { // under siege: the attacker's colour creeps over the village in diagonal stripes, with a progress bar
+            const Kingdom& ck = w.kingdoms[v.captor - 1];
+            const float prog = clamp01(float(v.capture) / 30.f), Rr = (3.5f + std::sqrt(float(v.houses + v.farms)) * 0.9f) * zoom;
+            const ImVec2 hc = toScreen(v.x + 0.5f, v.y + 0.5f);
+            if (hc.x > -Rr && hc.y > -Rr && hc.x < disp.x + Rr && hc.y < disp.y + Rr) {
+                const float step = std::max(8.f, zoom * 0.9f);
+                dl->PushClipRect({hc.x - Rr, hc.y - Rr}, {hc.x + Rr, hc.y + Rr}, true);
+                for (float o = -2.f * Rr; o < 2.f * Rr; o += step * 2.f) // the stripes fill in as the siege goes on
+                    if (o + 2.f * Rr < 4.f * Rr * prog) px::line(dl, {hc.x - Rr + o, hc.y + Rr}, {hc.x + Rr + o, hc.y - Rr}, IM_COL32(ck.r, ck.g, ck.b, 90), std::max(3.f, zoom * 0.35f));
+                dl->PopClipRect();
+            }
+            const float bw = 70.f, bh = 6.f;
+            dl->AddRectFilled({p.x - bw * 0.5f, p.y + 16.f}, {p.x + bw * 0.5f, p.y + 16.f + bh}, IM_COL32(0, 0, 0, 170));
+            dl->AddRectFilled({p.x - bw * 0.5f, p.y + 16.f}, {p.x - bw * 0.5f + bw * prog, p.y + 16.f + bh}, IM_COL32(ck.r, ck.g, ck.b, 255));
+            char pc[32];
+            std::snprintf(pc, sizeof pc, "Captured %d%%", int(prog * 100.f));
+            shadowText(ImGui::GetFont(), ImGui::GetFontSize() * 0.75f, {p.x, p.y + 24.f}, IM_COL32(255, 200, 190, 255), pc);
+        }
     }
 
     ImGuiIO& io = ImGui::GetIO();
@@ -2855,7 +2873,7 @@ void App::drawAffairs() {
                 ImGui::TextColored(live ? ImVec4(1, 0.5f, 0.4f, 1) : ImVec4(0.6f, 0.62f, 0.68f, 1), "%s %s", live ? ICON_BOMB : ICON_CHECK, x.name.c_str());
                 ImGui::SameLine();
                 ImGui::TextDisabled("%s  vs  %s", ka.name.c_str(), kb.name.c_str());
-                ImGui::Text("   year %lld to %s, lost %d vs %d", (long long)(x.start / YEAR) + 1, live ? "now" : std::to_string((long long)(x.end / YEAR) + 1).c_str(), x.lossA, x.lossB);
+                ImGui::Text("   %s war, year %lld to %s, lost %d vs %d", kWarTypeNames[x.type % WT_COUNT], (long long)(x.start / YEAR) + 1, live ? "now" : std::to_string((long long)(x.end / YEAR) + 1).c_str(), x.lossA, x.lossB);
                 ImGui::PopID();
             }
             ImGui::EndChild();

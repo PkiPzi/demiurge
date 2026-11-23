@@ -115,11 +115,18 @@ void World::warLoss(uint16_t victimRealm, uint16_t killerRealm) {
     if (War* w = activeWar(victimRealm, killerRealm)) ++(w->a == victimRealm ? w->lossA : w->lossB);
 }
 
-void World::setWar(uint16_t a, uint16_t b, bool war) {
+const char* const kWarTypeNames[WT_COUNT] = {"Conquest", "Spite", "Rebellion", "Divine", "Betrayal"};
+
+bool World::forcedWar(uint16_t a, uint16_t b) {
+    const War* w = activeWar(a, b);
+    return w && (w->type == WT_SPITE || w->type == WT_DIVINE);
+}
+
+void World::setWar(uint16_t a, uint16_t b, bool war, uint8_t type) {
     if (war && !activeWar(a, b) && wars.size() < 400) { // the war goes on the record with a name
         static const char* adj[] = {"Salt", "Ember", "Iron", "Bitter", "Long", "River", "Ash", "Grain", "Winter", "Crown", "Silent", "Red", "Border", "Harvest"};
         War w;
-        w.a = a, w.b = b, w.start = tick;
+        w.a = a, w.b = b, w.start = tick, w.type = type;
         w.name = std::string("The ") + adj[rng.below(int(sizeof adj / sizeof adj[0]))] + " War";
         for (auto& o : wars)
             if (o.name == w.name) w.name = "The Second " + w.name.substr(4);
@@ -744,7 +751,7 @@ void World::diplomacy() {
         if (!k.alive) continue;
         for (size_t i = k.wars.size(); i-- > 0;) {
             uint16_t o = k.wars[i];
-            if (o > k.id && (!rules.war || (!(rules.diplomacy && rules.plots) && rng.chance(0.10f * (0.6f + float(k.dip) / 100.f))))) { // with plots on, only peace talks end a war
+            if (o > k.id && (!rules.war || (!(rules.diplomacy && rules.plots) && !forcedWar(k.id, o) && rng.chance(0.10f * (0.6f + float(k.dip) / 100.f))))) { // with plots on, only peace talks end a war
                 int la = 0, lb = 0; // this realm's losses and the other's, read before the war closes
                 if (const War* w = activeWar(k.id, o)) la = w->a == k.id ? w->lossA : w->lossB, lb = w->a == k.id ? w->lossB : w->lossA;
                 setWar(k.id, o, false);
@@ -805,7 +812,7 @@ void World::diplomacy() {
                 for (size_t ai = k.allies.size(); ai-- > 0;) {
                     const uint16_t o = k.allies[ai];
                     if (o > k.id && rng.chance(0.03f * (1.5f - float(k.dip) / 100.f))) {
-                        setAlly(k.id, o, false), setWar(k.id, o, true);
+                        setAlly(k.id, o, false), setWar(k.id, o, true, WT_BETRAYAL);
                         addLog(k.name + " betrayed its ally " + kingdoms[o - 1].name, 0, 0);
                     }
                 }
@@ -815,7 +822,7 @@ void World::diplomacy() {
             if (!lord.alive || atWar(k.id, lord.id)) k.overlord = 0;
             else if (k.pop > lord.pop && rng.chance(0.06f)) {
                 const uint16_t l = k.overlord;
-                k.overlord = 0, setWar(k.id, l, true);
+                k.overlord = 0, setWar(k.id, l, true, WT_REBELLION);
                 addLog(k.name + " threw off the yoke of " + lord.name, 0, 0);
             } else {
                 Village* poor = nullptr;
