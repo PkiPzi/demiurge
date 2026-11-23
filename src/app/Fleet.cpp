@@ -36,6 +36,22 @@ void drawSeaLife(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
             const ImU32 col = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), int(255 * (1.f - age * age)));
             pb.draw(dl, (int(g.x * 7 + g.y * 3) & 1) ? "b_flotsam_1" : "b_flotsam_0", {p.x, p.y + zoom * 0.3f}, zoom * 1.3f, col, IM_COL32_WHITE);
         }
+    for (const Caravan& c : w.caravans) { // trade trains on the road
+        const ImVec2 p = toScreen(c.x, c.y);
+        if (!onScreen(p, 3 * zoom + 8)) continue;
+        const Village* v = c.from <= w.villages.size() ? &w.villages[c.from - 1] : nullptr;
+        const Kingdom* k = v ? &w.kingdoms[v->kingdom - 1] : nullptr;
+        const ImU32 realm = k ? IM_COL32(int(k->r * nt[0]), int(k->g * nt[1]), int(k->b * nt[2]), 255) : IM_COL32_WHITE;
+        if (zoom < 4) { dl->AddRectFilled({p.x - 2, p.y - 2}, {p.x + 2, p.y + 2}, IM_COL32(240, 200, 90, 255)); continue; }
+        px::ellipse(dl, {p.x, p.y + zoom * 0.3f}, {zoom * 0.7f, zoom * 0.15f}, IM_COL32(0, 0, 0, 55));
+        const std::string nm = std::string("b_cart_") + (c.face > 0 ? "r_" : "l_") + std::to_string(int(time * 4.f + float(c.id)) & 1);
+        pb.draw(dl, nm, {p.x, p.y + zoom * 0.45f}, zoom * 2.f, night, realm);
+        if (zoom >= 9 && c.hp < 30.f) {
+            const float bw = zoom * 0.5f, by = p.y - zoom * 0.9f;
+            dl->AddRectFilled({p.x - bw, by}, {p.x + bw, by + 3}, IM_COL32(0, 0, 0, 160));
+            dl->AddRectFilled({p.x - bw, by}, {p.x - bw + 2 * bw * std::max(0.f, c.hp / 40.f), by + 3}, IM_COL32(240, 200, 90, 255));
+        }
+    }
     for (const Boat& b : w.boats) {
         if (b.hp <= 0) continue;
         const ImVec2 p = toScreen(b.x, b.y);
@@ -70,8 +86,9 @@ void drawSeaLife(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
 bool fleetTable(const World& w, float scale, float& fx, float& fy) {
     int n[BT_COUNT] = {};
     for (const Boat& b : w.boats) ++n[b.type % BT_COUNT];
+    ImGui::Text("%d caravans on the roads   %d trips made, %d plundered", int(w.caravans.size()), w.tripsDone, w.caravansLost);
     ImGui::Text("%d boats  (%d fishing, %d trading, %d ferries, %d warships)   built %ld, lost %ld", int(w.boats.size()), n[BT_FISH], n[BT_TRADE], n[BT_TRANSPORT], n[BT_WAR], w.boatsBuilt, w.boatsLost);
-    if (w.boats.empty()) ImGui::TextDisabled("No boats yet: villages launch them from their docks.");
+    if (w.boats.empty() && w.caravans.empty()) ImGui::TextDisabled("No boats or caravans yet: villages launch boats from their docks, and allies send caravans overland.");
     bool clicked = false;
     static const char* icons[BT_COUNT] = {"i_boat_fish", "i_boat_trade", "i_boat_transport", "i_boat_war"};
     if (ImGui::BeginTable("fleet", 5, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit)) {
@@ -104,6 +121,27 @@ bool fleetTable(const World& w, float scale, float& fx, float& fy) {
             ImGui::TableNextColumn();
             if (b.cargo) ImGui::Text(b.type == BT_WAR ? "%d marines" : "%d goods", int(b.cargo));
             else ImGui::TextDisabled("-");
+        }
+        for (const Caravan& c : w.caravans) { // trade trains share the table: click to fly to one
+            const Village* a = c.from <= w.villages.size() ? &w.villages[c.from - 1] : nullptr;
+            const Village* d = c.to <= w.villages.size() ? &w.villages[c.to - 1] : nullptr;
+            ImGui::TableNextRow(0, 24 * scale);
+            ImGui::TableNextColumn();
+            const ImVec2 o = ImGui::GetCursorScreenPos();
+            PixelBuildings::instance().drawIcon(ImGui::GetWindowDrawList(), "b_cart_r_0", {o.x + 12 * scale, o.y + 11 * scale}, 22 * scale);
+            ImGui::Dummy({26 * scale, 22 * scale});
+            ImGui::SameLine();
+            char id[48];
+            std::snprintf(id, sizeof id, "Caravan##c%u", unsigned(c.id));
+            if (ImGui::Selectable(id, false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap, {0, 22 * scale})) clicked = true, fx = c.x, fy = c.y;
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(a ? a->name.c_str() : "?");
+            ImGui::TableNextColumn();
+            ImGui::Text("Walking > %s", d ? d->name.c_str() : "?");
+            ImGui::TableNextColumn();
+            ImGui::ProgressBar(std::clamp(c.hp / 40.f, 0.f, 1.f), {80 * scale, 10 * scale}, "");
+            ImGui::TableNextColumn();
+            ImGui::Text("%.0f food", c.cargo);
         }
         ImGui::EndTable();
     }

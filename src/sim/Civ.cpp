@@ -1131,7 +1131,18 @@ void World::trade() {
                 if (!rich || !poor || rich->food < 40 || rich->food < poor->food * 1.5f) continue;
                 const float mult = rich->kind == K_SANDSTRIDER || poor->kind == K_SANDSTRIDER ? 2.f : 1.f; // desert caravans carry twice as much
                 const float amount = std::min(20.f * mult, (rich->food - poor->food) * 0.3f * mult);
-                rich->food -= amount, poor->food += amount * 0.9f, rich->stone += 3, poor->wood += 3;
+                bool busy = false;
+                for (const Caravan& c : caravans) busy |= c.from == rich->id && c.to == poor->id;
+                if (landRoute(*rich, *poor)) { // over land: a visible caravan walks the road, and raiders can take it
+                    if (!busy && caravans.size() < 64) {
+                        rich->food -= amount;
+                        Caravan c;
+                        c.id = nextCaravan++, c.from = rich->id, c.to = poor->id, c.x = float(rich->x) + 0.5f, c.y = float(rich->y) + 0.5f, c.cargo = amount, c.hp = 30.f + 10.f * float(rich->gear());
+                        caravans.push_back(c);
+                    }
+                    continue;
+                }
+                rich->food -= amount, poor->food += amount * 0.9f, rich->stone += 3, poor->wood += 3; // across water or mountains: goods change hands unseen
                 shareBooks(*rich, *poor);
                 if (rng.chance(0.2f)) addLog("Caravans from " + rich->name + " reached " + poor->name, float(poor->x), float(poor->y));
             }

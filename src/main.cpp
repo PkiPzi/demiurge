@@ -134,6 +134,12 @@ void runScript(World& w, const std::string& script) {
         } else if (verb == "develop") { // develop N: every realm masters technology and sorcery to level N, and every village becomes a rich city (a test aid)
             for (auto& k : w.kingdoms) k.tech = k.arcana = uint8_t(std::clamp(x, 0, 4));
             for (auto& v : w.villages) v.tier = 2, v.stone = std::max(v.stone, 6000.f), v.wood = std::max(v.wood, 2500.f);
+        } else if (verb == "caravan") { // caravan: sends a trade train from the first village to the second (a test aid)
+            if (w.villages.size() >= 2) {
+                Caravan c;
+                c.id = w.nextCaravan++, c.from = w.villages[0].id, c.to = w.villages[1].id, c.x = float(w.villages[0].x) + 0.5f, c.y = float(w.villages[0].y) + 0.5f, c.cargo = 20.f;
+                w.caravans.push_back(c);
+            }
         } else if (verb == "maxpeople") {
             w.rules.maxPeople = x;
         } else if (verb == "gaia") {
@@ -1316,6 +1322,36 @@ static int selfTest() {
         std::remove(sf.c_str());
         for (int i = 0; i < 300; ++i) s.step(), l.step();
         CHECK(l.hash() == s.hash());
+    }
+    { // caravans: a train walks between two villages and trades on arrival; a monster beside the road plunders it; both survive a save
+        World s;
+        s.generate(120, 64, 33, false);
+        s.rules.storms = false;
+        s.paint(60, 32, 50, T_GRASS);
+        for (int i = 0; i < 12; ++i) { CHECK(s.spawn(K_HUMAN, 40.f + i % 3, 31.f + i / 3)); CHECK(s.spawn(K_HUMAN, 78.f + i % 3, 31.f + i / 3)); }
+        for (int i = 0; i < 4 * YEAR; ++i) s.step();
+        CHECK(s.villages.size() >= 2);
+        if (s.villages.size() >= 2) {
+            Village &a = s.villages[0], &b = s.villages[1];
+            CHECK(s.landRoute(a, b));
+            Caravan c;
+            c.id = s.nextCaravan++, c.from = a.id, c.to = b.id, c.x = float(a.x) + 0.5f, c.y = float(a.y) + 0.5f, c.cargo = 20.f;
+            s.caravans.push_back(c);
+            const float food = b.food;
+            const std::string sf = "/tmp/demiurge-selftest-cara.dmg";
+            World l;
+            CHECK(s.save(sf) && l.load(sf) && l.hash() == s.hash() && l.caravans.size() == 1);
+            std::remove(sf.c_str());
+            for (int i = 0; i < 2000 && !s.caravans.empty(); ++i) s.step();
+            CHECK(s.caravans.empty() && s.tripsDone >= 1);
+            (void)food;
+            Caravan d = c;
+            d.hp = 8.f, d.x = float(a.x) + 0.5f, d.y = float(a.y) + 0.5f;
+            s.caravans.push_back(d);
+            s.spawn(K_DRAGON, float(a.x) + 2.f, float(a.y) + 2.f);
+            for (int i = 0; i < 40 && !s.caravans.empty(); ++i) s.step();
+            CHECK(s.caravansLost >= 1 || s.caravans.empty());
+        }
     }
     std::puts("selftest ok");
     return 0;

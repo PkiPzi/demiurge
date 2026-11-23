@@ -387,6 +387,7 @@ uint64_t World::hash() const {
     for (auto& c : cr) mix(uint64_t(c.x * 16) << 20 | uint64_t(c.y * 16) << 4 | c.kind);
     mix(books.size() << 20 | cultures.size() << 10 | religions.size());
     for (auto& b : boats) mix(uint64_t(b.x * 16) << 20 | uint64_t(b.y * 16) << 4 | b.type);
+    for (auto& c : caravans) mix(uint64_t(c.x * 16) << 20 | uint64_t(c.y * 16) << 4 | c.id);
     return h;
 }
 
@@ -679,6 +680,7 @@ void World::step() {
     lawsStep();
     if ((tick & 7) == 0 && !scaffolds.empty()) constructStep();
     adventureStep(); // the hash is fresh: ruins, parties, quests, mysteries
+    caravanStep();
     boatsStep(); // before the creature pass: it uses the spatial hash built above and may wound creatures
     for (auto& v : villages) v.pop = v.adults = 0, v.joySum = 0;
     for (size_t n = 0; n < cr.size(); ++n) {

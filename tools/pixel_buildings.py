@@ -814,3 +814,32 @@ BPAL['b_radar'] = dict(BP)
 BPAL['b_radar_1'] = dict(BP, r=(120, 40, 40))
 BPAL['b_wreck'] = dict(BP, F=(255, 214, 90), c=(90, 70, 52))
 BPAL['b_wreck_1'] = dict(BP, F=(255, 120, 60), c=(90, 70, 52))
+
+# --- a caravan: a canvas-topped wagon behind an ox (b_cart_<r|l>_<frame>); the exporter outlines it ----------------------------------------------------
+_CART = [("""
+................
+..wwwwwww.......
+.wwwxxxxxw....cc
+.wxxxxxxxxw.ccco
+.bbbbbbbbbbbcccc
+.bcccccccccbcccc
+.bbbbbbbbbbbbcccc
+..kkk....kkk.c..c
+..kuk....kuk.c..c
+..kkk....kkk....
+""", """
+................
+..wwwwwww.......
+.wwwxxxxxw....cc
+.wxxxxxxxxw.ccco
+.bbbbbbbbbbbcccc
+.bcccccccccbcccc
+.bbbbbbbbbbbbcccc
+..kkk....kkk..c.c
+..kuk....kuk..c.c
+..kkk....kkk....
+""")]
+for _f, _g in enumerate(_CART[0]):
+    _rows = [r.ljust(16, '.') for r in _g.strip('\n').split('\n')]
+    BART['b_cart_r_%d' % _f] = '\n'.join(_rows) + '\n'
+    BART['b_cart_l_%d' % _f] = '\n'.join(r[::-1] for r in _rows) + '\n'

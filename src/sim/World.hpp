@@ -440,6 +440,14 @@ struct Boat {
     std::vector<int> path; // tile indices still to sail, the next one last
 };
 
+struct Caravan { // a trade train walking between two friendly villages (Navy.cpp); raiders can plunder it
+    uint32_t id = 0;
+    uint16_t from = 0, to = 0;
+    float x = 0, y = 0, hp = 40, cargo = 0; // cargo = food aboard
+    int8_t face = 1;
+    uint8_t pad[3] = {0, 0, 0};
+};
+
 struct World {
     int W = 0, H = 0;
     uint64_t seed = 0;
@@ -460,6 +468,9 @@ struct World {
     std::vector<Boat> boats;
     std::vector<Grave> flotsam; // where ships went down; drawn for a few years, never saved
     long boatsBuilt = 0, boatsLost = 0; // not saved
+    std::vector<Caravan> caravans;      // saved
+    uint32_t nextCaravan = 1;
+    int tripsDone = 0, caravansLost = 0; // saved: caravans that arrived, and ones plundered
     Rules rules;
     GenOptions gen;
     std::array<KindDef, K_COUNT> kinds;   // this world's species table; starts as kKinds, edited in the Genes tab
@@ -550,6 +561,8 @@ struct World {
     bool allied(uint16_t a, uint16_t b) const;
     void setAlly(uint16_t a, uint16_t b, bool on);
     void trade();
+    void caravanStep();
+    bool landRoute(const Village& a, const Village& b) const; // an unbroken walk of land between two villages
     void boatsStep(), ferry(const Village& from, const Village& to); // Navy.cpp
     int sinkBoats(float x, float y, float r, const char* why); // sinks every boat within r; returns how many
     void whirlpool(float x, float y, int r);

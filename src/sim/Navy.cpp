@@ -475,3 +475,59 @@ void World::boatsStep() {
 }
 
 } // namespace dm
+
+namespace dm {
+
+bool World::landRoute(const Village& a, const Village& b) const { // sampled once a tile along the straight line
+    const float dx = float(b.x - a.x), dy = float(b.y - a.y), len = std::hypot(dx, dy);
+    if (len > 90.f) return false;
+    for (int s = 0; s <= int(len); ++s) {
+        const float f = len > 0 ? float(s) / len : 0.f;
+        const int x = a.x + int(std::lround(dx * f)), y = a.y + int(std::lround(dy * f));
+        if (!in(x, y)) return false;
+        const uint8_t t = tile[size_t(idx(x, y))];
+        if (t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN || t == T_SNOW) return false;
+    }
+    return true;
+}
+
+void World::caravanStep() { // walk, get plundered, or arrive and trade
+    for (size_t k = 0; k < caravans.size();) {
+        Caravan& c = caravans[k];
+        Village* from = c.from <= villages.size() ? &villages[c.from - 1] : nullptr;
+        Village* to = c.to <= villages.size() ? &villages[c.to - 1] : nullptr;
+        if (!from || !to || !to->alive || !from->alive || to->planned) { // a village fell: the load is lost
+            caravans.erase(caravans.begin() + long(k));
+            continue;
+        }
+        const float tx = float(to->x) + 0.5f, ty = float(to->y) + 0.5f, dx = tx - c.x, dy = ty - c.y, d = std::hypot(dx, dy);
+        if (d < 0.8f) { // arrived
+            to->food += c.cargo * 0.9f, from->stone += 3, to->wood += 3, from->rare += 0.1f, to->rare += 0.1f;
+            shareBooks(*from, *to);
+            ++tripsDone;
+            if (rng.chance(0.25f)) addLog("A caravan from " + from->name + " reached " + to->name, tx, ty);
+            caravans.erase(caravans.begin() + long(k));
+            continue;
+        }
+        const float sp = 0.09f;
+        c.x += dx / d * sp, c.y += dy / d * sp, c.face = dx >= 0 ? 1 : -1;
+        if ((tick & 3) == 0) // raiders: monsters, outlaws and soldiers of a realm at war with the owner
+            for (int i : hostile) {
+                const Creature& o = cr[size_t(i)];
+                if (o.dead || std::fabs(o.x - c.x) > 3.5f || std::fabs(o.y - c.y) > 3.5f) continue;
+                if (!(isMonster(o.kind) || o.st[ST_OUTLAW] || (isFolk(o.kind) && atWar(from->kingdom, kingdomOf(o))))) continue;
+                c.hp -= 6.f;
+                addFx(FX_BLAST, c.x, c.y, 0.6f);
+                break;
+            }
+        if (c.hp <= 0) {
+            ++caravansLost;
+            addLog("Raiders plundered a caravan of " + from->name + " bound for " + to->name, c.x, c.y);
+            caravans.erase(caravans.begin() + long(k));
+            continue;
+        }
+        ++k;
+    }
+}
+
+} // namespace dm

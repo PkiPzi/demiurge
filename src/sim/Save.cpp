@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 49; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 50; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -73,7 +73,7 @@ static bool archive(World& w, Archive& a) {
     });
     a.each(w.subspecies, [&](Subspecies& sp) { a.pod(sp.kind), a.pod(sp.r), a.pod(sp.g), a.pod(sp.b), a.pod(sp.traits), a.pod(sp.genes), a.str(sp.name), a.pod(sp.loci); });
     a.each(w.wars, [&](War& x) { a.pod(x.a), a.pod(x.b), a.pod(x.start), a.pod(x.end), a.pod(x.lossA), a.pod(x.lossB), a.str(x.name); });
-    a.vec(w.scaffolds), a.vec(w.blvl), a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots), a.vec(w.wrecks);
+    a.vec(w.scaffolds), a.vec(w.blvl), a.vec(w.caravans), a.pod(w.nextCaravan), a.pod(w.tripsDone), a.pod(w.caravansLost), a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots), a.vec(w.wrecks);
     a.each(w.families, [&](Family& f) { a.str(f.name), a.pod(f.kind), a.pod(f.members), a.pod(f.clan), a.pod(f.traits), a.pod(f.chief), a.pod(f.seat); });
     a.each(w.religions, [&](Religion& r) { a.str(r.name), a.pod(r.creed), a.pod(r.followers), a.pod(r.traits), a.pod(r.holy), a.pod(r.parent); });
     a.each(w.cultures, [&](Culture& c) { a.str(c.name), a.pod(c.kind), a.pod(c.traits), a.pod(c.festSeason), a.pod(c.parent), a.pod(c.founded), a.vec(c.eras), a.vec(c.eraFrom), a.pod(c.villages), a.pod(c.people); });
@@ -114,6 +114,7 @@ bool World::load(const std::string& path) {
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
     for (const Scaffold& s : w.scaffolds) ok &= s.tile >= 0 && size_t(s.tile) < n && s.type < 255;
     for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || b == B_WORKSHOP || isSky(b) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
+    for (const Caravan& c : w.caravans) ok &= c.from >= 1 && c.from <= w.villages.size() && c.to >= 1 && c.to <= w.villages.size() && c.x >= 0 && c.y >= 0 && c.x < float(w.W) && c.y < float(w.H);
     ok &= w.blvl.empty() || w.blvl.size() == n;
     for (uint8_t l : w.blvl) ok &= l <= 2;
     for (int i : w.burning) ok &= i >= 0 && size_t(i) < n;
