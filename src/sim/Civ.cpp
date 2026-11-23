@@ -624,7 +624,8 @@ void World::stepVillage(Village& v) {
             for (int i : v.blds)
                 if (bld[i] == B_TOWER && std::hypot(o.x - i % W, o.y - i / W) < 7) {
                     o.hp -= (8 + 4 * kingdoms[v.kingdom - 1].age) * (1.f + v.fx[MOD_TOWER] + 0.3f * float(bldLevel(i)) + 0.25f * float(kingdoms[v.kingdom - 1].techs >> TC_MASONRY & 1) + 0.25f * float(kingdoms[v.kingdom - 1].techs >> TC_TACTICS & 1)) * (v.kind == K_ELF ? 1.5f : 1.f), --shots;
-                    addFx(FX_BLAST, o.x, o.y, 0.7f);
+                    addShot(FX_ARROW, float(i % W) + 0.5f, float(i / W) - 0.6f, o.x, o.y);
+                    addFx(FX_HIT, o.x, o.y, 0);
                     break;
                 }
         }

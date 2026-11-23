@@ -144,6 +144,7 @@ void volley(World& w, Boat& b, Village& home) {
     }
     if (tgt) {
         tgt->hp -= 9.f * shipPower(w, b);
+        w.addShot(FX_STONE, b.x, b.y, tgt->x, tgt->y);
         w.addFx(FX_HIT, tgt->x, tgt->y, 0);
         if (tgt->hp <= 0) {
             const Village* ov = w.village(tgt->village);
@@ -324,6 +325,7 @@ void stepBoat(World& w, Boat& b) {
             if (!mark.empty()) {
                 const int i = mark[size_t(w.rng.below(int(mark.size())))];
                 w.bld[size_t(i)] = w.bld[size_t(i)] == B_FARM ? B_NONE : B_RUIN;
+                w.addShot(FX_STONE, b.x, b.y, float(i % w.W) + 0.5f, float(i / w.W) + 0.5f);
                 w.addFx(FX_BLAST, float(i % w.W) + 0.5f, float(i / w.W) + 0.5f, 1.2f);
                 w.ignite(i % w.W, i / w.W);
                 if (w.rng.chance(0.25f)) w.addLog("The siege ships of " + hv->name + " are battering " + t->name, float(t->x), float(t->y));

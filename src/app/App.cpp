@@ -27,6 +27,7 @@
 #include "app/PixelBuildings.hpp"
 #include "app/Fleet.hpp"
 #include "app/TechUi.hpp"
+#include "app/BattleUi.hpp"
 #include "app/MapShader.hpp"
 #include "app/Sprites.hpp"
 #include "app/Anim.hpp"
@@ -317,7 +318,8 @@ struct App {
     std::string savePath, toast;
     double toastUntil = 0;
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
-    bool showPeople = false, showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false, showTech = false;
+    bool showPeople = false, showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false, showTech = false, showBattles = false, watchWar = false;
+    double watchUntil = 0; uint32_t watchId = 0;
     uint16_t techPick = 0;
     int faithTab = -1;
     bool showArmoury = false; ArmouryState armoury; // items, crafting and equipment (GearUi.cpp)
@@ -549,7 +551,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, medals().open = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 3) : 0;
-    showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPeople = opt.wins.find("people") != std::string::npos, showPlots = opt.plots, showFleet = opt.fleet, showTech = opt.wins.find("tech") != std::string::npos, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
+    showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPeople = opt.wins.find("people") != std::string::npos, showPlots = opt.plots, showFleet = opt.fleet, showTech = opt.wins.find("tech") != std::string::npos, showBattles = opt.wins.find("battles") != std::string::npos, watchWar = opt.wins.find("watch") != std::string::npos, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     showTraitEd = opt.ctEd, showStrainEd = opt.strainEd;
     if (opt.inspect) {
         if (opt.inspectBuilding) { // --inspect-building: the building on (or nearest) the --at tile
@@ -828,11 +830,29 @@ void App::input() {
         if (ImGui::IsKeyPressed(ImGuiKey_Tab)) tab = (tab + (io.KeyShift ? TAB_BUILD : 1)) % (TAB_BUILD + 1);
         float pan = 600.f * io.DeltaTime / zoom;
         for (ImGuiKey k : {ImGuiKey_A, ImGuiKey_D, ImGuiKey_W, ImGuiKey_S, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow, ImGuiKey_DownArrow})
-            if (ImGui::IsKeyDown(k) && !io.KeyCtrl) follow = gliding = false; // steering the camera yourself lets go of whoever it was following
+            if (ImGui::IsKeyDown(k) && !io.KeyCtrl) follow = gliding = watchWar = false; // steering the camera yourself lets go of whoever it was following
         if (ImGui::IsKeyDown(ImGuiKey_A) || ImGui::IsKeyDown(ImGuiKey_LeftArrow)) camX -= pan;
         if (ImGui::IsKeyDown(ImGuiKey_D) || ImGui::IsKeyDown(ImGuiKey_RightArrow)) camX += pan;
         if (ImGui::IsKeyDown(ImGuiKey_W) || ImGui::IsKeyDown(ImGuiKey_UpArrow)) camY -= pan;
         if ((ImGui::IsKeyDown(ImGuiKey_S) && !io.KeyCtrl) || ImGui::IsKeyDown(ImGuiKey_DownArrow)) camY += pan;
+    }
+    if (watchWar && !menu) { // the war camera: glide to the biggest battle, zoom to fit it, and move on to the next when it ends or after a while
+        const double nowT = ImGui::GetTime();
+        const Battle* tgt = nullptr;
+        for (const Battle& b : w.battles) if (b.id == watchId) tgt = &b;
+        if (!tgt || nowT > watchUntil) {
+            const Battle* nxt = nullptr;
+            for (const Battle& b : w.battles) if (b.id != watchId && (!nxt || b.na + b.nb > nxt->na + nxt->nb)) nxt = &b; // the biggest other fight
+            if (nxt) tgt = nxt, watchId = nxt->id;
+            else if (!tgt && !w.battles.empty()) tgt = &w.battles[0], watchId = tgt->id;
+            watchUntil = nowT + 14.0;
+        }
+        if (tgt) {
+            const float R = std::sqrt(float(tgt->na + tgt->nb)) * 0.9f + 3.f;
+            camX += (tgt->x - camX) * std::min(1.f, io.DeltaTime * 2.2f), camY += (tgt->y - camY) * std::min(1.f, io.DeltaTime * 2.2f);
+            zoom += (clampf(io.DisplaySize.y * 0.28f / R, 8.f, 24.f) - zoom) * std::min(1.f, io.DeltaTime * 1.2f);
+            follow = gliding = false;
+        }
     }
     if (io.WantCaptureMouse) return;
     if (io.MouseWheel != 0) { // zoom around the cursor
@@ -1071,6 +1091,8 @@ void App::playFx(const Fx& f) {
     switch (f.type) {
         case FX_BOLT: audio.play(Audio::THUNDER, near); break;
         case FX_BLAST: audio.play(Audio::BOOM, near); break;
+        case FX_ARROW: audio.play(Audio::WHOOSH, near * 0.35f); break;
+        case FX_STONE: audio.play(Audio::WHOOSH, near * 0.6f); break;
         case FX_SPARK: audio.play(Audio::CHIME, near * 0.4f); break;
         case FX_RAIN: case FX_ACID: audio.play(Audio::WHOOSH, near * 0.5f); break;
         case FX_DUST: audio.play(Audio::RUMBLE, near * 0.6f); break;
@@ -1162,6 +1184,28 @@ void App::drawFx(ImDrawList* dl) {
                     const float ang = s * 0.9f + tileNoise(seed, s), len = std::max(R, z * 0.8f) * (0.3f + k), w2 = std::max(2.f, z * 0.12f);
                     const ImVec2 tip(p.x + std::cos(ang) * len, p.y + std::sin(ang) * len), side(-std::sin(ang) * w2, std::cos(ang) * w2);
                     px::tri(dl, {p.x + side.x, p.y + side.y}, {p.x - side.x, p.y - side.y}, tip, IM_COL32(170, 230, 255, int(230 * (1 - k))));
+                }
+                break;
+            }
+            case FX_ARROW: case FX_STONE: { // a projectile arcing from shooter to target, with a trail; a stone lands in a puff of dust
+                const bool stone = e.f.type == FX_STONE;
+                const float flight = stone ? 0.7f : 0.4f, k = clamp01(a / flight);
+                const ImVec2 q = toScreen(e.f.x2 + 0.5f, e.f.y2 + 0.5f);
+                auto at = [&](float u) { return ImVec2(p.x + (q.x - p.x) * u, p.y + (q.y - p.y) * u - std::sin(u * 3.14159f) * z * (stone ? 3.f : 1.8f)); };
+                if (k < 1.f) {
+                    const ImVec2 h = at(k), t0 = at(std::max(0.f, k - 0.12f));
+                    if (stone) {
+                        px::ellipse(dl, {p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k}, {z * 0.22f, z * 0.08f}, IM_COL32(0, 0, 0, 70)); // its shadow on the ground
+                        px::disc(dl, h, std::max(2.f, z * 0.2f), IM_COL32(86, 80, 78, 255));
+                        px::disc(dl, {h.x - z * 0.05f, h.y - z * 0.05f}, std::max(1.f, z * 0.08f), IM_COL32(150, 144, 140, 255));
+                        px::line(dl, t0, h, IM_COL32(200, 190, 180, 90), 2.f);
+                    } else {
+                        px::line(dl, t0, h, IM_COL32(236, 228, 200, 255), 2.f);
+                        px::dot(dl, h.x, h.y, px::cell, std::max(2.f, z * 0.14f), IM_COL32(255, 255, 255, 255));
+                    }
+                } else if (stone) {
+                    const float u = clamp01((a - flight) / 0.3f);
+                    px::disc(dl, q, z * (0.2f + 0.5f * u), IM_COL32(170, 150, 120, int(150 * (1.f - u))));
                 }
                 break;
             }
@@ -1275,6 +1319,7 @@ void App::drawWorld() {
         }
     if (const Village* v = w.village(selectedVillage)) px::ring(dl, toScreen(v->x + 0.5f, v->y + 0.5f), 7 * zoom, IM_COL32(255, 255, 255, 200), 0, 2.f);
 
+    drawBattleMarkers(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, time, disp);
     drawSeaLife(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, disp, time, nt); // boats, wrecks and whirlpools sit under the creatures (settlers ride in them)
     auto C = [&](int r, int g, int b, int a = 255) { return IM_COL32(int(r * nt[0]), int(g * nt[1]), int(b * nt[2]), a); };
     const Creature* sel = nullptr;
@@ -2230,6 +2275,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_SITEMAP "  Plots", &showPlots);
         ImGui::Checkbox(ICON_GLOBE "  Fleet", &showFleet);
         ImGui::Checkbox(ICON_FLASK "  Technology", &showTech);
+        ImGui::Checkbox(ICON_BOMB "  Battles", &showBattles);
         ImGui::Checkbox(ICON_TROPHY "  Achievements", &medals().open);
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         ImGui::Checkbox(ICON_STAR "  Faiths and cultures", &showFaiths);
@@ -2406,6 +2452,7 @@ void App::drawUi() {
         ImGui::End();
     }
     { float fx = 0, fy = 0; if (worldWindows(w, scale, selectedVillage, fx, fy)) camX = fx, camY = fy, follow = false; }
+    if (showBattles) { float bx = 0, by = 0; if (drawBattleWindow(w, showBattles, scale, watchWar, bx, by)) camX = bx, camY = by, follow = false, watchWar = false, zoom = std::max(zoom, 12.f); }
     if (showTech) drawTechWindow(w, showTech, scale, techPick, selectedVillage && selectedVillage <= w.villages.size() ? w.villages[selectedVillage - 1].kingdom : 0);
     if (showFleet) { // every boat: where it is going, how hurt it is; click a row to fly there
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});

@@ -246,8 +246,17 @@ struct Wreck { // a crashed UFO that villages near it pick over for alien techno
 struct Fx { // something for the screen to animate; never saved, never part of the simulation
     uint8_t type;
     float x, y, r;
+    float x2 = 0, y2 = 0; // where a projectile lands
 };
-enum FxType : uint8_t { FX_BOLT, FX_BLAST, FX_SPARK, FX_RAIN, FX_ACID, FX_DUST, FX_HIT, FX_MEND, FX_WARD, FX_SIGIL, FX_FROST };
+enum FxType : uint8_t { FX_BOLT, FX_BLAST, FX_SPARK, FX_RAIN, FX_ACID, FX_DUST, FX_HIT, FX_MEND, FX_WARD, FX_SIGIL, FX_FROST, FX_ARROW, FX_STONE };
+struct Battle { // a fight between soldiers of two realms at war; worked out every 32 ticks, never saved
+    uint32_t id = 0;
+    float x = 0, y = 0;           // middle of the fighting
+    uint16_t ka = 0, kb = 0;      // the realms
+    int na = 0, nb = 0;           // soldiers still on each side
+    int peakA = 0, peakB = 0;
+    int64_t start = 0, last = 0;
+};
 struct Grave { // where one of the peoples fell; shown for a few years, never saved
     float x, y;
     int64_t tick;
@@ -533,6 +542,10 @@ struct World {
     void removeStrain(int index);                           // its members return to the stock; later strains shift down
     int strainFrom(const Creature& parent, uint32_t genes, CTraits traits); // copies the parent's strain with changed genes/traits as a new strain, returns index + 1 or 0
     void addFx(FxType t, float x, float y, float r) { if (fx.size() < 64) fx.push_back({t, x, y, r}); }
+    void addShot(FxType t, float x, float y, float x2, float y2) { if (fx.size() < 64) fx.push_back({t, x, y, 0, x2, y2}); } // a projectile in flight
+    std::vector<Battle> battles;      // live battles, biggest first (Armies.cpp); never saved
+    uint32_t nextBattle = 1;
+    void battleStep();
     void generate(int w, int h, uint64_t seed, bool wildlife = true);
     void generateBlank(int w, int h, uint64_t seed, Tile ground); // an empty world of one ground type (sea or flat land) with nothing living on it, to build by hand
     void step();

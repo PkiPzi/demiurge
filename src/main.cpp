@@ -134,6 +134,24 @@ void runScript(World& w, const std::string& script) {
         } else if (verb == "develop") { // develop N: every realm masters technology and sorcery to level N, and every village becomes a rich city (a test aid)
             for (auto& k : w.kingdoms) k.tech = k.arcana = uint8_t(std::clamp(x, 0, 4));
             for (auto& v : w.villages) v.tier = 2, v.stone = std::max(v.stone, 6000.f), v.wood = std::max(v.wood, 2500.f);
+        } else if (verb == "war") { // war: the first two realms go to war and march on each other (a test aid for battles)
+            if (w.kingdoms.size() >= 2) {
+                w.setWar(1, 2, true);
+                for (auto& v : w.villages) v.attack = v.kingdom == 1 ? uint16_t(0) : uint16_t(0);
+                const Village *a = nullptr, *b = nullptr;
+                for (auto& v : w.villages) if (v.alive && !v.planned) { if (v.kingdom == 1 && !a) a = &v; if (v.kingdom == 2 && !b) b = &v; }
+                for (auto& v : w.villages) if (a && b) { if (v.id == a->id) v.attack = b->id; if (v.id == b->id) v.attack = a->id; }
+            }
+        } else if (verb == "skirmish") { // skirmish N x y: N soldiers of each of the first two realms, face to face at (x, y), the realms at war (a test aid for battles)
+            if (w.kingdoms.size() >= 2) {
+                w.setWar(1, 2, true);
+                const Village *a = nullptr, *b = nullptr;
+                for (auto& v : w.villages) if (v.alive && !v.planned) { if (v.kingdom == 1 && !a) a = &v; if (v.kingdom == 2 && !b) b = &v; }
+                for (int side = 0; side < 2 && a && b; ++side)
+                    for (int i = 0; i < std::max(1, int(x)); ++i)
+                        if (Creature* c = w.spawn(Kind(side ? w.villages[b->id - 1].kind : w.villages[a->id - 1].kind), float(y) + (side ? 2.5f : -2.5f) + float(i % 4) * 0.3f, float(r) + float(i / 4) * 0.5f - float(x) * 0.12f))
+                            c->village = (side ? b : a)->id, c->job = J_SOLDIER, c->age = 30.f;
+            }
         } else if (verb == "caravan") { // caravan: sends a trade train from the first village to the second (a test aid)
             if (w.villages.size() >= 2) {
                 Caravan c;
@@ -1392,6 +1410,14 @@ static int selfTest() {
                 const int before3 = intact();
                 for (int i = 0; i < 41; ++i) s.step();
                 CHECK(before3 > 0 && intact() < before3); // something was battered into ruin
+                { // two hosts meet: the fight is noticed as a battle between the two realms
+                    for (int side = 0; side < 2; ++side)
+                        for (int i = 0; i < 6; ++i)
+                            if (Creature* c = s.spawn(K_HUMAN, float(a.x) + 12.f + float(side) * 1.5f, float(a.y) - 12.f + float(i) * 0.4f)) c->village = side ? b.id : a.id, c->job = J_SOLDIER, c->age = 30.f;
+                    bool seen = false;
+                    for (int i = 0; i < 96 && !seen; ++i) { s.step(); seen = !s.battles.empty(); }
+                    CHECK(seen);
+                }
             }
         }
     }

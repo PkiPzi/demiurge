@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <unordered_map>
+
 #include "sim/World.hpp"
 
 namespace dm {
@@ -55,6 +57,7 @@ void World::armiesStep() { // every 32 ticks
             addLog("The host of " + v.name + " broke and fled", float(v.x), float(v.y));
         }
     }
+    battleStep();
     for (Creature& c : cr) { // a captain's presence steadies the soldiers beside him
         if (c.dead || c.job != J_SOLDIER || !isFolk(c.kind) || !c.village || c.village > villages.size()) continue;
         const uint32_t cap = ex.vs[c.village].captain;
@@ -62,6 +65,77 @@ void World::armiesStep() { // every 32 ticks
         if (c.id == cap) c.st[ST_INSPIRED] = std::max<uint16_t>(c.st[ST_INSPIRED], 120);
         else if (ex.vs[c.village].morale >= 70.f && capPtr[c.village] && std::fabs(capPtr[c.village]->x - c.x) < 6 && std::fabs(capPtr[c.village]->y - c.y) < 6) c.st[ST_INSPIRED] = std::max<uint16_t>(c.st[ST_INSPIRED], 80);
     }
+}
+
+void World::battleStep() { // find the fights: soldiers of realms at war standing close together
+    struct Cell { uint16_t k[3] = {0, 0, 0}; int n[3] = {0, 0, 0}; float sx = 0, sy = 0; int total = 0; };
+    std::unordered_map<int, Cell> cells;
+    for (Creature& c : cr) {
+        if (c.dead || !isFolk(c.kind) || c.job != J_SOLDIER || !c.village || c.village > villages.size()) continue;
+        const uint16_t kd = kingdomOf(c);
+        if (!kd) continue;
+        Cell& q = cells[int(c.y) / 10 * 4096 + int(c.x) / 10];
+        int slot = -1;
+        for (int j = 0; j < 3 && slot < 0; ++j)
+            if (q.k[j] == kd || !q.k[j]) slot = j, q.k[j] = kd;
+        if (slot >= 0) ++q.n[slot];
+        q.sx += c.x, q.sy += c.y, ++q.total;
+    }
+    struct Cand { float x, y; uint16_t ka, kb; int na, nb; };
+    std::vector<Cand> cand;
+    for (auto& [key, q] : cells) {
+        for (int i = 0; i < 3; ++i)
+            for (int j = i + 1; j < 3; ++j) {
+                if (!q.k[i] || !q.k[j] || q.n[i] < 2 || q.n[j] < 2 || !atWar(q.k[i], q.k[j])) continue;
+                Cand c{q.sx / float(q.total), q.sy / float(q.total), std::min(q.k[i], q.k[j]), std::max(q.k[i], q.k[j]), 0, 0};
+                c.na = q.k[i] < q.k[j] ? q.n[i] : q.n[j], c.nb = q.k[i] < q.k[j] ? q.n[j] : q.n[i];
+                bool merged = false;
+                for (Cand& o : cand)
+                    if (o.ka == c.ka && o.kb == c.kb && std::hypot(o.x - c.x, o.y - c.y) < 14.f) {
+                        o.x = (o.x * float(o.na + o.nb) + c.x * float(c.na + c.nb)) / float(o.na + o.nb + c.na + c.nb), o.y = (o.y * float(o.na + o.nb) + c.y * float(c.na + c.nb)) / float(o.na + o.nb + c.na + c.nb);
+                        o.na += c.na, o.nb += c.nb, merged = true;
+                        break;
+                    }
+                if (!merged) cand.push_back(c);
+            }
+    }
+    auto place = [&](float x, float y) { // the village nearest a spot, for naming the battle
+        const Village* best = nullptr;
+        float bd = 1e9f;
+        for (const Village& v : villages)
+            if (v.alive && !v.planned) {
+                const float d = std::hypot(float(v.x) - x, float(v.y) - y);
+                if (d < bd) bd = d, best = &v;
+            }
+        return best ? best->name : std::string("the fields");
+    };
+    std::vector<uint8_t> seen(battles.size(), 0);
+    for (const Cand& c : cand) {
+        Battle* hit = nullptr;
+        for (size_t i = 0; i < battles.size(); ++i)
+            if (!seen[i] && battles[i].ka == c.ka && battles[i].kb == c.kb && std::hypot(battles[i].x - c.x, battles[i].y - c.y) < 18.f) { hit = &battles[i], seen[i] = 1; break; }
+        if (hit) {
+            hit->x = c.x, hit->y = c.y, hit->na = c.na, hit->nb = c.nb, hit->peakA = std::max(hit->peakA, c.na), hit->peakB = std::max(hit->peakB, c.nb), hit->last = tick;
+        } else {
+            Battle b;
+            b.id = nextBattle++, b.x = c.x, b.y = c.y, b.ka = c.ka, b.kb = c.kb, b.na = b.peakA = c.na, b.nb = b.peakB = c.nb, b.start = b.last = tick;
+            battles.push_back(b);
+            seen.push_back(1);
+            if (c.na + c.nb >= 6) addLog("A battle began near " + place(c.x, c.y) + ": " + kingdoms[c.ka - 1].name + " against " + kingdoms[c.kb - 1].name, c.x, c.y);
+        }
+    }
+    for (size_t i = battles.size(); i-- > 0;) { // a battle nobody has fought in for two steps is over
+        if (i < seen.size() && seen[i]) continue;
+        const Battle& b = battles[i];
+        if (tick - b.last >= 64) {
+            if (b.peakA + b.peakB >= 10 && b.last - b.start >= 64) {
+                const bool aWon = b.na > b.nb;
+                addLog("The battle near " + place(b.x, b.y) + " ended: " + kingdoms[(aWon ? b.ka : b.kb) - 1].name + " held the field (" + std::to_string(aWon ? b.na : b.nb) + " left, against " + std::to_string(aWon ? b.nb : b.na) + ")", b.x, b.y);
+            }
+            battles.erase(battles.begin() + long(i));
+        }
+    }
+    std::sort(battles.begin(), battles.end(), [](const Battle& a, const Battle& b) { return a.na + a.nb > b.na + b.nb; });
 }
 
 } // namespace dm
