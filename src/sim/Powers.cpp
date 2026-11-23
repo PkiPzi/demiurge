@@ -17,6 +17,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
+    if (p >= PW_BUILD0) return raiseBuilding(int(p) - PW_BUILD0, cx, cy); // the Build tab (Skyline.cpp)
     if (p >= GP_LOOTDROP) return gearPower(p, cx, cy, r);
     if (p >= PW_HOT) return worldPower(p, cx, cy, r); // Extras: weather, plagues, roads, cataclysms, map tools
     auto disc = [&](int rad, auto&& f) { // f(tile index, squared distance)

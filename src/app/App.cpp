@@ -49,6 +49,16 @@ struct Tool {
     const char* icon; // powers only; terrain and creatures show a colour swatch
     const char* help;
 };
+// The Build tab's tools: one per building the gods can raise (Skyline.cpp placeables()); the tool's argument is PW_BUILD0 + the index.
+static const std::vector<Tool>& buildTools() {
+    static const std::vector<Tool> list = [] {
+        std::vector<Tool> v;
+        int k = 0;
+        for (const Placeable& p : placeables()) v.push_back({TL_POWER, PW_BUILD0 + k++, p.name, ICON_CUBES, p.help});
+        return v;
+    }();
+    return list;
+}
 static const Tool kInspect = {TL_INSPECT, 0, "Inspect", ICON_SEARCH, "Click a creature to see who it is. Drag anywhere to move the map. (Esc)"};
 static const Tool kPan = {TL_PAN, 0, "Pan", ICON_ARROWS_H, "Drag the map with the left mouse button. Right-drag and WASD work with every tool."};
 static const std::vector<Tool> kTabs[] = {
@@ -251,8 +261,8 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_CIRCLE, "Summon circle", ICON_MAGIC, "Raises a ring of runes that binds an elemental or golem guardian. In a village it joins the realm and keeps summoning."},
      {TL_POWER, P_TIMEWARP, "Time warp", ICON_FORWARD, "A year passes under the brush: the young grow up, the old die, forests spread."}},
 };
-static const char* kTabNames[] = {ICON_GLOBE "  Terrain", ICON_PAW "  Creatures", ICON_USERS "  Peoples", ICON_BOLT "  Powers", ICON_BOMB "  Disasters", ICON_MAGIC "  Sorcery", ICON_FLASK "  Genes", ICON_COG "  World"};
-constexpr int TAB_PEOPLES = 2, TAB_GENES = 6, TAB_WORLD = 7;
+static const char* kTabNames[] = {ICON_GLOBE "  Terrain", ICON_PAW "  Creatures", ICON_USERS "  Peoples", ICON_BOLT "  Powers", ICON_BOMB "  Disasters", ICON_MAGIC "  Sorcery", ICON_FLASK "  Genes", ICON_COG "  World", ICON_CUBES "  Build"};
+constexpr int TAB_PEOPLES = 2, TAB_GENES = 6, TAB_WORLD = 7, TAB_BUILD = 8; // tab 8 is the Build tab (raise any building by hand); it sits after World so the older tab numbers stay
 constexpr int DAY = 450; // ticks; two days to the year
 // Powers that keep working while the mouse is held; the rest fire once per click.
 static bool heldPower(int p) {
@@ -520,7 +530,7 @@ bool App::init(const Options& o) {
     w.fx.clear(); // nothing to animate from before the window opened
     loadAnimSettings();
     if (opt.noAnim) anim.on = false;
-    if (opt.tab >= 0) tab = std::min(opt.tab, TAB_WORLD);
+    if (opt.tab >= 0) tab = std::min(opt.tab, TAB_BUILD);
     menu = opt.menu == 1 || (opt.menu == -1 && opt.screenshot.empty() && opt.load.empty() && opt.script.empty() && opt.warmup == 0 && opt.tab < 0 && !opt.seedSet);
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, medals().open = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
@@ -764,7 +774,7 @@ void App::input() {
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Equal)) setUiSize(uiMul + 0.1f);
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Minus)) setUiSize(uiMul - 0.1f);
         if ((io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_K, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)) searching = true, focusSearch = true, searchBuf[0] = 0;
-        if (ImGui::IsKeyPressed(ImGuiKey_Tab)) tab = (tab + (io.KeyShift ? TAB_WORLD : 1)) % (TAB_WORLD + 1);
+        if (ImGui::IsKeyPressed(ImGuiKey_Tab)) tab = (tab + (io.KeyShift ? TAB_BUILD : 1)) % (TAB_BUILD + 1);
         float pan = 600.f * io.DeltaTime / zoom;
         for (ImGuiKey k : {ImGuiKey_A, ImGuiKey_D, ImGuiKey_W, ImGuiKey_S, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow, ImGuiKey_DownArrow})
             if (ImGui::IsKeyDown(k) && !io.KeyCtrl) follow = gliding = false; // steering the camera yourself lets go of whoever it was following
@@ -1502,7 +1512,7 @@ void App::drawWorld() {
         float r = std::max(0.5f, float(brush));
         if (tool.type == TL_POWER) {
             int p = tool.arg;
-            r = p == P_LIGHTNING || p == P_DISCORD || p == P_HARMONY ? 1.f : p == P_METEOR ? std::max(3, brush) + 2.f : p == P_BOMB ? std::max(2, brush) + 0.f
+            r = p >= PW_BUILD0 ? 0.5f : p == P_LIGHTNING || p == P_DISCORD || p == P_HARMONY ? 1.f : p == P_METEOR ? std::max(3, brush) + 2.f : p == P_BOMB ? std::max(2, brush) + 0.f
                 : p == P_QUAKE ? std::max(6, brush * 2) + 0.f : p == P_VOLCANO ? std::max(4, brush) + 0.f : r;
         }
         dl->AddCircle(toScreen(std::floor(t.x) + 0.5f, std::floor(t.y) + 0.5f), (r + 0.5f) * zoom, IM_COL32(255, 255, 255, 220), 0, 1.5f);
@@ -1564,7 +1574,8 @@ bool App::toolButton(const Tool& t) {
                      t.arg == K_UNDEAD ? IM_COL32(70, 84, 70, 255) : kAccent, 1, 0, 0, day);
     } else {
         std::string iconName = "i_";
-        for (const char* ch = t.name; *ch; ++ch)
+        if (t.type == TL_POWER && t.arg >= PW_BUILD0) iconName = placeables()[size_t(t.arg - PW_BUILD0)].sprite; // the building's own picture
+        else for (const char* ch = t.name; *ch; ++ch)
             if (*ch != '\'') iconName += *ch == ' ' ? '_' : char(std::tolower(static_cast<unsigned char>(*ch)));
         if (!PixelBuildings::instance().drawIcon(dl, iconName, mid, 40 * scale)) { // no pixel icon yet: fall back to the font glyph
             ImVec2 ts = ImGui::CalcTextSize(t.icon);
@@ -1787,7 +1798,7 @@ void App::drawUi() {
     ImGui::SetNextWindowPos({(disp.x - pw) * 0.5f, disp.y - pad}, 0, {0, 1});
     ImGui::SetNextWindowSize({pw, 0});
     ImGui::Begin("palette", nullptr, fixed);
-    for (int i = 0; i <= TAB_WORLD; ++i) {
+    for (int i = 0; i <= TAB_BUILD; ++i) {
         if (i) ImGui::SameLine();
         bool on = tab == i;
         if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(120, 92, 40, 255));
@@ -1800,12 +1811,14 @@ void App::drawUi() {
     ImGui::SameLine(0, 14 * scale);
     ImGui::TextDisabled("Tool: %s", tool.name);
     ImGui::Separator();
-    if (tab < TAB_GENES) {
+    if (tab < TAB_GENES || tab == TAB_BUILD) {
         toolButton(kInspect);
         ImGui::SameLine();
         toolButton(kPan);
-        for (const Tool& t : kTabs[tab]) {
-            ImGui::SameLine();
+        if (tab == TAB_BUILD) ImGui::TextDisabled("Click free ground inside or beside a village: the nearest village raises the building there (docks need a shore).");
+        if (tab == TAB_BUILD) ImGui::Spacing();
+        for (const Tool& t : (tab == TAB_BUILD ? buildTools() : kTabs[tab])) {
+            if (!(tab == TAB_BUILD && &t == &buildTools().front())) ImGui::SameLine();
             if (ImGui::GetCursorPosX() + 92 * scale > pw) ImGui::NewLine();
             toolButton(t);
         }

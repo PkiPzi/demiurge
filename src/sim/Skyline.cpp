@@ -1,6 +1,9 @@
 // Skyline buildings: when a village raises each one, and what it does once a village step (every 32 ticks).
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <deque>
+#include <string>
 
 #include "sim/World.hpp"
 
@@ -170,6 +173,76 @@ void World::skylineWork(Village& v, Kingdom& realm) {
             default: break; // apartment blocks only make room (see stepVillage)
         }
     }
+}
+
+
+// ---- the Build tab ---------------------------------------------------------------------------------------------------------------------------------
+
+const std::vector<Placeable>& placeables() {
+    static const std::vector<Placeable> list = [] {
+        static std::deque<std::string> keep; // c_str() of these must outlive the tools
+        std::vector<Placeable> v = {
+            {B_HOUSE, "House", "b_house_human", "A house for the village nearest the click."},
+            {B_MILL, "Mill", "b_mill", "A windmill: every harvest of the village is bigger."},
+            {B_TOWER, "Watch tower", "b_tower", "A tower that shoots at raiders."},
+            {B_DOCK, "Dock", "b_dock", "A dock on the shore: fish for the village."},
+            {B_MINE, "Mine", "b_mine", "A mine in the hills: stone and ore."},
+            {B_LIBRARY, "Library", "b_library", "Books and lore."},
+            {B_TEMPLE, "Temple", "b_temple", "Calm and learning; room for more houses."},
+            {B_BARRACKS, "Barracks", "b_barracks", "Soldiers drill here."},
+            {B_MARKET, "Market", "b_market", "Traders bring food."},
+            {B_WELL, "Well", "b_well", "Puts out fires and mends the thirsty."},
+            {B_STATUE, "Statue", "b_statue", "A monument that makes people prouder and more loyal."},
+            {B_STOCKPILE, "Stockpile", "b_stockpile", "Wastes less food."},
+            {B_FORGE, "Enchanted forge", "b_forge", "Tempers kit and graves runes."},
+            {B_CIRCLE, "Summoning circle", "b_circle", "Binds guardians to the realm."},
+            {B_ARCHIVE, "Arcane archive", "b_archive", "Sorcerers study here."},
+            {B_SPIRE, "Spire", "b_spire", "Bolts of sorcery against enemies."},
+            {B_BATTERY, "Battery", "b_battery", "Cannon fire with splash."},
+            {B_LAB, "Laboratory", "b_lab", "Research for both schools."},
+            {B_POWER, "Power plant", "b_power", "Drives the workshops, batteries and laboratories."},
+            {B_RADAR, "Radar", "b_radar", "Warns of raiders."},
+            {B_WORKSHOP, "Workshop", "b_workshop", "Craftsmen make kit here."},
+            {B_WONDER, "Wonder", "b_wonder", "A great work that keeps scholars busy."},
+        };
+        for (int k = 0; k < SKY_COUNT; ++k) {
+            keep.push_back(std::string("b_sky_") + kSky[k].sprite);
+            v.push_back({uint8_t(B_SKY0 + k), kSky[k].name, keep.back().c_str(), kSky[k].blurb});
+        }
+        return v;
+    }();
+    return list;
+}
+
+// Raises placeables()[idx] on the free ground under the click, for the nearest village of the realm that owns the ground (or within 24 tiles).
+void World::raiseBuilding(int idx_, int cx, int cy) {
+    const auto& list = placeables();
+    if (idx_ < 0 || idx_ >= int(list.size())) return;
+    const uint8_t b = list[size_t(idx_)].bld;
+    const int i = idx(cx, cy);
+    const Tile t = Tile(tile[i]);
+    if (bld[i] || fire[i] || t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN || t == T_WALL) return;
+    if (b == B_DOCK) {
+        bool shore = false;
+        for (int d = 0; d < 4; ++d) shore |= in(cx + (d == 0) - (d == 1), cy + (d == 2) - (d == 3)) && tile[idx(cx + (d == 0) - (d == 1), cy + (d == 2) - (d == 3))] <= T_WATER;
+        if (!shore) return;
+    }
+    Village* home = own[i] ? &villages[own[i] - 1] : nullptr;
+    if (!home || !home->alive || home->planned) {
+        home = nullptr;
+        float best = 24.f * 24.f;
+        for (auto& v : villages) {
+            const float d = float((v.x - cx) * (v.x - cx) + (v.y - cy) * (v.y - cy));
+            if (v.alive && !v.planned && d < best) best = d, home = &v;
+        }
+    }
+    if (!home) return addLog("No village is near enough to raise a " + std::string(list[size_t(idx_)].name), float(cx), float(cy));
+    if (t == T_FOREST) tile[i] = T_GRASS;
+    bld[i] = b, veg[i] = 0;
+    home->blds.push_back(i);
+    claim(*home, cx, cy, 2);
+    addFx(FX_DUST, float(cx) + 0.5f, float(cy) + 0.5f, 2.f);
+    addFx(FX_SPARK, float(cx) + 0.5f, float(cy) + 0.5f, 1.4f);
 }
 
 } // namespace dm

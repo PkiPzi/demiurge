@@ -105,6 +105,10 @@ void runScript(World& w, const std::string& script) {
                 if (what == kLaws[i].id) w.rules.*(kLaws[i].flag) = x != 0;
         } else if (verb == "arcana") { // arcana N [focus]: every realm masters sorcery to level N (a test aid), and r = 2 tilts it toward sorcery
             for (auto& k : w.kingdoms) k.arcana = uint8_t(std::clamp(x, 0, 4)), k.focus = uint8_t(r == 2 ? 2 : k.focus);
+        } else if (verb == "build") { // build <name> x y: raises a building by hand (spaces left out of the name: "wizardstower", "launchpad")
+            const auto& list = placeables();
+            for (size_t k = 0; k < list.size(); ++k)
+                if (auto n = lower(list[k].name); std::erase(n, ' '), std::erase(n, '\''), n == what) w.power(Power(PW_BUILD0 + int(k)), x, y, 0);
         } else if (verb == "develop") { // develop N: every realm masters technology and sorcery to level N, and every village becomes a rich city (a test aid)
             for (auto& k : w.kingdoms) k.tech = k.arcana = uint8_t(std::clamp(x, 0, 4));
             for (auto& v : w.villages) v.tier = 2, v.stone = std::max(v.stone, 6000.f), v.wood = std::max(v.wood, 2500.f);
@@ -1196,6 +1200,20 @@ static int selfTest() {
         int made = 0;
         for (uint8_t b : s.bld) made += isSky(b);
         CHECK(made >= 8);
+        { // the Build tab: the nearest village raises what the gods ask for, on free ground
+            int sk = -1;
+            for (size_t q = 0; q < placeables().size(); ++q) if (placeables()[q].bld == B_SKYSCRAPER) sk = int(q);
+            CHECK(sk >= 0);
+            int placed = 0;
+            for (int dy = -6; dy <= 6 && !placed; ++dy)
+                for (int dx = -6; dx <= 6 && !placed; ++dx) {
+                    const int px = v.x + dx, py = v.y + dy;
+                    if (!s.in(px, py) || s.bld[size_t(s.idx(px, py))] || s.tile[size_t(s.idx(px, py))] <= T_WATER || s.tile[size_t(s.idx(px, py))] == T_MOUNTAIN) continue;
+                    s.power(Power(PW_BUILD0 + sk), px, py, 0);
+                    placed = s.bld[size_t(s.idx(px, py))] == B_SKYSCRAPER;
+                }
+            CHECK(placed);
+        }
         const double before = k.techPts + k.arcPts + k.lore;
         for (int i = 0; i < 700; ++i) { if (i % 8 == 0) v.stone = 5000, v.wood = 2000; s.step(); }
         CHECK(k.techPts + k.arcPts + k.lore > before);

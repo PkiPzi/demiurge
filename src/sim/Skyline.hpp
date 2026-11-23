@@ -4,6 +4,7 @@
 // monasteries, keeps, colosseums and prisons for the devout and the martial; plus inns, theatres, granaries, sawmills, quarries and aqueducts.
 // Placement and effects are in Skyline.cpp; the pixel art is tools/pixel_skyline.py (b_sky_<name>).
 #include <cstdint>
+#include <vector>
 
 namespace dm {
 
@@ -23,5 +24,15 @@ struct SkyDef {
     const char* blurb;  // what it needs and what it does
 };
 extern const SkyDef kSky[SKY_COUNT];
+
+// God tools that raise a building by hand (the Build tab). Power ids PW_BUILD0 + index into placeables().
+constexpr int PW_BUILD0 = 160;
+struct Placeable {
+    uint8_t bld;
+    const char* name;
+    const char* sprite; // the building's own picture, also the tool's icon
+    const char* help;
+};
+const std::vector<Placeable>& placeables();
 
 } // namespace dm

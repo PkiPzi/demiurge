@@ -620,6 +620,7 @@ struct World {
     // Skyline buildings (Skyline.cpp)
     std::array<int, SKY_COUNT> skyCounts(const Village& v) const;
     void skylineBuild(Village& v, Kingdom& realm);             // raises at most one of them per village step
+    void raiseBuilding(int placeable, int cx, int cy);           // the Build tab: raises one by hand for the nearest village
     void skylineWork(Village& v, Kingdom& realm);              // what they do, once a village step
     static bool razable(uint8_t b) { return b < B_MOUND1 || isSky(b); } // fire, monsters and war turn these into ruins (walls, mounds and ruins of old do not)
     // Sorcery (Arcane.cpp)
