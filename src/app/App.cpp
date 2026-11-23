@@ -18,6 +18,7 @@
 
 #include "app/BuildingUi.hpp"
 #include "app/Icons.hpp"
+#include "app/PeopleUi.hpp"
 #include "app/UiGlyphs.hpp"
 #include "app/Achievements.hpp"
 #include "app/Scenarios.hpp"
@@ -311,7 +312,7 @@ struct App {
     std::string savePath, toast;
     double toastUntil = 0;
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
-    bool showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false;
+    bool showPeople = false, showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false;
     int faithTab = -1;
     bool showArmoury = false; ArmouryState armoury; // items, crafting and equipment (GearUi.cpp)
     bool showTraitEd = false, showStrainEd = false, wantStrainTraits = false;
@@ -542,7 +543,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, medals().open = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 3) : 0;
-    showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
+    showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPeople = opt.wins.find("people") != std::string::npos, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     showTraitEd = opt.ctEd, showStrainEd = opt.strainEd;
     if (opt.inspect) {
         if (opt.inspectBuilding) { // --inspect-building: the building on (or nearest) the --at tile
@@ -2202,6 +2203,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_LINECHART "  Population graph", &showStats);
         ImGui::Checkbox(ICON_TROPHY "  World records", &showRecords);
         ImGui::Checkbox(ICON_LIST "  Bestiary", &showBestiary);
+        ImGui::Checkbox(ICON_USERS "  People", &showPeople);
         ImGui::Checkbox(ICON_CROSSHAIRS "  Roster", &showRoster);
         ImGui::Checkbox(ICON_SITEMAP "  Plots", &showPlots);
         ImGui::Checkbox(ICON_GLOBE "  Fleet", &showFleet);
@@ -2389,6 +2391,11 @@ void App::drawUi() {
             if (fleetTable(w, scale, fx, fy)) camX = fx, camY = fy, follow = false;
         }
         ImGui::End();
+    }
+    if (showPeople) { // the gallery of notable people
+        uint32_t pickId = 0;
+        float px_ = 0, py_ = 0;
+        if (drawPeopleWindow(w, showPeople, scale, selected, pickId, px_, py_)) selected = pickId, selectedBuilding = -1, camX = px_, camY = py_, follow = true;
     }
     if (showRoster) { // every person with their skills and kit: sort by any column, click a row to go there
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
