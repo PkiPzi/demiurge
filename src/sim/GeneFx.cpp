@@ -117,6 +117,11 @@ bool World::passableFor(const Creature& c, float x, float y) const {
 }
 
 void World::onHit(Creature& c, Creature& v, float damage) {
+    if (isFolk(c.kind) && c.weapon && rng.chance(0.15f)) wearItem(c, SL_WEAPON, 2); // blows chip the blade, and take the edge off the armour that meets them
+    if (isFolk(v.kind) && damage > 0.f) {
+        if (v.armor && rng.chance(0.2f)) wearItem(v, SL_ARMOR, 2);
+        if (v.gear[0] && rng.chance(0.12f)) wearItem(v, SL_HELM, 2);
+    }
     const CTraits t = c.traits | (c.sub ? impliedTraits(genesOf(c)) : 0);
     if (t & TR_VENOM) v.st[ST_POISON] = std::max<uint16_t>(v.st[ST_POISON], 300);
     if (t & TR_VAMPIRIC) c.hp = std::min(maxHp(c), c.hp + damage * 0.33f);

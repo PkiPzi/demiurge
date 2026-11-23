@@ -230,8 +230,11 @@ static void report(const World& w) {
                 crafters += c.job == J_CRAFT;
                 for (int s = 0; s < SL_COUNT; ++s) worn[s] += itemOf(c, s) != 0, great += qualOf(c, s) >= Q_EPIC && itemOf(c, s);
             }
-        std::printf("\n  GEAR workshops=%d craftsmen=%d queued=%d stock=%d crafted=%d  worn weapon/armour/helm/boots/ring/amulet %d/%d/%d/%d/%d/%d  great %d  loot piles=%zu dropped=%d picked=%d traded=%d scrapped=%d notables=%zu",
-                    shops, crafters, queued, stocked, w.gs.crafted, worn[0], worn[1], worn[2], worn[3], worn[4], worn[5], great, w.gs.loot.size(), w.gs.dropped, w.gs.looted, w.gs.traded, w.gs.scrapped, w.gs.notables.size());
+        { int worn = 0, sumw = 0, maxw = 0;
+          for (auto& c : w.cr) if (!c.dead && isFolk(c.kind)) for (int s = 0; s < SL_COUNT; ++s) if (c.wear[s]) ++worn, sumw += c.wear[s], maxw = std::max<int>(maxw, c.wear[s]);
+          std::printf("\n  WEAR worn pieces=%d avg=%.1f max=%d", worn, worn ? double(sumw) / worn : 0.0, maxw); }
+        std::printf("\n  GEAR workshops=%d craftsmen=%d queued=%d stock=%d crafted=%d  worn weapon/armour/helm/boots/ring/amulet %d/%d/%d/%d/%d/%d  great %d  loot piles=%zu dropped=%d picked=%d traded=%d scrapped=%d notables=%zu broken=%d mended=%d sold=%d",
+                    shops, crafters, queued, stocked, w.gs.crafted, worn[0], worn[1], worn[2], worn[3], worn[4], worn[5], great, w.gs.loot.size(), w.gs.dropped, w.gs.looted, w.gs.traded, w.gs.scrapped, w.gs.notables.size(), w.gs.broken, w.gs.mended, w.gs.sold);
     }
     { // who carries what: every trait and strain gene with at least 1% of the animals (QA aid for runaway inheritance)
         int tc[TR_COUNT] = {}, gc[GENES] = {}, animals = 0;
@@ -1184,6 +1187,23 @@ static int selfTest() {
         m.generate(96, 64, 22, true);
         runScript(m, "fuzz 40 3");
         for (auto& c : m.cr) CHECK(c.x >= 0 && c.y >= 0 && c.x < float(m.W) && c.y < float(m.H));
+    }
+    { // wear: blows chip kit, it works worse, breaks at 100 and is gone; a workshop mends it
+        World g;
+        g.generate(64, 48, 41, false);
+        Creature* c = g.spawn(K_HUMAN, 30.5f, 24.5f);
+        CHECK(c);
+        g.equip(*c, SL_ARMOR, 5, Q_FINE, 7, "Issued to");
+        g.equip(*c, SL_HELM, 1, Q_COMMON, 3, "Issued to");
+        const float fresh = g.guardOf(*c);
+        g.wearItem(*c, SL_ARMOR, 50);
+        CHECK(c->wear[SL_ARMOR] == 50 && g.guardOf(*c) < fresh && condMul(*c, SL_ARMOR) > 0.79f && condMul(*c, SL_ARMOR) < 0.81f);
+        g.wearItem(*c, SL_ARMOR, 60);
+        CHECK(c->armor == 0 && c->wear[SL_ARMOR] == 0 && g.gs.broken == 1);
+        g.equip(*c, SL_HELM, 1, Q_COMMON, 3, "Reissued to");
+        c->wear[SL_HELM] = 40;
+        g.equip(*c, SL_HELM, 1, Q_COMMON, 3, "Reissued to");
+        CHECK(c->wear[SL_HELM] == 0); // a fresh piece is as good as new
     }
     { // skyline buildings: a developed city raises towers, they work, burn to ruins, and survive a save
         World s;

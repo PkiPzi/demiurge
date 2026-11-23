@@ -34,6 +34,7 @@ void itemTip(const World& w, const Creature* c, int slot, int item, int q, uint1
     if (slot == SL_WEAPON) ImGui::Text("Hits x%.2f, reach %.1f tiles", double(weaponPower(item, q)), double(weaponRange(item)));
     else if (slot == SL_ARMOR) ImGui::Text("Turns aside %.0f%% of the damage", double(armorGuard(item, q)) * 100.0);
     else ImGui::Text("%s", gearEffectText(slot, item, q).c_str());
+    if (c && c->wear[slot]) ImGui::TextColored(c->wear[slot] > 60 ? ImVec4(1, 0.5f, 0.4f, 1) : ImVec4(0.9f, 0.8f, 0.5f, 1), "Worn: %d%% (works at x%.2f; a workshop can mend it)", int(c->wear[slot]), double(condMul(*c, slot)));
     if (c && rune && slot == SL_WEAPON) ImGui::TextWrapped("%s", kRuneWeaponHelp[rune]);
     if (c && rune && slot == SL_ARMOR) ImGui::TextWrapped("%s", kRuneArmorHelp[rune]);
     if (c && !w.canUse(*c, item)) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "%s", itemDoctrine(item) == DO_ARCANE ? "Needs a calling or a quick mind (55+)" : "Needs a quick mind (40+)");
@@ -69,6 +70,11 @@ void drawPaperDoll(World& w, Creature& c, float scale) {
         dl->AddRectFilled(a, b, IM_COL32(26, 28, 36, 230), 4.f);
         const ImU32 qc = drawGearIcon(dl, s, item, q, {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f}, cell - 8 * scale);
         dl->AddRect(a, b, item ? qc : IM_COL32(70, 74, 88, 255), 4.f, 0, item ? 2.f : 1.f);
+        if (item && c.wear[s]) { // condition: a bar along the top edge, green when sound and red when about to break
+            const float f = 1.f - float(c.wear[s]) / 100.f;
+            dl->AddRectFilled({a.x + 3 * scale, a.y + 3 * scale}, {b.x - 3 * scale, a.y + 6 * scale}, IM_COL32(20, 20, 26, 220));
+            dl->AddRectFilled({a.x + 3 * scale, a.y + 3 * scale}, {a.x + 3 * scale + (cell - 6 * scale) * f, a.y + 6 * scale}, f > 0.6f ? IM_COL32(110, 200, 100, 255) : f > 0.3f ? IM_COL32(230, 190, 70, 255) : IM_COL32(220, 80, 70, 255));
+        }
         if (item) // tier pips along the bottom edge
             for (int t = 0; t <= itemTier(item); ++t) dl->AddRectFilled({a.x + 4 * scale + float(t) * 5 * scale, b.y - 6 * scale}, {a.x + 7 * scale + float(t) * 5 * scale, b.y - 3 * scale}, qc);
         if (ImGui::IsMouseHoveringRect(a, b)) itemTip(w, &c, s, item, q, seedOf(c, s), s == SL_WEAPON ? c.rune : s == SL_ARMOR ? c.arune : 0);

@@ -132,11 +132,25 @@ float World::gearMod(const Creature& c, int fx) const {
     if (!any || !isFolk(c.kind)) return 0.f;
     float m = 0.f;
     for (int s = 0; s < EXTRA_SLOTS; ++s)
-        if (c.gear[s]) m += gearMag(s + 2, c.gear[s], c.gq[s], fx);
+        if (c.gear[s]) m += gearMag(s + 2, c.gear[s], c.gq[s], fx) * condMul(c, s + 2);
     return m;
 }
 
-float World::guardOf(const Creature& c) const { return std::min(0.85f, armorGuard(c.armor, c.aq) + gearMod(c, GF_GUARD)); }
+float World::guardOf(const Creature& c) const { return std::min(0.85f, armorGuard(c.armor, c.aq) * condMul(c, SL_ARMOR) + gearMod(c, GF_GUARD)); }
+
+void World::wearItem(Creature& c, int slot, int amount) {
+    if (!itemOf(c, slot)) return;
+    uint8_t& w = c.wear[slot];
+    w = uint8_t(std::min(100, int(w) + amount));
+    if (w < 100) return;
+    const int item = itemOf(c, slot), q = qualOf(c, slot);
+    if (q >= Q_RARE) addLog(nameOf(c) + "'s " + gearLabel(slot, item, q, seedOf(c, slot), 0) + " broke", c.x, c.y);
+    if (q >= Q_EPIC) noteEvent(slot, item, q, seedOf(c, slot), "Broke in the hands of " + nameOf(c), 3, c.id);
+    itemRef(c, slot) = 0, qualRef(c, slot) = 0, seedRef(c, slot) = 0, w = 0;
+    if (slot == SL_WEAPON) c.rune = 0;
+    if (slot == SL_ARMOR) c.arune = 0;
+    ++gs.broken;
+}
 
 void World::gearHeal(Creature& c) {
     if (const float h = gearMod(c, GF_REGEN); h > 0.f) {
@@ -178,7 +192,7 @@ void World::noteMake(int slot, int item, int q, uint16_t seed, uint32_t maker, u
 }
 
 void World::equip(Creature& c, int slot, int item, int q, uint16_t seed, const char* how) {
-    itemRef(c, slot) = uint8_t(item), qualRef(c, slot) = uint8_t(q), seedRef(c, slot) = seed;
+    itemRef(c, slot) = uint8_t(item), qualRef(c, slot) = uint8_t(q), seedRef(c, slot) = seed, c.wear[slot] = 0;
     if (slot == SL_WEAPON) c.rune = 0;
     if (slot == SL_ARMOR) c.arune = 0;
     if (q >= Q_EPIC) noteEvent(slot, item, q, seed, std::string(how) + " " + nameOf(c), 0, c.id);
@@ -339,6 +353,20 @@ static void villageGear(World& w, Pass& pass) {
             w.equip(*pick, st.slot, st.item, st.q, st.seed, "Issued from the stores of the workshop to");
             si = 0; // the stock changed: look again
             if (g.stock.size() > 14) break;
+        }
+        // 1b. the workshop mends worn kit (a little stone each), and sells off surplus stock
+        if (g.shops) {
+            for (Creature* c : people)
+                for (int s = 0; s < SL_COUNT; ++s)
+                    if (c->wear[s] && itemOf(*c, s) && v.stone >= 2.f && w.rng.chance(0.3f * float(g.shops))) c->wear[s] = uint8_t(std::max(0, int(c->wear[s]) - 8)), v.stone -= 0.4f, ++w.gs.mended;
+            while (g.stock.size() > 10) { // too many pieces on the shelf: the plainest is sold for stone
+                size_t worst = 0;
+                for (size_t si = 1; si < g.stock.size(); ++si)
+                    if (gearScore(g.stock[si].slot, g.stock[si].item, g.stock[si].q) < gearScore(g.stock[worst].slot, g.stock[worst].item, g.stock[worst].q)) worst = si;
+                v.stone += 5.f + 4.f * float(g.stock[worst].q);
+                g.stock.erase(g.stock.begin() + long(worst));
+                ++w.gs.sold;
+            }
         }
         // 2. heirlooms of fallen trinket-bearers
         for (size_t hi = 0; hi < w.heirlooms.size(); ++hi) {

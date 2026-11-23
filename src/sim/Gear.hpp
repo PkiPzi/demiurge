@@ -48,6 +48,7 @@ struct GearState {
     std::vector<VGear> vg;
     std::vector<Notable> notables;
     int32_t crafted = 0, dropped = 0, looted = 0, traded = 0, scrapped = 0;
+    int32_t broken = 0, mended = 0, sold = 0; // worn out and lost, repaired at a workshop, surplus sold off
 };
 
 template <class A> void archiveGear(A& a, GearState& g) {
@@ -57,7 +58,7 @@ template <class A> void archiveGear(A& a, GearState& g) {
         a.pod(n.slot), a.pod(n.item), a.pod(n.q), a.pod(n.state), a.pod(n.seed), a.pod(n.village), a.pod(n.maker), a.pod(n.holder), a.pod(n.made);
         a.each(n.notes, [&](std::string& s) { a.str(s); });
     });
-    a.pod(g.crafted), a.pod(g.dropped), a.pod(g.looted), a.pod(g.traded), a.pod(g.scrapped);
+    a.pod(g.crafted), a.pod(g.dropped), a.pod(g.looted), a.pod(g.traded), a.pod(g.scrapped), a.pod(g.broken), a.pod(g.mended), a.pod(g.sold);
 }
 
 // Item facts (Gear.cpp). Slot 0 and 1 are weapon and armour, whose numbers live in Arms.cpp.

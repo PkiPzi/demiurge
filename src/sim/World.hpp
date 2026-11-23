@@ -195,7 +195,10 @@ struct Creature {
     uint8_t cd[3];         // a sorcerer's spell cooldowns, in casts
     uint8_t gear[EXTRA_SLOTS], gq[EXTRA_SLOTS]; // helm, boots, ring, amulet: item ids and Quality (Gear.hpp)
     uint16_t gseed[EXTRA_SLOTS];
+    uint8_t wear[6];       // condition of the six slots, 0 new .. 100 broken (Gear.cpp: fights wear it, workshops mend it)
 };
+// How well an item still works: 1 when new, 0.6 when about to break (Creature::wear).
+inline float condMul(const Creature& c, int s) { return 1.f - 0.4f * float(c.wear[s]) / 100.f; }
 // A creature's item in any of the six slots (0 weapon, 1 armour, 2-5 helm, boots, ring, amulet).
 inline uint8_t& itemRef(Creature& c, int s) { return s == SL_WEAPON ? c.weapon : s == SL_ARMOR ? c.armor : c.gear[s - 2]; }
 inline uint8_t& qualRef(Creature& c, int s) { return s == SL_WEAPON ? c.wq : s == SL_ARMOR ? c.aq : c.gq[s - 2]; }
@@ -597,6 +600,7 @@ struct World {
     void gearOnDeath(Creature& c);                         // the fallen leave their kit as loot (or as heirlooms)
     bool takeCraftJob(Creature& c, Village& v);            // an idle villager goes to the workshop
     void craftWork(Creature& c, Village& v);               // one working step of a craftsman
+    void wearItem(Creature& c, int slot, int amount);       // wear and tear; at 100 the item breaks
     void gearHeal(Creature& c);                            // regeneration amulets, every 32 ticks
     void equip(Creature& c, int slot, int item, int q, uint16_t seed, const char* how); // puts an item on, with its history
     void noteMake(int slot, int item, int q, uint16_t seed, uint32_t maker, uint16_t village, const std::string& how); // an epic or legendary item gets a history
