@@ -31,6 +31,31 @@ CTraits World::inherit(CTraits a, CTraits b) {
     return addTraits(0, t);
 }
 
+void synergize(Subspecies& s) {
+    s.gold = s.weak = 0;
+    for (uint8_t& l : s.loci)
+        if (l && (l > GENES || !(s.genes >> (l - 1) & 1))) l = 0; // a gene the strain lost leaves its cell
+    for (int y = 0; y < LOCI_H; ++y)
+        for (int x = 0; x < LOCI_W; ++x) {
+            const int g = s.loci[y * LOCI_W + x] - 1;
+            if (g < 0 || !kGenes[g].good) continue;
+            static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+            int neighbours = 0, matching = 0;
+            bool weakened = false;
+            for (int side = 0; side < 4; ++side) {
+                const int nx = x + dx[side], ny = y + dy[side];
+                if (nx < 0 || ny < 0 || nx >= LOCI_W || ny >= LOCI_H) continue; // the edge of the chromosome asks for nothing
+                const int n = s.loci[ny * LOCI_W + nx] - 1;
+                if (n < 0) continue;
+                ++neighbours;
+                weakened |= !kGenes[n].good;
+                matching += geneNode(g, side) == geneNode(n, (side + 2) & 3);
+            }
+            if (weakened) s.weak |= 1u << g;
+            else if (neighbours && matching == neighbours) s.gold |= 1u << g;
+        }
+}
+
 int World::strainFrom(const Creature& parent, uint32_t genes, CTraits traits) {
     if (subspecies.size() >= 200 || parent.kind >= K_COUNT) return 0;
     static const struct { const char* name; uint8_t r, g, b; } looks[] = {

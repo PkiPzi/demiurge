@@ -1,6 +1,8 @@
 #include "app/GeneUi.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+#include <random>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -281,6 +283,7 @@ void drawCreatureTraitEditor(World& w, bool& open, float scale, uint32_t selecte
 
 bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, float& fx, float& fy, uint32_t& pick, bool& wantTraits) {
     static int cur = -1, kindFilter = -1, lastSel = -1;
+    if (cur < 0 && std::getenv("DM_STRAIN0") && !w.subspecies.empty()) cur = 0; // test aid: open on the first strain
     static char filter[40] = "", nameBuf[48] = "";
     static int named = -2, dissolveArm = -1;
     bool jump = false;
@@ -372,6 +375,82 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
         ImGui::Text("Traits it hands down:");
         ImGui::SameLine();
         if (!traitIconRow(w, sp.traits, scale)) ImGui::TextDisabled("none");
+        ImGui::Separator();
+        { // the chromosome: lay genes out on the grid; matching side colours make a gene golden, a harmful neighbour weakens it
+            synergize(sp);
+            int gold = 0, weak = 0, placed = 0;
+            for (int g = 0; g < GENES; ++g) gold += sp.gold >> g & 1, weak += sp.weak >> g & 1;
+            for (uint8_t l : sp.loci) placed += l != 0;
+            ImGui::TextDisabled("Chromosome: %d of %d genes placed, %d golden (double bonus), %d weakened (half)", placed, __builtin_popcount(sp.genes), gold, weak);
+            ImGui::SetItemTooltip("Each gene has a colour on all four sides. A good gene whose neighbours all match the colour on the touching side turns golden and gives twice its bonus. Next to a harmful gene it gives only half. Click a cell to place or lift a gene.");
+            static const ImU32 nodeCol[4] = {IM_COL32(230, 80, 70, 255), IM_COL32(240, 210, 70, 255), IM_COL32(90, 200, 100, 255), IM_COL32(80, 150, 240, 255)};
+            const float cell = 44 * scale, gap = 3 * scale;
+            const ImVec2 o = ImGui::GetCursorScreenPos();
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            ImGui::Dummy({float(LOCI_W) * (cell + gap), float(LOCI_H) * (cell + gap)});
+            static int pickCell = -1;
+            for (int y = 0; y < LOCI_H; ++y)
+                for (int x = 0; x < LOCI_W; ++x) {
+                    const int i = y * LOCI_W + x, g = sp.loci[i] - 1;
+                    const ImVec2 a(o.x + float(x) * (cell + gap), o.y + float(y) * (cell + gap)), b(a.x + cell, a.y + cell);
+                    const bool gl = g >= 0 && (sp.gold >> g & 1), wk = g >= 0 && (sp.weak >> g & 1);
+                    dl->AddRectFilled(a, b, gl ? IM_COL32(70, 58, 24, 255) : wk ? IM_COL32(60, 28, 28, 255) : IM_COL32(28, 32, 42, 255));
+                    dl->AddRect(a, b, gl ? IM_COL32(255, 214, 90, 255) : wk ? IM_COL32(220, 90, 80, 255) : IM_COL32(74, 80, 98, 255), 0, 0, gl || wk ? 2.f : 1.f);
+                    if (g >= 0) {
+                        char nm[64];
+                        PixelBuildings::instance().drawIcon(dl, geneIconName(g, nm, sizeof nm), {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f}, cell - 16 * scale);
+                        const float m = cell * 0.5f, s = 5 * scale;
+                        dl->AddRectFilled({a.x + m - s, a.y}, {a.x + m + s, a.y + s}, nodeCol[geneNode(g, SIDE_UP)]);
+                        dl->AddRectFilled({b.x - s, a.y + m - s}, {b.x, a.y + m + s}, nodeCol[geneNode(g, SIDE_RIGHT)]);
+                        dl->AddRectFilled({a.x + m - s, b.y - s}, {a.x + m + s, b.y}, nodeCol[geneNode(g, SIDE_DOWN)]);
+                        dl->AddRectFilled({a.x, a.y + m - s}, {a.x + s, a.y + m + s}, nodeCol[geneNode(g, SIDE_LEFT)]);
+                    }
+                    ImGui::SetCursorScreenPos(a);
+                    ImGui::PushID(i);
+                    if (ImGui::InvisibleButton("##loc", {cell, cell})) {
+                        if (g >= 0) sp.loci[i] = 0;
+                        else pickCell = i, ImGui::OpenPopup("##placegene");
+                    }
+                    if (g >= 0 && ImGui::IsItemHovered()) geneTip(g);
+                    ImGui::PopID();
+                }
+            ImGui::SetCursorScreenPos({o.x, o.y + float(LOCI_H) * (cell + gap)});
+            if (ImGui::BeginPopup("##placegene")) {
+                bool any = false;
+                for (int g = 0; g < GENES; ++g) {
+                    if (!(sp.genes >> g & 1)) continue;
+                    bool used = false;
+                    for (uint8_t l : sp.loci) used |= l == g + 1;
+                    if (used) continue;
+                    any = true;
+                    if (ImGui::Selectable(kGenes[g].name)) sp.loci[size_t(pickCell)] = uint8_t(g + 1), ImGui::CloseCurrentPopup();
+                }
+                if (!any) ImGui::TextDisabled("Every gene of this strain is already placed.");
+                ImGui::EndPopup();
+            }
+            if (ImGui::Button(ICON_RANDOM "  Auto-arrange")) { // many random layouts, keep the one with the most golden genes and the fewest weakened
+                std::vector<int> have;
+                for (int g = 0; g < GENES; ++g)
+                    if (sp.genes >> g & 1) have.push_back(g);
+                Subspecies best = sp, tryS = sp;
+                int bestScore = -1000;
+                std::mt19937 rng(uint32_t(cur) * 7919u + uint32_t(have.size()));
+                for (int it = 0; it < 4000 && !have.empty(); ++it) {
+                    std::fill(std::begin(tryS.loci), std::end(tryS.loci), uint8_t(0));
+                    std::vector<int> cells(LOCI);
+                    for (int c2 = 0; c2 < LOCI; ++c2) cells[size_t(c2)] = c2;
+                    std::shuffle(cells.begin(), cells.end(), rng);
+                    for (size_t k = 0; k < have.size() && k < size_t(LOCI); ++k) tryS.loci[cells[k]] = uint8_t(have[k] + 1);
+                    synergize(tryS);
+                    const int score = 3 * __builtin_popcount(tryS.gold) - 4 * __builtin_popcount(tryS.weak);
+                    if (score > bestScore) bestScore = score, best = tryS;
+                }
+                if (!have.empty()) std::copy(std::begin(best.loci), std::end(best.loci), std::begin(sp.loci));
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Clear the chromosome")) std::fill(std::begin(sp.loci), std::end(sp.loci), uint8_t(0));
+            synergize(sp);
+        }
         ImGui::Separator();
         ImGui::TextDisabled("Genes (click to switch on or off; they act on every member at once)");
         const float avail = ImGui::GetContentRegionAvail().x;

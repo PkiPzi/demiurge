@@ -102,6 +102,13 @@ inline float modSum(CTraits t, float CrMods::*f) {
     while (t) v += kTraits[__builtin_ctzll(t)].m.*f, t &= t - 1;
     return v;
 }
+// Chromosome: a strain's genes can be laid out on a grid of loci. Every gene has a colour on each of its four sides (red, yellow, green, blue); a good gene
+// whose neighbours all show the same colour on the touching sides, with at least one neighbour, turns golden and gives double its bonus; next to a harmful
+// gene it is weakened to half. (World::synergize in GeneFx.cpp works it out.)
+constexpr int LOCI_W = 6, LOCI_H = 4, LOCI = LOCI_W * LOCI_H;
+enum Side : uint8_t { SIDE_UP, SIDE_RIGHT, SIDE_DOWN, SIDE_LEFT };
+inline int geneNode(int gene, int side) { return int(((uint32_t(gene) + 7u) * 2654435761u >> (side * 5 + 3)) & 3u); }
+
 inline float geneProd(uint32_t g, float CrMods::*f) {
     float v = 1.f;
     while (g) v *= kGenes[__builtin_ctz(g)].m.*f, g &= g - 1;

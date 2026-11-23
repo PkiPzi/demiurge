@@ -1210,6 +1210,33 @@ static int selfTest() {
         runScript(m, "fuzz 40 3");
         for (auto& c : m.cr) CHECK(c.x >= 0 && c.y >= 0 && c.x < float(m.W) && c.y < float(m.H));
     }
+    { // chromosome: matching side colours make golden genes, a harmful neighbour weakens, the bonus follows
+        int g1 = -1, g2 = -1, bad = -1;
+        for (int a = 0; a < GENES && g1 < 0; ++a)
+            for (int b2 = 0; b2 < GENES; ++b2)
+                if (a != b2 && kGenes[a].good && kGenes[b2].good && geneNode(a, SIDE_RIGHT) == geneNode(b2, SIDE_LEFT) && kGenes[a].m.life != 1.f) { g1 = a, g2 = b2; break; }
+        for (int b2 = 0; b2 < GENES; ++b2) if (!kGenes[b2].good && b2 != g1 && b2 != g2) { bad = b2; break; }
+        CHECK(g1 >= 0 && bad >= 0);
+        Subspecies sp;
+        sp.genes = (1u << g1) | (1u << g2) | (1u << bad);
+        synergize(sp);
+        CHECK(sp.gold == 0 && sp.weak == 0);
+        sp.loci[0] = uint8_t(g1 + 1), sp.loci[1] = uint8_t(g2 + 1);
+        synergize(sp);
+        CHECK((sp.gold >> g1 & 1) && (sp.gold >> g2 & 1));
+        const float plain = kGenes[g1].m.life, golden = strainProd(sp, &CrMods::life) / (kGenes[g2].m.life * (kGenes[bad].m.life));
+        CHECK(std::fabs(golden - plain * plain) < 1e-4f * std::max(1.f, plain * plain));
+        sp.loci[LOCI_W] = uint8_t(bad + 1); // below the first gene
+        synergize(sp);
+        CHECK((sp.weak >> g1 & 1) && !(sp.gold >> g1 & 1));
+        World cw;
+        cw.generate(48, 32, 77, false);
+        cw.subspecies.push_back(sp);
+        const std::string cf = "/tmp/demiurge-selftest-chrom.dmg";
+        World cl;
+        CHECK(cw.save(cf) && cl.load(cf) && cl.subspecies.size() == 1 && cl.subspecies[0].loci[1] == uint8_t(g2 + 1) && cl.subspecies[0].weak == sp.weak);
+        std::remove(cf.c_str());
+    }
     { // wear: blows chip kit, it works worse, breaks at 100 and is gone; a workshop mends it
         World g;
         g.generate(64, 48, 41, false);

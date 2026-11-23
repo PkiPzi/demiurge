@@ -137,7 +137,30 @@ struct Subspecies { // a strain that branched off: its own look, inherited trait
     CTraits traits = 0; // handed to every newborn of the strain
     uint32_t genes = 0;  // GN_* strain-wide qualities
     std::string name;
+    uint8_t loci[LOCI] = {}; // the chromosome: gene index + 1 in each cell, 0 = empty (saved)
+    uint32_t gold = 0, weak = 0; // genes that are golden (double bonus) or weakened (half): worked out from the loci, not saved
 };
+void synergize(Subspecies& s); // recomputes gold and weak from the loci (clears loci of genes the strain no longer has)
+// A strain's multiplier for one channel, with golden and weakened genes counted.
+inline float strainProd(const Subspecies& s, float CrMods::*f) {
+    float v = 1.f;
+    for (uint32_t g = s.genes; g; g &= g - 1) {
+        const int i = __builtin_ctz(g);
+        float m = kGenes[i].m.*f;
+        if (s.gold >> i & 1) m *= m;
+        else if (s.weak >> i & 1) m = std::sqrt(m);
+        v *= m;
+    }
+    return v;
+}
+inline float strainSum(const Subspecies& s, float CrMods::*f) {
+    float v = 0.f;
+    for (uint32_t g = s.genes; g; g &= g - 1) {
+        const int i = __builtin_ctz(g);
+        v += (kGenes[i].m.*f) * (s.gold >> i & 1 ? 2.f : s.weak >> i & 1 ? 0.5f : 1.f);
+    }
+    return v;
+}
 
 // Arms and arcana. Every realm fights with martial kit (tied to its age), and may also master technology (crossbows to repeating rifles) or sorcery
 // (hedge staves to archmage's staves). An item id is 1 + doctrine * 4 + tier; 0 is nothing.
@@ -459,8 +482,8 @@ struct World {
     void resetGenes();
     uint32_t genesOf(const Creature& c) const { return c.sub && c.sub <= subspecies.size() ? subspecies[c.sub - 1].genes : 0; }
     bool has(const Creature& c, CTraits t) const { return (c.traits & t) || (c.sub && (impliedTraits(genesOf(c)) & t)); } // a trait of its own, or one its strain's genes imply
-    float mod(const Creature& c, float CrMods::*f) const { return (c.traits ? modProd(c.traits, f) : 1.f) * (c.sub ? geneProd(genesOf(c), f) : 1.f); } // product of every trait's and gene's multiplier
-    float joyMod(const Creature& c) const { return (c.traits ? modSum(c.traits, &CrMods::joy) : 0.f) + (c.sub ? geneSum(genesOf(c), &CrMods::joy) : 0.f); }
+    float mod(const Creature& c, float CrMods::*f) const { return (c.traits ? modProd(c.traits, f) : 1.f) * (c.sub && c.sub <= subspecies.size() ? strainProd(subspecies[c.sub - 1], f) : 1.f); } // product of every trait's and gene's multiplier
+    float joyMod(const Creature& c) const { return (c.traits ? modSum(c.traits, &CrMods::joy) : 0.f) + (c.sub && c.sub <= subspecies.size() ? strainSum(subspecies[c.sub - 1], &CrMods::joy) : 0.f); }
     float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * mod(c, &CrMods::hp); }
     float atkMul(const Creature& c) const; // traits and genes that change the damage it deals (Strong, Berserker, ...)
     float defMul(const Creature& c) const { return mod(c, &CrMods::def); } // and what it takes
