@@ -16,6 +16,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
+    if (p >= GP_LOOTDROP) return gearPower(p, cx, cy, r);
     if (p >= PW_HOT) return worldPower(p, cx, cy, r); // Extras: weather, plagues, roads, cataclysms, map tools
     auto disc = [&](int rad, auto&& f) { // f(tile index, squared distance)
         for (int y = cy - rad; y <= cy + rad; ++y)
@@ -285,17 +286,9 @@ void World::power(Power p, int cx, int cy, int r) {
         case P_MUSE: each(float(r), [](Creature& c) { c.st[ST_INSPIRED] = 1500; c.joy = uint8_t(std::min(100, c.joy + 20)); }), addFx(FX_SPARK, float(cx), float(cy), float(r)); break;
         case P_VENOM: each(float(r), [](Creature& c) { c.st[ST_POISON] = 900; }), addFx(FX_ACID, float(cx), float(cy), float(r)); break;
         case P_HEX: each(float(r), [](Creature& c) { c.st[ST_CURSE] = 1500; c.joy = uint8_t(std::max(0, int(c.joy) - 25)); }), addFx(FX_DUST, float(cx), float(cy), float(r)); break;
-        case P_LOOT: // loot rain: everyone under the brush finds a weapon and armour, any doctrine, mostly ordinary but sometimes epic
+        case P_LOOT: // loot rain: everyone under the brush finds a full kit (all six slots), any doctrine, mostly ordinary but sometimes epic
             each(float(r), [&](Creature& c) {
-                if (!isFolk(c.kind)) return;
-                for (int slot = 0; slot < 2; ++slot) {
-                    const int item = 1 + rng.below(DO_COUNT) * 4 + rng.below(4);
-                    const float roll = rng.range(0.f, 1.f);
-                    (slot ? c.armor : c.weapon) = uint8_t(item);
-                    (slot ? c.arune : c.rune) = 0;
-                    (slot ? c.aq : c.wq) = roll < 0.01f ? Q_LEGEND : roll < 0.07f ? Q_EPIC : roll < 0.2f ? Q_RARE : roll < 0.45f ? Q_FINE : Q_COMMON;
-                    (slot ? c.aseed : c.wseed) = uint16_t(rng.below(65536));
-                }
+                if (isFolk(c.kind)) giveRandomKit(c);
             });
             addFx(FX_SPARK, float(cx), float(cy), float(r) + 1.f);
             break;

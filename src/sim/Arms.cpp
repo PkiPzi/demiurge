@@ -70,6 +70,7 @@ void World::outfit(Creature& c, Village& v) {
                     have = heirlooms[i].item, haveQ = heirlooms[i].q, haveSeed = heirlooms[i].seed;
                     heirlooms.erase(heirlooms.begin() + long(i));
                     addLog(nameOf(c) + " of " + v.name + " took up " + itemLabel(have, haveQ, haveSeed, slot), c.x, c.y);
+                    noteEvent(slot, have, haveQ, haveSeed, "Taken up as an heirloom by " + nameOf(c), 0, c.id);
                     return;
                 }
         const float wT = k.tech ? 1.5f * float(k.tech) * (k.focus == 1 ? 1.5f : 1.f) : 0.f;
@@ -84,12 +85,13 @@ void World::outfit(Creature& c, Village& v) {
         const bool better = !have || (slot ? armorGuard(item, 0) > armorGuard(have, haveQ) * 1.02f : weaponPower(item, 0) > weaponPower(have, haveQ) * 1.02f);
         if (!better || v.arms < cost) continue;
         v.arms -= cost;
-        const float lk = 1.f + float(v.gear() + v.forges) + float(c.warfare) / 100.f + std::min(3.f, v.rare / 15.f); // forges, fighters and rare metals all help the odds
+        const float lk = 1.f + float(v.gear() + v.forges + (v.id < gs.vg.size() ? gs.vg[v.id].shops : 0)) + float(c.warfare) / 100.f + std::min(3.f, v.rare / 15.f); // forges, fighters and rare metals all help the odds
         v.rare = std::max(0.f, v.rare - 1.f);
         const float roll = rng.range(0.f, 1.f);
         const uint8_t q = roll < 0.0006f * lk ? Q_LEGEND : roll < 0.006f * lk ? Q_EPIC : roll < 0.04f * lk ? Q_RARE : roll < 0.18f * lk ? Q_FINE : Q_COMMON;
         have = uint8_t(item), haveQ = q, haveSeed = uint16_t(rng.below(65536));
         (slot ? c.arune : c.rune) = uint8_t(k.arcana >= 2 && q >= Q_RARE && rng.chance(0.3f) ? 1 + rng.below(RU_COUNT - 1) : 0); // fine kit from a realm of rune-craft may come graved
+        if (q >= Q_EPIC) noteMake(slot, item, q, haveSeed, 0, v.id, "Forged in " + v.name + " and given to " + nameOf(c));
         if (q >= Q_EPIC) addLog(nameOf(c) + " of " + v.name + " was given " + itemLabel(have, haveQ, haveSeed, slot), c.x, c.y);
     }
 }
@@ -103,7 +105,7 @@ void World::researchAll() {
         if (c.dead || !isFolk(c.kind) || c.age < kinds[c.kind].adultAge) continue;
         const uint16_t kid = kingdomOf(c);
         if (!kid) continue;
-        intelSum[kid] += float(c.intel), sorcerers[kid] += c.calling != 0;
+        intelSum[kid] += float(c.intel) + gearMod(c, GF_INTEL), sorcerers[kid] += c.calling != 0;
     }
     std::vector<float> machinery(kingdoms.size() + 1, 0.f), lore(kingdoms.size() + 1, 0.f);
     for (auto& v : villages) {

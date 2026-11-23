@@ -50,7 +50,7 @@ Creature* World::later(Kind k, float x, float y) {
 }
 
 bool World::strike(Creature& c, Creature& prey, float hit) {
-    hurt(prey, isFolk(prey.kind) && prey.armor ? hit * (1.f - armorGuard(prey.armor, prey.aq)) : hit);
+    hurt(prey, isFolk(prey.kind) && prey.armor ? hit * (1.f - guardOf(prey)) : hit);
     if (c.traits & TR_VENOM) prey.st[ST_POISON] = std::max<uint16_t>(prey.st[ST_POISON], 300);
     addFx(FX_HIT, prey.x, prey.y, 0);
     if (c.kind == K_DRAGON || c.kind == K_DRAKE)

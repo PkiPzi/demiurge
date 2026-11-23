@@ -800,7 +800,7 @@ void World::thinkFolk(Creature& c) {
     const bool adult = c.age >= k.adultAge;
     if (adult && !v->planned && ((tick + c.id) & 63) == 0) outfit(c, *v);
     Creature* foe = nullptr;
-    const float sight = k.sight + (v->radars ? 4.f : 0.f); // a radar tower extends everyone's sight
+    const float sight = k.sight + (v->radars ? 4.f : 0.f) + gearMod(c, GF_SIGHT); // a radar tower extends everyone's sight
     float bd = sight * sight;
     auto consider = [&](Creature& o) {
         float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
@@ -824,9 +824,9 @@ void World::thinkFolk(Creature& c) {
             addFx(FX_HIT, foe->x, foe->y, 0);
             if (c.traits & TR_VENOM) foe->st[ST_POISON] = std::max<uint16_t>(foe->st[ST_POISON], 300);
             const bool alien = c.weapon && itemDoctrine(c.weapon) == DO_ALIEN;
-            const float guard = (isFolk(foe->kind) ? armorGuard(foe->armor, foe->aq) : 0.f) * (alien && itemTier(c.weapon) == 3 ? 0.5f : 1.f); // disintegrators eat through armour
+            const float guard = (isFolk(foe->kind) ? guardOf(*foe) : 0.f) * (alien && itemTier(c.weapon) == 3 ? 0.5f : 1.f); // disintegrators eat through armour
             const float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * dmgMul(c) * k.attack * (c.traits & TR_STRONG ? 1.4f : 1.f) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
-                              (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * (1.f + float(c.warfare) / 200.f) * (1.f - guard);
+                              (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (rng.chance(gearMod(c, GF_CRIT)) ? 2.f : 1.f);
             foe->hp -= dmg;
             if (c.rune || (isFolk(foe->kind) && foe->arune)) runeStrike(c, *foe, dmg);
             if (rng.chance(0.01f)) c.warfare = uint8_t(std::min(100, c.warfare + 1)); // practice
@@ -905,6 +905,7 @@ void World::thinkFolk(Creature& c) {
             }
             return;
         }
+        case J_CRAFT: craftWork(c, *v); return;
         case J_HOME:
             c.follow = v->id;
             if (hd < 2.5f) {
@@ -955,6 +956,7 @@ void World::thinkFolk(Creature& c) {
         c.job = J_SOLDIER;
         return;
     }
+    if (takeCraftJob(c, *v)) return;
     Job want = v->food < v->pop * 3 + 6 ? J_FOOD : v->wood < 30 ? J_WOOD : v->stone < 100 && rng.chance(0.4f) ? J_STONE : J_FOOD;
     if (want == J_FOOD && v->wood < 8 && rng.chance(0.4f)) want = J_WOOD;
     auto go = [&](int x, int y) { c.tx = x + 0.5f, c.ty = y + 0.5f, c.job = want, c.follow = 0; };

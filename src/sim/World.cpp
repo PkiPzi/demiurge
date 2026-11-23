@@ -588,7 +588,7 @@ void World::think(Creature& c) {
         if (prey) {
             c.tx = prey->x, c.ty = prey->y;
             if (bd < 1.5f * 1.5f) {
-                hurt(*prey, isFolk(prey->kind) && prey->armor ? hit * (1.f - armorGuard(prey->armor, prey->aq)) : hit); // armour turns monsters' blows too
+                hurt(*prey, isFolk(prey->kind) && prey->armor ? hit * (1.f - guardOf(*prey)) : hit); // armour turns monsters' blows too
                 if (c.traits & TR_VENOM) prey->st[ST_POISON] = std::max<uint16_t>(prey->st[ST_POISON], 300);
                 if (isFolk(prey->kind) && prey->arune) runeStrike(c, *prey, hit);
                 addFx(FX_HIT, prey->x, prey->y, 0);
@@ -675,7 +675,7 @@ void World::move(Creature& c) {
     }
     float dx = c.tx - c.x, dy = c.ty - c.y, d = std::sqrt(dx * dx + dy * dy);
     if (d < 0.05f) return;
-    float sp = k.speed * (c.traits & TR_SWIFT ? 1.25f : c.traits & TR_SLOW ? 0.75f : 1.f) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f);
+    float sp = k.speed * (c.traits & TR_SWIFT ? 1.25f : c.traits & TR_SLOW ? 0.75f : 1.f) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f) * (1.f + gearMod(c, GF_SPEED));
     if (!k.aquatic && !k.flying) {
         int i = idx(int(c.x), int(c.y));
         if (tile[i] == T_FOREST) {
@@ -735,7 +735,8 @@ void World::step() {
         if (c.sick) c.hp -= mh / 800;
         if (c.mad) --c.mad;
         int ti = idx(int(c.x), int(c.y));
-        if (fire[ti] && !(c.traits & TR_FIREPROOF)) c.hp -= 3, c.st[ST_BURN] = std::max<uint16_t>(c.st[ST_BURN], 180);
+        const float resB = 1.f - std::min(0.9f, gearMod(c, GF_RESBURN)), resP = 1.f - std::min(0.9f, gearMod(c, GF_RESPOIS)); // boots, rings and amulets that shrug off fire and venom
+        if (fire[ti] && !(c.traits & TR_FIREPROOF)) c.hp -= 3 * resB, c.st[ST_BURN] = std::max<uint16_t>(c.st[ST_BURN], 180);
         if (tile[ti] == T_GLOW) c.st[ST_ENCHANT] = std::max<uint16_t>(c.st[ST_ENCHANT], 240);
         if (tile[ti] == T_BLIGHT && !c.st[ST_CURSE] && rng.chance(0.01f)) c.st[ST_CURSE] = 600;
         for (int sidx = 0; sidx < ST_COUNT; ++sidx)
@@ -743,11 +744,11 @@ void World::step() {
         if (c.st[ST_BURN]) {
             if (tile[ti] <= T_WATER) c.st[ST_BURN] = 0; // water puts it out
             else {
-                c.hp -= mh * 0.004f;
+                c.hp -= mh * 0.004f * resB;
                 if (rng.chance(0.015f)) ignite(int(c.x), int(c.y));
             }
         }
-        if (c.st[ST_POISON] && ((tick + c.id) & 31) == 0) c.hp -= mh * 0.02f;
+        if (c.st[ST_POISON] && ((tick + c.id) & 31) == 0) c.hp -= mh * 0.02f * resP;
         if (c.st[ST_ENCHANT] && c.hp < mh) c.hp += mh / 600;
         if (c.st[ST_CURSE]) c.food -= k.metab * 0.5f; // the cursed starve faster and do not mend
         if (((tick + c.id) & 31) == 0) { // mood
@@ -767,7 +768,7 @@ void World::step() {
             addFx(FX_SPARK, c.x, c.y, 1.6f);
             continue;
         }
-        if (c.hp <= 0 && (c.traits & TR_LUCKY) && rng.chance(0.6f)) { // a stroke of luck: a lethal blow, survived once
+        if (c.hp <= 0 && ((c.traits & TR_LUCKY) ? rng.chance(0.6f) : rng.chance(std::min(0.5f, gearMod(c, GF_LUCK))))) { // a stroke of luck: a lethal blow, survived once
             c.hp = mh * 0.3f, c.traits = uint16_t(c.traits & ~TR_LUCKY);
             addFx(FX_SPARK, c.x, c.y, 1.4f);
         }
@@ -857,6 +858,7 @@ void World::step() {
                 const uint8_t item = slot ? c.armor : c.weapon, q = slot ? c.aq : c.wq;
                 if (item && q >= Q_EPIC && c.village && heirlooms.size() < 80) heirlooms.push_back({c.village, item, q, uint8_t(slot), slot ? c.aseed : c.wseed});
             }
+            gearOnDeath(c);
             const Kingdom* dk = kingdom(kingdomOf(c));
             if (c.relic || (dk && dk->king == c.id && (dk->customs & CU_STATUES))) // a hero's people (or a Statue Lovers' king's) raise a statue
                 if (Village* hv = village(c.village); hv && !hv->planned && place(*hv, B_STATUE)) addLog("A statue of " + nameOf(c) + " was raised in " + hv->name, c.x, c.y);
@@ -874,6 +876,7 @@ void World::step() {
     stepCiv();
     stepHazards();
     extrasStep();
+    gearStep();
 }
 
 } // namespace dm

@@ -9,6 +9,7 @@
 #include "core/Random.hpp"
 #include "sim/Arcane.hpp"
 #include "sim/Extras.hpp"
+#include "sim/Gear.hpp"
 #include "sim/Traits.hpp"
 
 namespace dm {
@@ -31,7 +32,7 @@ constexpr uint64_t FOLK_MASK = ((1ull << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; /
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
 enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK, B_CIRCLE, B_FORGE, B_ARCHIVE, B_SHRINE, B_COUNT };
 enum BldWild : uint8_t { B_MOUND1 = 40, B_MOUND2, B_MOUND3, B_NEST }; // ant mound in three stages, and a dragon's nest (Beasts.cpp); a separate block so other building ids can keep appending above
-enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER };
+enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER, J_CRAFT };
 enum Carry : uint8_t { C_NONE, C_FOOD, C_WOOD, C_STONE };
 struct KindDef {
     const char* name;
@@ -193,7 +194,16 @@ struct Creature {
     uint16_t bound;        // a summoned guardian or spectre: the realm that bound it (0 = free)
     uint8_t rune, arune;   // RU_*: the rune graven on the weapon and on the armour
     uint8_t cd[3];         // a sorcerer's spell cooldowns, in casts
+    uint8_t gear[EXTRA_SLOTS], gq[EXTRA_SLOTS]; // helm, boots, ring, amulet: item ids and Quality (Gear.hpp)
+    uint16_t gseed[EXTRA_SLOTS];
 };
+// A creature's item in any of the six slots (0 weapon, 1 armour, 2-5 helm, boots, ring, amulet).
+inline uint8_t& itemRef(Creature& c, int s) { return s == SL_WEAPON ? c.weapon : s == SL_ARMOR ? c.armor : c.gear[s - 2]; }
+inline uint8_t& qualRef(Creature& c, int s) { return s == SL_WEAPON ? c.wq : s == SL_ARMOR ? c.aq : c.gq[s - 2]; }
+inline uint16_t& seedRef(Creature& c, int s) { return s == SL_WEAPON ? c.wseed : s == SL_ARMOR ? c.aseed : c.gseed[s - 2]; }
+inline uint8_t itemOf(const Creature& c, int s) { return s == SL_WEAPON ? c.weapon : s == SL_ARMOR ? c.armor : c.gear[s - 2]; }
+inline uint8_t qualOf(const Creature& c, int s) { return s == SL_WEAPON ? c.wq : s == SL_ARMOR ? c.aq : c.gq[s - 2]; }
+inline uint16_t seedOf(const Creature& c, int s) { return s == SL_WEAPON ? c.wseed : s == SL_ARMOR ? c.aseed : c.gseed[s - 2]; }
 
 // Inherited qualities. Children get a mix of their parents' traits, now and then with a mutation.
 enum Trait : uint16_t {
@@ -577,6 +587,24 @@ struct World {
     void menageriePower(Power p, int cx, int cy, int r); // tame, horde, evolution, egg storm
     bool disguised(const Creature& c) const { return c.kind == K_MIMIC && c.cool == 0; } // a sleeping mimic passes for a chest: villagers do not hunt it
     void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
+    // Items, crafting and equipment slots (Gear.cpp)
+    GearState gs;
+    void gearStep();                                       // pickups, workshops, distribution, caravans, charisma
+    float gearMod(const Creature& c, int fx) const;        // what a person's helm, boots, ring and amulet give in one channel
+    float guardOf(const Creature& c) const;                // share of damage turned aside: armour plus the helm (never above 85%)
+    void gearOnDeath(Creature& c);                         // the fallen leave their kit as loot (or as heirlooms)
+    bool takeCraftJob(Creature& c, Village& v);            // an idle villager goes to the workshop
+    void craftWork(Creature& c, Village& v);               // one working step of a craftsman
+    void gearHeal(Creature& c);                            // regeneration amulets, every 32 ticks
+    void equip(Creature& c, int slot, int item, int q, uint16_t seed, const char* how); // puts an item on, with its history
+    void noteMake(int slot, int item, int q, uint16_t seed, uint32_t maker, uint16_t village, const std::string& how); // an epic or legendary item gets a history
+    void noteEvent(int slot, int item, int q, uint16_t seed, const std::string& line, int state, uint32_t holder);
+    void dropLoot(float x, float y, int slot, int item, int q, uint16_t seed);
+    void gearPower(int p, int cx, int cy, int r);          // loot drop, relic rain, full kit
+    void giveRandomKit(Creature& c);                       // loot rain: all six slots
+    bool gearValid() const;
+    bool placeShop(Village& v) { return place(v, Bld(B_WORKSHOP)); }
+    bool canUse(const Creature& c, int item) const;
     // Sorcery (Arcane.cpp)
     void runeStrike(Creature& att, Creature& def, float dmg); // weapon runes of the striker, armour runes of the struck
     void arcaneBuild(Village& v, Kingdom& realm);             // forges, summoning circles and archives: placed and put to work

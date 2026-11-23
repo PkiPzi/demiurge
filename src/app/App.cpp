@@ -27,6 +27,7 @@
 #include "app/CultureUi.hpp"
 #include "app/WorldUi.hpp"
 #include "app/TraitUi.hpp"
+#include "app/GearUi.hpp"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "sim/World.hpp"
@@ -205,7 +206,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_MYTHRIL, "Mythril", ICON_STAR, "Scatters mythril deposits. Deepwrights prize it double."},
      {TL_POWER, P_ADAMANT, "Adamantine", ICON_STAR, "Scatters adamantine, the finest metal: six times gold, double for Cinderfolk."},
      {TL_POWER, P_CLONE, "Clone rain", ICON_COPY, "Everyone under the brush gets a twin with the same traits, skills and kit."},
-     {TL_POWER, P_LOOT, "Loot rain", ICON_GIFT, "Everyone under the brush finds a weapon and armour, of any doctrine, sometimes epic or even legendary."},
+     {TL_POWER, P_LOOT, "Loot rain", ICON_GIFT, "Everyone under the brush finds a full kit (weapon, armour, helmet, boots, ring, amulet) of any doctrine, sometimes epic or even legendary."},
+     {TL_POWER, GP_LOOTDROP, "Loot drop", ICON_GIFT, "Scatters piles of kit on the ground in every slot: helmets, boots, rings, amulets, weapons and armour. Anyone who can use a piece and would gain by it picks it up."},
+     {TL_POWER, GP_RELICRAIN, "Relic rain", ICON_STAR, "A few epic and legendary pieces fall from the sky and lie where they land, each with a written history. Watch who finds them in the Armoury window."},
+     {TL_POWER, GP_FULLKIT, "Full kit", ICON_TROPHY, "Every adult under the brush is dressed in all six slots, in the best their realm can make, of fine to epic quality."},
      {TL_POWER, P_LEGEND, "Forge legend", ICON_STAR, "Arms the nearest person with a legendary weapon and armour of the highest tier."},
      {TL_POWER, P_MONOLITH, "Monolith", ICON_CUBE, "Raises a standing stone. With the monoliths law on it mutates and evolves creatures nearby."},
      {TL_POWER, P_FLOOD, "Flood", ICON_TINT, "The sea rises over low coast: beaches and lowland drown, houses wash away. Hills and peaks stay dry."},
@@ -276,6 +280,7 @@ struct App {
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
     bool showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false;
     int faithTab = -1;
+    bool showArmoury = false; ArmouryState armoury; // items, crafting and equipment (GearUi.cpp)
     bool showTraits = false; TraitEditorState traitEd; uint16_t lastSelK = 0, lastSelV = 0; uint32_t lastSelC = 0; // Trait editor (TraitUi.cpp) and the selection it last followed
     int rosterRealm = 0;
     bool showRecords = false, spectate = false, wantShot = false, gliding = false;
@@ -502,7 +507,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
-    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
+    showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
     return true;
@@ -819,6 +824,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_POWER: nm = (int(time * 4.f + n * 5.f) & 1) ? "b_power_1" : "b_power"; break;
                         case B_RADAR: nm = (int(time * 2.f + n * 3.f) & 1) ? "b_radar_1" : "b_radar"; break;
                         case B_WRECK: nm = (int(time * 5.f + n * 11.f) & 1) ? "b_wreck_1" : "b_wreck"; break;
+                        case B_WORKSHOP: nm = "b_workshop"; break;
                         case B_MOUND1: nm = "b_mound1"; break;
                         case B_MOUND2: nm = "b_mound2"; break;
                         case B_MOUND3: nm = "b_mound3"; break;
@@ -1215,6 +1221,7 @@ void App::drawWorld() {
             dl->AddRectFilled({p.x - s, p.y - s * 1.6f}, {p.x + s, p.y + s}, IM_COL32(int(150 * nt[0]), int(150 * nt[1]), int(160 * nt[2]), a), s * 0.9f, ImDrawFlags_RoundCornersTop);
         }
     }
+    if (!w.gs.loot.empty() && zoom >= 2.5f) drawLootPiles(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, time, ImGui::GetIO().DisplaySize); // piles of kit where people fell (GearUi.cpp)
     if (zoom < 4) // too far out for buildings: a flag marks each settlement, bigger for towns and cities
         for (const Village& v : w.villages) {
             if (!v.alive || v.planned) continue;
@@ -1934,7 +1941,6 @@ void App::drawUi() {
         ImGui::TextDisabled("%s, %.1f years old", c.age < k.adultAge ? "Young" : "Adult", c.age);
         if (c.kills) ImGui::SameLine(), ImGui::TextDisabled("  %d kill%s", c.kills, c.kills == 1 ? "" : "s");
         if (isFolk(c.kind)) { // skills and kit: both can be edited, the god's own gene splicing for one person
-            static const ImVec4 qcol[Q_COUNT] = {{0.72f, 0.74f, 0.78f, 1}, {0.45f, 0.85f, 0.5f, 1}, {0.4f, 0.65f, 1.f, 1}, {0.75f, 0.5f, 1.f, 1}, {1.f, 0.62f, 0.2f, 1}};
             auto skill = [&](const char* label, uint8_t& f) {
                 int x = f;
                 ImGui::SetNextItemWidth(130 * scale);
@@ -1942,10 +1948,7 @@ void App::drawUi() {
             };
             skill("Intellect", c.intel), skill("Warfare", c.warfare), skill("Stewardship", c.steward), skill("Diplomacy", c.dip);
             ImGui::SetItemTooltip("Intellect drives research, warfare hardens a fighter, stewardship helps a ruler, diplomacy talks, trades and holds a crown. Drag to edit.");
-            ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false, c.rune).c_str() : "No weapon");
-            if (c.weapon) ImGui::SetItemTooltip("%s %s, %s quality. Hits x%.2f, reach %.1f tiles.%s%s", kDoctrineNames[itemDoctrine(c.weapon)], "weapon", kQualityNames[std::min<int>(c.wq, Q_COUNT - 1)], weaponPower(c.weapon, c.wq), weaponRange(c.weapon), c.rune ? "\n" : "", c.rune ? kRuneWeaponHelp[c.rune] : "");
-            ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], ICON_CROSSHAIRS "  %s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true, c.arune).c_str() : "No armour");
-            if (c.armor) ImGui::SetItemTooltip("%s armour, %s quality. Turns aside %.0f%% of the damage.%s%s", kDoctrineNames[itemDoctrine(c.armor)], kQualityNames[std::min<int>(c.aq, Q_COUNT - 1)], armorGuard(c.armor, c.aq) * 100.f, c.arune ? "\n" : "", c.arune ? kRuneArmorHelp[c.arune] : "");
+            drawPaperDoll(w, c, scale); // all six slots with icons, effects and the history of great items (GearUi.cpp)
             if (ImGui::TreeNode("Edit kit")) {
                 static const char* items[] = {"Nothing", "Club", "Bronze sword", "Iron sword", "Steel blade", "Clockwork crossbow", "Powder musket", "Rifled carbine", "Repeating rifle", "Hedge staff", "Runeblade", "Stormstaff", "Archmage's staff", "Plasma pistol", "Shock carbine", "Pulse rifle", "Disintegrator"};
                 static const char* armors[] = {"Nothing", "Hide jerkin", "Bronze mail", "Iron plate", "Steel harness", "Padded vest", "Plated coat", "Composite armour", "Powered frame", "Charmed cloak", "Warded robe", "Runed mantle", "Aegis vestments", "Deflector vest", "Shield harness", "Reflector suit", "Phase armour"};
@@ -2043,6 +2046,7 @@ void App::drawUi() {
         ImGui::Text("People %d  (%d adults)", v->pop, v->adults);
         ImGui::Text("Houses %d   Farms %d", v->houses, v->farms);
         ImGui::Text("Food %.0f   Wood %.0f   Stone %.0f", v->food, v->wood, v->stone);
+        drawVillageGear(w, *v, scale);
         ImGui::Text("Armoury: %s  (%.0f)", v->gear() == 2 ? "forged arms" : v->gear() == 1 ? "iron kit" : "rough tools", v->arms);
         if (v->labs || v->plants || v->radars) ImGui::TextDisabled("Laboratory %d  Power plant %d  Radar %d%s", v->labs, v->plants, v->radars, v->alert ? "  (ALERT)" : "");
         ImGui::TextDisabled("Mined: gold %d  silver %d  mythril %d  adamantine %d", v->metal[0], v->metal[1], v->metal[2], v->metal[3]);
@@ -2136,6 +2140,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         ImGui::Checkbox(ICON_STAR "  Faiths and cultures", &showFaiths);
         ImGui::Checkbox(ICON_MAGIC "  Trait editor", &showTraits);
+        ImGui::Checkbox(ICON_CROSSHAIRS "  Armoury", &showArmoury);
         if (showStats) {
             auto plot = [&](const char* label, const std::vector<float>& h, ImU32 col) {
                 ImGui::PushStyleColor(ImGuiCol_PlotLines, col);
@@ -2329,7 +2334,7 @@ void App::drawUi() {
             for (const Creature& c : w.cr)
                 if (!c.dead && isFolk(c.kind) && c.age >= w.kinds[c.kind].adultAge && (ids[size_t(rosterRealm)] == 0 || w.kingdomOf(const_cast<Creature&>(c)) == ids[size_t(rosterRealm)])) rows.push_back({&c});
             ImGui::SameLine(), ImGui::TextDisabled("%zu adults", rows.size());
-            if (ImGui::BeginTable("roster", 11, ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit)) {
+            if (ImGui::BeginTable("roster", 12, ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit)) {
                 ImGui::TableSetupScrollFreeze(0, 1);
                 ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_NoSort, 120 * scale);
                 ImGui::TableSetupColumn("People", ImGuiTableColumnFlags_NoSort, 90 * scale);
@@ -2341,13 +2346,15 @@ void App::drawUi() {
                 ImGui::TableSetupColumn("Kills", 0, 54 * scale);
                 ImGui::TableSetupColumn("Weapon", 0, 250 * scale);
                 ImGui::TableSetupColumn("Armour", 0, 210 * scale);
+                ImGui::TableSetupColumn("Trinkets", 0, 104 * scale);
                 ImGui::TableSetupColumn("Rank", 0, 52 * scale);
                 ImGui::TableHeadersRow();
-                auto rank = [](const Creature& c) { return int(c.wq) * 3 + int(c.aq) * 3 + (c.weapon ? itemTier(c.weapon) + 1 : 0) + (c.armor ? itemTier(c.armor) + 1 : 0); };
+                auto trinkets = [](const Creature& c) { int n = 0; for (int s = 0; s < EXTRA_SLOTS; ++s) n += c.gear[s] ? c.gq[s] * 3 + itemTier(c.gear[s]) + 1 : 0; return n; };
+                auto rank = [&](const Creature& c) { return int(c.wq) * 3 + int(c.aq) * 3 + (c.weapon ? itemTier(c.weapon) + 1 : 0) + (c.armor ? itemTier(c.armor) + 1 : 0) + trinkets(c); };
                 if (ImGuiTableSortSpecs* sp = ImGui::TableGetSortSpecs()) {
                     const int col = sp->SpecsCount ? sp->Specs[0].ColumnIndex : 4;
                     const bool asc = sp->SpecsCount && sp->Specs[0].SortDirection == ImGuiSortDirection_Ascending;
-                    auto key = [&](const Creature& c) -> int { switch (col) { case 2: return int(c.age * 10); case 3: return c.intel; case 5: return c.steward; case 6: return c.dip; case 7: return c.kills; case 8: return c.wq * 100 + (c.weapon ? itemTier(c.weapon) * 10 + itemDoctrine(c.weapon) : 0); case 9: return c.aq * 100 + (c.armor ? itemTier(c.armor) * 10 + itemDoctrine(c.armor) : 0); case 10: return rank(c); default: return c.warfare; } };
+                    auto key = [&](const Creature& c) -> int { switch (col) { case 2: return int(c.age * 10); case 3: return c.intel; case 5: return c.steward; case 6: return c.dip; case 7: return c.kills; case 8: return c.wq * 100 + (c.weapon ? itemTier(c.weapon) * 10 + itemDoctrine(c.weapon) : 0); case 9: return c.aq * 100 + (c.armor ? itemTier(c.armor) * 10 + itemDoctrine(c.armor) : 0); case 10: return trinkets(c); case 11: return rank(c); default: return c.warfare; } };
                     std::stable_sort(rows.begin(), rows.end(), [&](const Row& x, const Row& y) { return asc ? key(*x.c) < key(*y.c) : key(*x.c) > key(*y.c); });
                 }
                 static const ImVec4 qcol[Q_COUNT] = {{0.72f, 0.74f, 0.78f, 1}, {0.45f, 0.85f, 0.5f, 1}, {0.4f, 0.65f, 1.f, 1}, {0.75f, 0.5f, 1.f, 1}, {1.f, 0.62f, 0.2f, 1}};
@@ -2366,6 +2373,19 @@ void App::drawUi() {
                     ImGui::TableNextColumn(), ImGui::Text("%d", c.kills);
                     ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.wq, Q_COUNT - 1)], "%s", c.weapon ? itemLabel(c.weapon, c.wq, c.wseed, false, c.rune).c_str() : "-");
                     ImGui::TableNextColumn(), ImGui::TextColored(qcol[std::min<int>(c.aq, Q_COUNT - 1)], "%s", c.armor ? itemLabel(c.armor, c.aq, c.aseed, true, c.arune).c_str() : "-");
+                    ImGui::TableNextColumn();
+                    { // helm, boots, ring, amulet as small icons
+                        const float bx = 22 * scale;
+                        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+                        ImGui::Dummy({4 * bx, bx});
+                        for (int s = 0; s < EXTRA_SLOTS; ++s) drawGearIcon(ImGui::GetWindowDrawList(), s + SL_HELM, c.gear[s], c.gq[s], {p0.x + (float(s) + 0.5f) * bx, p0.y + bx * 0.5f}, bx);
+                        if (ImGui::IsItemHovered() && (c.gear[0] || c.gear[1] || c.gear[2] || c.gear[3])) {
+                            ImGui::BeginTooltip();
+                            for (int s = 0; s < EXTRA_SLOTS; ++s)
+                                if (c.gear[s]) ImGui::TextColored(qcol[std::min<int>(c.gq[s], Q_COUNT - 1)], "%s: %s (%s)", kSlotNames[s + SL_HELM], gearLabel(s + SL_HELM, c.gear[s], c.gq[s], c.gseed[s]).c_str(), gearEffectText(s + SL_HELM, c.gear[s], c.gq[s]).c_str());
+                            ImGui::EndTooltip();
+                        }
+                    }
                     ImGui::TableNextColumn(), ImGui::Text("%d", rank(c));
                 }
                 ImGui::EndTable();
@@ -2538,6 +2558,7 @@ void App::drawUi() {
             if (c.id == selected && c.fam) traitEd.sel[TS_CLAN] = c.fam;
     }
     if (float fx, fy; drawTraitEditor(w, showTraits, scale, traitEd, fx, fy)) camX = fx, camY = fy, follow = gliding = false;
+    if (float fx, fy; drawArmoury(w, showArmoury, scale, armoury, fx, fy)) camX = fx, camY = fy, follow = gliding = false;
 }
 
 // Who is at war or allied with whom, as a ring of realms joined by red (war) and green (alliance) lines.

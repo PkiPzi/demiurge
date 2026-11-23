@@ -71,6 +71,7 @@ void runScript(World& w, const std::string& script) {
             while (p < P_COUNT && verb != kPowerNames[p]) ++p;
             if (p < P_COUNT) w.power(Power(p), x, y, r);
             else if (int q = 0; [&] { while (q < PW_COUNT && verb != kWorldPowerNames[q]) ++q; return q < PW_COUNT; }()) w.power(Power(PW_HOT + q), x, y, r);
+            else if (int q = 0; [&] { while (q < GP_COUNT && verb != kGearPowerNames[q]) ++q; return q < GP_COUNT; }()) w.power(Power(GP_LOOTDROP + q), x, y, r);
             else if (verb == "policy") w.ex.policy.assign(w.kingdoms.size() + 1, uint8_t(std::clamp(x, 0, 2))); // policy N: every realm's call to arms (0 volunteers, 1 levy, 2 total war)
             else std::fprintf(stderr, "unknown script command: %s\n", verb.c_str());
         }
@@ -161,6 +162,17 @@ static void report(const World& w) {
         for (int t = 0; t < BKT_COUNT; ++t) std::printf(" %d", topics[t]);
     }
     std::printf("\n  ARMS villages by gear 0/1/2: %d/%d/%d", gearN[0], gearN[1], gearN[2]);
+    {
+        int shops = 0, queued = 0, stocked = 0, crafters = 0, worn[SL_COUNT] = {}, great = 0;
+        for (size_t i = 1; i < w.gs.vg.size(); ++i) shops += w.gs.vg[i].shops, queued += int(w.gs.vg[i].queue.size()), stocked += int(w.gs.vg[i].stock.size());
+        for (auto& c : w.cr)
+            if (!c.dead && isFolk(c.kind)) {
+                crafters += c.job == J_CRAFT;
+                for (int s = 0; s < SL_COUNT; ++s) worn[s] += itemOf(c, s) != 0, great += qualOf(c, s) >= Q_EPIC && itemOf(c, s);
+            }
+        std::printf("\n  GEAR workshops=%d craftsmen=%d queued=%d stock=%d crafted=%d  worn weapon/armour/helm/boots/ring/amulet %d/%d/%d/%d/%d/%d  great %d  loot piles=%zu dropped=%d picked=%d traded=%d scrapped=%d notables=%zu",
+                    shops, crafters, queued, stocked, w.gs.crafted, worn[0], worn[1], worn[2], worn[3], worn[4], worn[5], great, w.gs.loot.size(), w.gs.dropped, w.gs.looted, w.gs.traded, w.gs.scrapped, w.gs.notables.size());
+    }
     std::printf("\n  LAND ");
     for (int t = 0; t < T_COUNT; ++t) std::printf("%s=%.1f%% ", kTiles[t].name, 100.0 * tiles[t] / w.tile.size());
     std::printf("\n");
@@ -817,6 +829,69 @@ static int selfTest() {
         CHECK(e.save(f));
         World r;
         CHECK(r.load(f) && r.hash() == e.hash());
+    }
+    { // items, crafting and equipment slots: effects, loot, pickup, workshops, saves
+        CHECK(gearMag(SL_BOOTS, 4, Q_COMMON, GF_SPEED) > 0.19f && gearMag(SL_BOOTS, 4, Q_LEGEND, GF_SPEED) > 1.9f * gearMag(SL_BOOTS, 4, Q_COMMON, GF_SPEED));
+        CHECK(gearMag(SL_WEAPON, 4, 0, GF_SPEED) == 0.f && gearLabel(SL_HELM, 2, Q_FINE, 0) == "fine bronze helm" && gearLabel(SL_AMULET, 16, Q_COMMON, 0) == "oracle core");
+        for (int s = SL_HELM; s < SL_COUNT; ++s)
+            for (int i = 1; i <= DO_COUNT * 4; ++i) {
+                float tot = 0;
+                for (int f = 0; f < GF_COUNT; ++f) tot += gearMag(s, i, Q_COMMON, f);
+                CHECK(tot > 0.f);
+                if (itemTier(i) < 3) CHECK(gearScore(s, i, 0) < gearScore(s, i + 1, 0));
+            }
+        World g;
+        g.generate(96, 96, 5, false);
+        g.rules.storms = false;
+        g.paint(48, 48, 12, T_GRASS);
+        Creature* a = g.spawn(K_HUMAN, 48.5f, 48.5f);
+        CHECK(a != nullptr);
+        const uint32_t aid = a->id;
+        a->gear[0] = 4, a->gq[0] = Q_LEGEND; // a legendary steel greathelm: 14% guard, doubled
+        CHECK(std::abs(g.gearMod(*a, GF_GUARD) - 0.28f) < 1e-4f && std::abs(g.guardOf(*a) - 0.28f) < 1e-4f && g.gearMod(*a, GF_SPEED) == 0.f);
+        a->gear[1] = 4, a->gq[1] = Q_COMMON;
+        CHECK(std::abs(g.gearMod(*a, GF_SPEED) - 0.2f) < 1e-4f);
+        a->gear[2] = 7, a->gq[2] = Q_EPIC, a->gseed[2] = 99; // a tech ring (sensor ring: sight, a little crit)
+        CHECK(g.gearMod(*a, GF_SIGHT) > 0.f);
+        a->traits = 0, a->hp = -50.f; // dies (no lucky escape): the great ring, owner without a village, falls as loot with a history
+        g.step();
+        CHECK(!g.gs.loot.empty() && g.gs.notables.size() == 2); // the legendary helm and the epic ring; the common boots leave none
+        const size_t piles = g.gs.loot.size();
+        Creature* b = g.spawn(K_HUMAN, a ? 48.5f : 48.5f, 48.5f);
+        CHECK(b != nullptr);
+        b->intel = 90;
+        for (int i = 0; i < 40; ++i) g.step();
+        bool wearing = false;
+        for (auto& c : g.cr) wearing |= !c.dead && c.gear[2] != 0;
+        CHECK(wearing && g.gs.loot.size() < piles && g.gs.looted >= 1);
+        g.gs.vg.resize(1);
+        g.power(Power(GP_RELICRAIN), 48, 48, 6);
+        g.power(Power(GP_LOOTDROP), 48, 48, 6);
+        CHECK(g.gs.loot.size() >= 3 && g.gs.notables.size() >= 2);
+        const std::string gf = "/tmp/demiurge-selftest-gear.dmg";
+        CHECK(g.save(gf));
+        World g2;
+        CHECK(g2.load(gf) && g2.hash() == g.hash() && g2.gs.loot.size() == g.gs.loot.size() && g2.gs.notables.size() == g.gs.notables.size() && g2.gs.notables[0].notes == g.gs.notables[0].notes);
+        (void)aid;
+        // a town with stone and timber raises a workshop and its craftsmen make kit
+        World h;
+        h.generate(96, 96, 5, false);
+        h.rules.storms = false;
+        h.paint(48, 48, 12, T_GRASS);
+        h.paint(60, 48, 3, T_FOREST);
+        for (int i = 0; i < 14; ++i) h.spawn(K_HUMAN, 46.f + i % 4, 46.f + i / 4);
+        for (int y = 0; y < 5 * YEAR; ++y) {
+            if (y % YEAR == 0)
+                for (auto& v : h.villages)
+                    if (v.alive && !v.planned) v.stone = 300, v.wood = 100, v.tier = std::max<uint8_t>(v.tier, 1), h.kingdoms[v.kingdom - 1].age = std::max<uint8_t>(h.kingdoms[v.kingdom - 1].age, 1);
+            h.step();
+        }
+        int shops = 0;
+        for (uint8_t b2 : h.bld) shops += b2 == B_WORKSHOP;
+        CHECK(shops >= 1 && h.gs.crafted >= 1);
+        int trinkets = 0;
+        for (auto& c : h.cr) trinkets += c.gear[0] + c.gear[1] + c.gear[2] + c.gear[3] != 0;
+        CHECK(trinkets >= 1);
     }
     std::puts("selftest ok");
     return 0;
