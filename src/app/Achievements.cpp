@@ -12,6 +12,7 @@
 #include "app/Icons.hpp"
 #include "app/PixelBuildings.hpp"
 #include "sim/Extras.hpp"
+#include "app/PxDraw.hpp"
 
 namespace dm {
 
@@ -515,7 +516,7 @@ static ImU32 rarityCol(int r) {
 void Medals::drawMedal(ImDrawList* dl, const AchDef& a, ImVec2 centre, float box, bool locked) const {
     const std::string name = std::string("i_ach_") + a.id;
     if (!PixelBuildings::instance().drawIcon(dl, name, centre, box, locked ? IM_COL32(26, 28, 38, 255) : IM_COL32_WHITE)) { // no picture yet: a coloured disc
-        dl->AddCircleFilled(centre, box * 0.4f, locked ? IM_COL32(40, 44, 58, 255) : rarityCol(a.rar));
+        px::disc(dl, centre, box * 0.4f, locked ? IM_COL32(40, 44, 58, 255) : rarityCol(a.rar));
         dl->AddText({centre.x - 4, centre.y - 7}, IM_COL32(20, 20, 30, 255), ICON_TROPHY);
     }
 }
@@ -537,9 +538,9 @@ void Medals::drawToasts(float scale) {
         const float w = 330 * scale, h = 64 * scale;
         const ImVec2 p0((disp.x - w) * 0.5f, y - slide * (h + 12 * scale)), p1(p0.x + w, p0.y + h);
         const ImU32 rc = rarityCol(a.rar);
-        dl->AddRectFilled({p0.x + 3, p0.y + 4}, {p1.x + 3, p1.y + 4}, IM_COL32(0, 0, 0, 90), 10 * scale);
-        dl->AddRectFilled(p0, p1, IM_COL32(20, 24, 36, 238), 10 * scale);
-        dl->AddRect(p0, p1, rc, 10 * scale, 0, 2.f);
+        dl->AddRectFilled({p0.x + 3, p0.y + 4}, {p1.x + 3, p1.y + 4}, IM_COL32(0, 0, 0, 90));
+        dl->AddRectFilled(p0, p1, IM_COL32(20, 24, 36, 238));
+        dl->AddRect(p0, p1, rc, 0.f, 0, 2.f);
         drawMedal(dl, a, {p0.x + 36 * scale, p0.y + h * 0.5f}, 54 * scale, false);
         dl->AddText({p0.x + 70 * scale, p0.y + 8 * scale}, rc, (std::string("MEDAL UNLOCKED  ") + kRarityNames[a.rar]).c_str());
         dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.2f, {p0.x + 70 * scale, p0.y + 24 * scale}, IM_COL32(246, 240, 224, 255), a.name);
@@ -595,7 +596,7 @@ void Medals::drawWindow(float scale) {
                 const ImVec2 o = ImGui::GetCursorScreenPos();
                 const float rowH = 56 * scale, wfull = ImGui::GetContentRegionAvail().x;
                 ImGui::Dummy({wfull, rowH});
-                dl->AddRectFilled(o, {o.x + wfull, o.y + rowH - 4 * scale}, has_ ? IM_COL32(40, 46, 62, 255) : IM_COL32(26, 30, 42, 255), 6 * scale);
+                dl->AddRectFilled(o, {o.x + wfull, o.y + rowH - 4 * scale}, has_ ? IM_COL32(40, 46, 62, 255) : IM_COL32(26, 30, 42, 255));
                 drawMedal(dl, a, {o.x + 30 * scale, o.y + rowH * 0.5f - 2 * scale}, 48 * scale, !has_);
                 const ImU32 rc = rarityCol(a.rar);
                 dl->AddText({o.x + 62 * scale, o.y + 5 * scale}, has_ ? IM_COL32(250, 236, 180, 255) : IM_COL32(130, 138, 156, 255), a.name);
@@ -606,8 +607,8 @@ void Medals::drawWindow(float scale) {
                 if (!has_ && goal > 1) { // progress
                     const float frac = float(std::min(1.0, v_[a.stat] / goal));
                     const ImVec2 b0(o.x + 62 * scale, o.y + 40 * scale), b1(o.x + wfull * 0.55f, o.y + 46 * scale);
-                    dl->AddRectFilled(b0, b1, IM_COL32(14, 16, 24, 255), 3 * scale);
-                    dl->AddRectFilled(b0, {b0.x + (b1.x - b0.x) * frac, b1.y}, rc, 3 * scale);
+                    dl->AddRectFilled(b0, b1, IM_COL32(14, 16, 24, 255));
+                    dl->AddRectFilled(b0, {b0.x + (b1.x - b0.x) * frac, b1.y}, rc);
                     char buf[48];
                     std::snprintf(buf, sizeof buf, "%.0f / %.0f", std::min(v_[a.stat], goal), goal);
                     dl->AddText({b1.x + 8 * scale, o.y + 36 * scale}, IM_COL32(150, 158, 176, 255), buf);

@@ -9,6 +9,7 @@
 #include "app/Icons.hpp"
 #include "app/PixelBuildings.hpp"
 #include "imgui_internal.h"
+#include "app/PxDraw.hpp"
 
 namespace dm {
 namespace {
@@ -56,7 +57,7 @@ void drawTips(float scale) {
         if (win->Active && !win->Hidden) target = ImRect(win->Pos, {win->Pos.x + win->Size.x, win->Pos.y + win->Size.y});
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const float pulse = 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 4.f);
-    dl->AddRect({target.Min.x - 3, target.Min.y - 3}, {target.Max.x + 3, target.Max.y + 3}, IM_COL32(255, 214, 96, int(120 + 135 * pulse)), 8 * scale, 0, 3.f);
+    dl->AddRect({target.Min.x - 3, target.Min.y - 3}, {target.Max.x + 3, target.Max.y + 3}, IM_COL32(255, 214, 96, int(120 + 135 * pulse)), 0.f, 0, 3.f);
     // the card goes above the target if the target is low on the screen, below it otherwise
     const float cw = 360 * scale, ch = 150 * scale;
     const bool above = (target.Min.y + target.Max.y) * 0.5f > disp.y * 0.5f;
@@ -68,8 +69,8 @@ void drawTips(float scale) {
     const float len = std::max(1.f, std::hypot(dir.x, dir.y));
     const ImVec2 u(dir.x / len, dir.y / len), n(-u.y, u.x);
     const float hx = 12 * scale;
-    dl->AddLine(from, {to.x - u.x * hx, to.y - u.y * hx}, IM_COL32(255, 214, 96, 255), 3.f);
-    dl->AddTriangleFilled(to, {to.x - u.x * hx * 1.6f + n.x * hx, to.y - u.y * hx * 1.6f + n.y * hx}, {to.x - u.x * hx * 1.6f - n.x * hx, to.y - u.y * hx * 1.6f - n.y * hx}, IM_COL32(255, 214, 96, 255));
+    px::line(dl, from, {to.x - u.x * hx, to.y - u.y * hx}, IM_COL32(255, 214, 96, 255), 3.f);
+    px::tri(dl, to, {to.x - u.x * hx * 1.6f + n.x * hx, to.y - u.y * hx * 1.6f + n.y * hx}, {to.x - u.x * hx * 1.6f - n.x * hx, to.y - u.y * hx * 1.6f - n.y * hx}, IM_COL32(255, 214, 96, 255));
     ImGui::SetNextWindowPos(pos);
     ImGui::SetNextWindowSize({cw, 0});
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(24, 28, 42, 245));

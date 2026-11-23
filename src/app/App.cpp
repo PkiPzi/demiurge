@@ -38,6 +38,7 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "sim/World.hpp"
+#include "app/PxDraw.hpp"
 
 namespace dm {
 
@@ -420,7 +421,7 @@ struct App {
 static void applyStyle(float scale) {
     ImGuiStyle& s = ImGui::GetStyle();
     s = ImGuiStyle();
-    s.WindowRounding = 10, s.FrameRounding = 6, s.GrabRounding = 6, s.PopupRounding = 8, s.TabRounding = 6;
+    s.WindowRounding = 0, s.FrameRounding = 0, s.GrabRounding = 0, s.PopupRounding = 0, s.TabRounding = 0, s.ScrollbarRounding = 0, s.ChildRounding = 0; // square, hard-edged panels
     s.WindowPadding = {12, 10}, s.FramePadding = {10, 6}, s.ItemSpacing = {8, 7};
     s.WindowBorderSize = 1, s.FrameBorderSize = 0;
     ImVec4* c = s.Colors;
@@ -486,7 +487,6 @@ bool App::init(const Options& o) {
         const Uint64 t0 = SDL_GetTicksNS();
         SpriteAtlas::instance().bake();
         SceneAtlas::instance().bake();
-        BuildingAtlas::instance().bake();
         PixelBuildings::instance().load();
         if (getenv("DM_TIMING")) std::fprintf(stderr, "sprite atlas baked in %.0f ms\n", double(SDL_GetTicksNS() - t0) / 1e6);
     }
@@ -847,12 +847,12 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
             if (pixelArt && w.ore[i] && !w.bld[i] && z >= 5) { // an ore deposit glinting on the hill
                 static const char* oreName[] = {"", "b_ore_gold", "b_ore_silver", "b_ore_mythril", "b_ore_adamantine", "b_bush"};
                 PixelBuildings::instance().draw(dl, oreName[std::min<int>(w.ore[i], 5)], {c.x, c.y + z * 0.36f}, z, IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);
-                if (z >= 10 && std::fmod(time * 1.3f + n * 9.f, 2.f) < 0.25f) dl->AddCircleFilled({c.x + (n - 0.5f) * z * 0.5f, c.y - z * 0.1f}, std::max(1.5f, z * 0.06f), IM_COL32(255, 255, 255, 220), 6);
+                if (z >= 10 && std::fmod(time * 1.3f + n * 9.f, 2.f) < 0.25f) px::disc(dl, {c.x + (n - 0.5f) * z * 0.5f, c.y - z * 0.1f}, std::max(1.5f, z * 0.06f), IM_COL32(255, 255, 255, 220));
             }
             if (uint8_t b = w.bld[i]) {
                 if (b == B_FARM) {
                     if (detail)
-                        for (int k = 1; k <= 3; ++k) dl->AddLine({a.x + 1, a.y + z * k * 0.25f}, {a.x + z - 1, a.y + z * k * 0.25f}, IM_COL32(60, 40, 20, 70));
+                        for (int k = 1; k <= 3; ++k) px::line(dl, {a.x + 1, a.y + z * k * 0.25f}, {a.x + z - 1, a.y + z * k * 0.25f}, IM_COL32(60, 40, 20, 70));
                     continue;
                 }
                 if (pixelArt) { // hand-drawn pixel buildings: the sprite's foot sits on the bottom edge of the tile
@@ -905,158 +905,45 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
                         const ImU32 realmCol = pv ? C(w.kingdoms[pv->kingdom - 1].r, w.kingdoms[pv->kingdom - 1].g, w.kingdoms[pv->kingdom - 1].b) : nightTint;
                         const ImVec2 foot(c.x, c.y + z * 0.5f);
-                        if (z >= 8 && b != B_RUIN) dl->AddEllipseFilled({foot.x + z * 0.12f, foot.y - z * 0.04f}, {z * (b == B_HALL || b == B_WONDER || b == B_TEMPLE ? 0.8f : 0.5f), z * 0.14f}, IM_COL32(0, 0, 0, 52), 0, 12);
+                        if (z >= 8 && b != B_RUIN) px::ellipse(dl, {foot.x + z * 0.12f, foot.y - z * 0.04f}, {z * (b == B_HALL || b == B_WONDER || b == B_TEMPLE ? 0.8f : 0.5f), z * 0.14f}, IM_COL32(0, 0, 0, 52));
                         PixelBuildings& pb = PixelBuildings::instance();
                         pb.draw(dl, nm, foot, z, nightTint, realmCol);
                         if (b == B_HALL && pv && pv->tier) // towns and cities raise stone towers beside the hall
                             for (int side = pv->tier == 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f, foot.y}, z, nightTint, realmCol);
                         const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f) || b == B_LAB || b == B_POWER || (isSky(b) && b != B_SAWMILL && b != B_QUARRY && b != B_GRANARY && b != B_GREENHOUSE && b != B_AQUEDUCT));
                         if (litB) {
-                            dl->AddCircleFilled({c.x, foot.y - z * 0.25f}, z * 0.45f, IM_COL32(255, 200, 100, 22), 14);
+                            px::disc(dl, {c.x, foot.y - z * 0.25f}, z * 0.45f, IM_COL32(255, 200, 100, 22));
                         }
                         if (b == B_BONFIRE || b == B_SPIRE || b == B_MONOLITH || b == B_WONDER || b == B_CIRCLE || b == B_FORGE) { // things that glow
                             const float pulse = 0.5f + 0.5f * std::sin(time * 2.f + n * 6.f);
                             const ImU32 gl = b == B_BONFIRE || b == B_FORGE ? IM_COL32(255, 170, 70, 0) : b == B_CIRCLE ? IM_COL32(170, 120, 255, 0) : b == B_WONDER ? IM_COL32(255, 220, 90, 0) : IM_COL32(120, 232, 255, 0);
                             const float gy = b == B_BONFIRE ? foot.y - z * 0.25f : b == B_WONDER ? foot.y - z * 2.0f : b == B_SPIRE ? foot.y - z * 1.7f : b == B_CIRCLE ? foot.y - z * 0.4f : b == B_FORGE ? foot.y - z * 0.5f : foot.y - z * 0.9f;
                             const int alpha = int((b == B_BONFIRE ? 50 + 40 * nightAmt : 25 + 40 * pulse) * (b == B_BONFIRE ? 1.f : 1.f));
-                            dl->AddCircleFilled({c.x, gy}, z * (0.5f + 0.25f * pulse), (gl & 0x00FFFFFF) | (ImU32(alpha) << IM_COL32_A_SHIFT), 16);
+                            px::disc(dl, {c.x, gy}, z * (0.5f + 0.25f * pulse), (gl & 0x00FFFFFF) | (ImU32(alpha) << IM_COL32_A_SHIFT));
                         }
                         if (b == B_HOUSE && anim.on && z >= 10 && n > 0.3f && (nightAmt > 0.2f || winter > 0.25f)) // a chimney puff on cold or dark evenings
                             for (int s = 0; s < 2; ++s) {
                                 float ph = time * 0.35f + s * 0.5f + n * 3.f;
                                 ph -= std::floor(ph);
-                                dl->AddCircleFilled({c.x + z * 0.18f + std::sin(ph * 6.f + float(s)) * z * 0.08f + ph * z * 0.15f, foot.y - z * 0.85f - ph * z * 0.8f}, z * (0.04f + 0.09f * ph), IM_COL32(220, 220, 228, int(110 * (1.f - ph))), 8);
+                                px::disc(dl, {c.x + z * 0.18f + std::sin(ph * 6.f + float(s)) * z * 0.08f + ph * z * 0.15f, foot.y - z * 0.85f - ph * z * 0.8f}, z * (0.04f + 0.09f * ph), IM_COL32(220, 220, 228, int(110 * (1.f - ph))));
                             }
                         if (b == B_HALL && z >= 8)
                             for (int s = 0; s < 3; ++s) { // smoke from the hearth
                                 float ph = time * 0.25f + s / 3.f + n;
                                 ph -= std::floor(ph);
-                                dl->AddCircleFilled({c.x + z * 0.35f + std::sin(ph * 6.f + s) * z * 0.15f, foot.y - z * 1.3f - ph * z * 1.4f}, z * (0.08f + 0.14f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))), 8);
+                                px::disc(dl, {c.x + z * 0.35f + std::sin(ph * 6.f + s) * z * 0.15f, foot.y - z * 1.3f - ph * z * 1.4f}, z * (0.08f + 0.14f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))));
                             }
                         if ((b == B_POWER || b == B_WRECK) && z >= 8) // chimney smoke from the power plant, a dark wisp from the wreck
                             for (int s = 0; s < (b == B_POWER ? 4 : 2); ++s) {
                                 float ph = time * 0.3f + s / 2.f + n;
                                 ph -= std::floor(ph);
                                 const float px = b == B_POWER ? (s & 1 ? 0.28f : -0.47f) : 0.05f, top = b == B_POWER ? 1.2f : 0.6f;
-                                dl->AddCircleFilled({c.x + z * px + std::sin(ph * 5.f + s) * z * 0.08f, foot.y - z * top - ph * z * 1.1f}, z * (0.06f + 0.11f * ph), b == B_POWER ? IM_COL32(70, 70, 80, int(120 * (1 - ph))) : IM_COL32(40, 40, 46, int(140 * (1 - ph))), 8);
+                                px::disc(dl, {c.x + z * px + std::sin(ph * 5.f + s) * z * 0.08f, foot.y - z * top - ph * z * 1.1f}, z * (0.06f + 0.11f * ph), b == B_POWER ? IM_COL32(70, 70, 80, int(120 * (1 - ph))) : IM_COL32(40, 40, 46, int(140 * (1 - ph))));
                             }
                         continue;
                     }
                 }
-                if (b == B_RUIN) {
-                    dl->AddRectFilled({c.x - z * 0.4f, c.y + z * 0.1f}, {c.x - z * 0.05f, c.y + z * 0.45f}, C(112, 106, 100));
-                    dl->AddRectFilled({c.x + z * 0.05f, c.y - z * 0.1f}, {c.x + z * 0.3f, c.y + z * 0.45f}, C(92, 88, 84));
-                    dl->AddRectFilled({c.x - z * 0.15f, c.y + z * 0.3f}, {c.x + z * 0.45f, c.y + z * 0.45f}, C(72, 68, 66));
-                    continue;
-                }
-                if (b == B_MONOLITH) { // a dark standing stone with a glowing glyph
-                    const float pulse = 0.5f + 0.5f * std::sin(time * 1.6f + n * 6.f);
-                    dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.42f}, {z * 0.5f, z * 0.14f}, IM_COL32(0, 0, 0, 60), 0, 12);
-                    dl->AddCircleFilled({c.x, c.y - z * 0.2f}, z * (0.7f + 0.15f * pulse), IM_COL32(110, 230, 255, int(22 + 24 * pulse)), 20);
-                    dl->AddQuadFilled({c.x - z * 0.24f, c.y + z * 0.44f}, {c.x + z * 0.24f, c.y + z * 0.44f}, {c.x + z * 0.16f, c.y - z * 0.78f}, {c.x - z * 0.12f, c.y - z * 0.82f}, ink);
-                    dl->AddQuadFilled({c.x - z * 0.2f, c.y + z * 0.4f}, {c.x + z * 0.2f, c.y + z * 0.4f}, {c.x + z * 0.13f, c.y - z * 0.74f}, {c.x - z * 0.09f, c.y - z * 0.78f}, C(66, 70, 84));
-                    dl->AddQuadFilled({c.x - z * 0.2f, c.y + z * 0.4f}, {c.x - z * 0.02f, c.y + z * 0.4f}, {c.x - z * 0.01f, c.y - z * 0.76f}, {c.x - z * 0.09f, c.y - z * 0.78f}, C(92, 98, 116));
-                    dl->AddLine({c.x, c.y - z * 0.5f}, {c.x, c.y - z * 0.1f}, IM_COL32(130, 240, 255, int(150 + 90 * pulse)), std::max(1.5f, z * 0.07f));
-                    dl->AddLine({c.x - z * 0.1f, c.y - z * 0.3f}, {c.x + z * 0.1f, c.y - z * 0.3f}, IM_COL32(130, 240, 255, int(150 + 90 * pulse)), std::max(1.5f, z * 0.07f));
-                    continue;
-                }
-                if (b == B_STATUE) { // a hero in stone on a plinth
-                    dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.44f}, {z * 0.4f, z * 0.12f}, IM_COL32(0, 0, 0, 55), 0, 12);
-                    dl->AddRectFilled({c.x - z * 0.3f, c.y + z * 0.2f}, {c.x + z * 0.3f, c.y + z * 0.45f}, C(176, 172, 164));
-                    dl->AddRect({c.x - z * 0.3f, c.y + z * 0.2f}, {c.x + z * 0.3f, c.y + z * 0.45f}, ink);
-                    dl->AddRectFilled({c.x - z * 0.14f, c.y - z * 0.34f}, {c.x + z * 0.14f, c.y + z * 0.2f}, C(214, 210, 200), z * 0.06f);
-                    dl->AddCircleFilled({c.x, c.y - z * 0.5f}, z * 0.14f, C(222, 218, 208), 10);
-                    dl->AddLine({c.x + z * 0.14f, c.y - z * 0.3f}, {c.x + z * 0.3f, c.y - z * 0.78f}, C(190, 186, 180), std::max(2.f, z * 0.08f)); // a raised blade
-                    dl->AddCircle({c.x, c.y - z * 0.5f}, z * 0.14f, ink, 10);
-                    continue;
-                }
-                const Village* v = w.own[i] ? &w.villages[w.own[i] - 1] : nullptr;
-                if (!v) continue;
-                const Kingdom& k = w.kingdoms[v->kingdom - 1];
-                const ImU32 kc = C(k.r, k.g, k.b);
-                if (b == B_MILL) { // a windmill with turning sails
-                    dl->AddQuadFilled({c.x - z * 0.3f, c.y + z * 0.45f}, {c.x + z * 0.3f, c.y + z * 0.45f}, {c.x + z * 0.2f, c.y - z * 0.3f}, {c.x - z * 0.2f, c.y - z * 0.3f}, C(226, 214, 186));
-                    dl->AddQuad({c.x - z * 0.3f, c.y + z * 0.45f}, {c.x + z * 0.3f, c.y + z * 0.45f}, {c.x + z * 0.2f, c.y - z * 0.3f}, {c.x - z * 0.2f, c.y - z * 0.3f}, ink);
-                    dl->AddTriangleFilled({c.x - z * 0.26f, c.y - z * 0.3f}, {c.x + z * 0.26f, c.y - z * 0.3f}, {c.x, c.y - z * 0.6f}, kc);
-                    const ImVec2 hub(c.x, c.y - z * 0.35f);
-                    for (int s = 0; s < 4; ++s) {
-                        const float ang = time * 1.2f + s * PI * 0.5f + n * 6;
-                        dl->AddLine(hub, {hub.x + std::cos(ang) * z * 0.7f, hub.y + std::sin(ang) * z * 0.7f}, C(120, 88, 56), std::max(2.f, z * 0.12f));
-                    }
-                    continue;
-                }
-                if (b == B_TOWER) { // a watchtower flying the realm's colour
-                    dl->AddRectFilled({c.x - z * 0.22f, c.y - z * 0.75f}, {c.x + z * 0.22f, c.y + z * 0.45f}, C(170, 170, 180));
-                    dl->AddRect({c.x - z * 0.22f, c.y - z * 0.75f}, {c.x + z * 0.22f, c.y + z * 0.45f}, ink);
-                    dl->AddRectFilled({c.x - z * 0.3f, c.y - z * 0.9f}, {c.x + z * 0.3f, c.y - z * 0.7f}, C(140, 140, 152));
-                    dl->AddRect({c.x - z * 0.3f, c.y - z * 0.9f}, {c.x + z * 0.3f, c.y - z * 0.7f}, ink);
-                    dl->AddRectFilled({c.x - z * 0.06f, c.y - z * 0.45f}, {c.x + z * 0.06f, c.y - z * 0.2f}, nightAmt > 0.3f ? lamp : C(50, 50, 62));
-                    dl->AddLine({c.x, c.y - z * 0.9f}, {c.x, c.y - z * 1.3f}, ink, 1.5f);
-                    dl->AddTriangleFilled({c.x, c.y - z * 1.3f}, {c.x, c.y - z * 1.1f}, {c.x + z * 0.28f, c.y - z * 1.2f}, kc);
-                    continue;
-                }
-                if (b == B_DOCK) { // planks, posts and a moored boat
-                    dl->AddRectFilled({c.x - z * 0.45f, c.y - z * 0.12f}, {c.x + z * 0.45f, c.y + z * 0.2f}, C(160, 118, 74));
-                    dl->AddRect({c.x - z * 0.45f, c.y - z * 0.12f}, {c.x + z * 0.45f, c.y + z * 0.2f}, ink);
-                    for (float px : {-0.4f, 0.4f}) dl->AddLine({c.x + z * px, c.y - z * 0.3f}, {c.x + z * px, c.y + z * 0.35f}, C(90, 62, 40), std::max(2.f, z * 0.1f));
-                    dl->PathArcTo({c.x, c.y - z * 0.3f}, z * 0.3f, 0, PI, 8), dl->PathFillConvex(C(122, 82, 50));
-                    dl->AddTriangleFilled({c.x, c.y - z * 0.8f}, {c.x, c.y - z * 0.32f}, {c.x + z * 0.26f, c.y - z * 0.36f}, C(240, 234, 214));
-                    continue;
-                }
-                if (b == B_WONDER) { // a stepped plinth and a gold-tipped spire that glows at night
-                    const ImU32 gold = IM_COL32(252, 208, 62, 255);
-                    dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.46f}, {z * 0.8f, z * 0.2f}, IM_COL32(0, 0, 0, 55), 0, 12);
-                    dl->AddRectFilled({c.x - z * 0.55f, c.y + z * 0.3f}, {c.x + z * 0.55f, c.y + z * 0.47f}, C(188, 184, 176));
-                    dl->AddRectFilled({c.x - z * 0.38f, c.y + z * 0.13f}, {c.x + z * 0.38f, c.y + z * 0.32f}, C(214, 210, 200));
-                    dl->AddTriangleFilled({c.x - z * 0.22f, c.y + z * 0.14f}, {c.x, c.y + z * 0.14f}, {c.x, c.y - z * 1.6f}, C(240, 236, 226));
-                    dl->AddTriangleFilled({c.x, c.y + z * 0.14f}, {c.x + z * 0.22f, c.y + z * 0.14f}, {c.x, c.y - z * 1.6f}, C(190, 186, 180));
-                    dl->AddTriangle({c.x - z * 0.22f, c.y + z * 0.14f}, {c.x + z * 0.22f, c.y + z * 0.14f}, {c.x, c.y - z * 1.6f}, ink);
-                    dl->AddCircleFilled({c.x, c.y - z * 1.6f}, z * 0.15f, gold, 10);
-                    dl->AddCircleFilled({c.x, c.y - z * 1.6f}, z * (0.35f + 0.1f * std::sin(time * 2.f)), IM_COL32(255, 220, 90, int(40 + 70 * nightAmt)), 14);
-                    continue;
-                }
-                if (b == B_MINE) { // a timbered shaft mouth and a spoil heap
-                    dl->AddRectFilled({c.x - z * 0.34f, c.y - z * 0.3f}, {c.x + z * 0.34f, c.y + z * 0.42f}, C(34, 28, 30), z * 0.2f, ImDrawFlags_RoundCornersTop);
-                    dl->AddLine({c.x - z * 0.36f, c.y + z * 0.42f}, {c.x - z * 0.36f, c.y - z * 0.32f}, C(130, 94, 58), std::max(2.f, z * 0.1f)), dl->AddLine({c.x + z * 0.36f, c.y + z * 0.42f}, {c.x + z * 0.36f, c.y - z * 0.32f}, C(130, 94, 58), std::max(2.f, z * 0.1f));
-                    dl->AddLine({c.x - z * 0.42f, c.y - z * 0.32f}, {c.x + z * 0.42f, c.y - z * 0.32f}, C(130, 94, 58), std::max(2.f, z * 0.1f));
-                    dl->AddEllipseFilled({c.x + z * 0.4f, c.y + z * 0.38f}, {z * 0.2f, z * 0.12f}, C(150, 146, 150), 0, 8);
-                    continue;
-                }
-                const bool hall = b == B_HALL;
-                const float g = z * (hall ? 1.5f : 1.f); // halls are half again as big
-                float top = c.y - g * 0.5f;
-                if (z >= 8 && !hall) dl->AddEllipseFilled({c.x + g * 0.14f, c.y + g * 0.46f}, {g * 0.55f, g * 0.15f}, IM_COL32(0, 0, 0, 52), 0, 12);
-                if (z >= 8 && hall) dl->AddEllipseFilled({c.x + g * 0.2f, c.y + g * 0.47f}, {g * 0.7f, g * 0.18f}, IM_COL32(0, 0, 0, 58), 0, 12);
-                const bool lit = nightAmt > 0.3f && (hall || n > 0.25f);
-                const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
-                BuildingAtlas::instance().draw(dl, v->kind, c, g, nightTint, kc);
-                if (lit) { // warm window light
-                    dl->AddCircleFilled({c.x, c.y + g * 0.22f}, g * 0.3f, IM_COL32(255, 200, 100, 46), 14);
-                    dl->AddCircleFilled({c.x, c.y + g * 0.22f}, g * 0.14f, IM_COL32(255, 222, 130, 110), 10);
-                }
-                static const float kTop[] = {0.5f, 0.55f, 0.5f, 0.36f, 0.58f, 0.55f, 0.5f, 0.46f}; // roof heights by people, for the banner
-                top = c.y - g * kTop[std::clamp(int(v->kind) - K_HUMAN, 0, 7)];
-                if (hall && v->tier) { // towns and cities raise stone towers beside the hall
-                    for (int side = v->tier == 2 ? -1 : 1; side <= 1; side += 2) {
-                        const float tx = c.x + side * g * 0.78f, th = g * (v->tier == 2 ? 1.0f : 0.75f);
-                        dl->AddRectFilled({tx - g * 0.2f, c.y + g * 0.45f - th}, {tx + g * 0.2f, c.y + g * 0.45f}, C(168, 168, 178));
-                        dl->AddRect({tx - g * 0.2f, c.y + g * 0.45f - th}, {tx + g * 0.2f, c.y + g * 0.45f}, ink);
-                        for (int m = -1; m <= 1; m += 2) dl->AddRectFilled({tx + m * g * 0.14f - g * 0.07f, c.y + g * 0.45f - th - g * 0.1f}, {tx + m * g * 0.14f + g * 0.07f, c.y + g * 0.45f - th}, C(168, 168, 178));
-                        dl->AddRectFilled({tx - g * 0.05f, c.y + g * 0.45f - th * 0.7f}, {tx + g * 0.05f, c.y + g * 0.45f - th * 0.45f}, lit ? lamp : C(60, 60, 72));
-                    }
-                }
-                if (hall) { // a banner, and smoke from the hearth
-                    dl->AddLine({c.x, top}, {c.x, top - g * 0.5f}, ink, std::max(1.5f, z * 0.08f));
-                    const float wave = std::sin(time * 3.f + x) * g * 0.05f;
-                    dl->AddTriangleFilled({c.x, top - g * 0.5f}, {c.x, top - g * 0.26f}, {c.x + g * 0.36f, top - g * 0.38f + wave}, kc);
-                    if (z >= 8)
-                        for (int s = 0; s < 3; ++s) {
-                            float ph = time * 0.25f + s / 3.f + n;
-                            ph -= std::floor(ph);
-                            dl->AddCircleFilled({c.x - g * 0.3f + std::sin(ph * 6.f + s) * z * 0.15f, top - ph * z * 1.6f}, z * (0.1f + 0.16f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))), 8);
-                        }
-                }
-                continue;
+                continue; // every building has pixel art (b_*.png); the old vector drawings are gone
             }
             if (!trees) continue;
             const Tile t = Tile(w.tile[i]);
@@ -1069,7 +956,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                 if (w.fire[i]) continue; // the flames are drawn by the map
                 const float sz = t == T_GRASS ? 0.5f : 1.f;
                 const ImU32 tc = t == T_SWAMP ? IM_COL32(int(250 * nt[0]), int(222 * nt[1]), int(196 * nt[2]), 255) : tint; // swamp trees are murkier
-                if (z >= 9) dl->AddEllipseFilled({c.x + z * 0.2f, c.y + z * 0.3f}, {z * 0.42f * sz, z * 0.13f * sz}, IM_COL32(0, 0, 0, 30), 0, 10); // sun from the north-west: shadows fall south-east
+                if (z >= 9) px::ellipse(dl, {c.x + z * 0.2f, c.y + z * 0.3f}, {z * 0.42f * sz, z * 0.13f * sz}, IM_COL32(0, 0, 0, 30)); // sun from the north-west: shadows fall south-east
                 // trees sway in a wind that gusts across the land: a lean that varies with place and time
                 const float sway = anim.on && z >= 9.f ? (std::sin(time * 1.5f + float(x) * 0.35f + float(y) * 0.2f) * 0.6f + std::sin(time * 3.1f + n * 20.f) * 0.25f) * z * 0.035f * sz : 0.f;
                 if (n2 < 0.45f || t == T_TUNDRA) sc.draw(dl, SceneAtlas::CONIFER, snow > 0.35f ? 1 : 0, var, c, z, sz, tc, sway * 0.7f);
@@ -1078,7 +965,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                 const float pulse = 0.5f + 0.5f * std::sin(time * 1.5f + n * TAU), h = z * (0.8f + n * 0.5f);
                 const int bright = int(228 + 27 * pulse);
                 sc.draw(dl, n2 > 0.6f ? SceneAtlas::GLOW_PINK : SceneAtlas::GLOW_TEAL, 0, var, c, z, 1.f, IM_COL32(bright, bright, bright, 255));
-                if (nightAmt > 0.3f) dl->AddCircleFilled({c.x, c.y - h * 0.45f}, h * 0.8f, IM_COL32(140, 255, 240, int(40 * nightAmt)), 10);
+                if (nightAmt > 0.3f) px::disc(dl, {c.x, c.y - h * 0.45f}, h * 0.8f, IM_COL32(140, 255, 240, int(40 * nightAmt)));
             } else if (t == T_BLIGHT && n < 0.45f) { // dead trees
                 sc.draw(dl, SceneAtlas::DEAD, 0, int(n / 0.45f * 4.f) & 3, c, z, 1.f, tint);
             } else if (t == T_FUNGUS && n < 0.5f) { // giant toadstools
@@ -1089,7 +976,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                 const int pal = t == T_SNOW ? 1 : (n2 < 0.5f || snow > 0.3f) ? 2 : 0;
                 sc.draw(dl, SceneAtlas::PEAK, pal, int(n / 0.55f * 4.f) & 3, c, z, 1.f, tint);
             } else if (t == T_HILL && n < 0.25f)
-                dl->AddEllipseFilled({c.x, c.y + z * 0.1f}, {z * 0.5f, z * 0.28f}, C(124, 112, 86, 255), 0, 10);
+                px::ellipse(dl, {c.x, c.y + z * 0.1f}, {z * 0.5f, z * 0.28f}, C(124, 112, 86, 255));
         }
 }
 
@@ -1130,22 +1017,22 @@ void App::drawFx(ImDrawList* dl) {
                 ImVec2 q = p;
                 for (int s = 0; s < 7; ++s) { // a jagged line down from the sky
                     ImVec2 up(q.x + (tileNoise(seed, s) - 0.5f) * 46, q.y - 60);
-                    dl->AddLine(q, up, IM_COL32(190, 220, 255, int(120 * (1 - k))), 9), dl->AddLine(q, up, IM_COL32(255, 255, 240, int(255 * (1 - k))), 3);
+                    px::line(dl, q, up, IM_COL32(190, 220, 255, int(120 * (1 - k))), 9), px::line(dl, q, up, IM_COL32(255, 255, 240, int(255 * (1 - k))), 3);
                     q = up;
                 }
-                dl->AddCircleFilled(p, (2.f + 3.f * k) * z, IM_COL32(255, 250, 210, int(170 * (1 - k))));
+                px::disc(dl, p, (2.f + 3.f * k) * z, IM_COL32(255, 250, 210, int(170 * (1 - k))));
                 break;
             }
             case FX_BLAST: {
                 const float k = clamp01(a / 0.7f);
-                dl->AddCircleFilled(p, R * (0.3f + 0.7f * k), IM_COL32(255, 150, 40, int(190 * (1 - k))));
-                dl->AddCircleFilled(p, R * 0.5f * (1 - k), IM_COL32(255, 245, 200, int(230 * (1 - k))));
-                dl->AddCircle(p, R * 1.3f * k, IM_COL32(255, 255, 255, int(255 * (1 - k))), 0, 3.f);
+                px::disc(dl, p, R * (0.3f + 0.7f * k), IM_COL32(255, 150, 40, int(190 * (1 - k))));
+                px::disc(dl, p, R * 0.5f * (1 - k), IM_COL32(255, 245, 200, int(230 * (1 - k))));
+                px::ring(dl, p, R * 1.3f * k, IM_COL32(255, 255, 255, int(255 * (1 - k))), 0, 3.f);
                 break;
             }
             case FX_DUST: {
                 const float k = clamp01(a / 0.8f);
-                for (int ring = 0; ring < 3; ++ring) dl->AddCircle(p, R * k * (1.f - ring * 0.25f), IM_COL32(196, 170, 130, int(200 * (1 - k))), 0, 4.f);
+                for (int ring = 0; ring < 3; ++ring) px::ring(dl, p, R * k * (1.f - ring * 0.25f), IM_COL32(196, 170, 130, int(200 * (1 - k))), 0, 4.f);
                 break;
             }
             case FX_SPARK: {
@@ -1153,7 +1040,7 @@ void App::drawFx(ImDrawList* dl) {
                 for (int s = 0; s < 12; ++s) {
                     const float ang = s * 2.4f, rr = R * tileNoise(seed, s);
                     const ImVec2 q(p.x + std::cos(ang) * rr, p.y + std::sin(ang) * rr - k * z * 2.f);
-                    dl->AddNgonFilled(q, 2.f + 3.f * (1 - k), IM_COL32(255, 226, 110, int(255 * (1 - k))), 4);
+                    px::ngon(dl, q, 2.f + 3.f * (1 - k), IM_COL32(255, 226, 110, int(255 * (1 - k))), 4);
                 }
                 break;
             }
@@ -1170,20 +1057,20 @@ void App::drawFx(ImDrawList* dl) {
             }
             case FX_WARD: { // a shield of hexagons flashing out around the caster
                 const float k = clamp01(a / 0.8f);
-                dl->AddNgonFilled(p, R * (0.6f + 0.4f * k), IM_COL32(150, 210, 255, int(40 * (1 - k))), 6);
-                dl->AddNgon(p, R * (0.6f + 0.4f * k), IM_COL32(190, 230, 255, int(230 * (1 - k))), 6, 3.f);
-                dl->AddNgon(p, R * 0.8f * (0.6f + 0.4f * k), IM_COL32(190, 230, 255, int(140 * (1 - k))), 6, 2.f);
+                px::ngon(dl, p, R * (0.6f + 0.4f * k), IM_COL32(150, 210, 255, int(40 * (1 - k))), 6);
+                px::ngonRing(dl, p, R * (0.6f + 0.4f * k), IM_COL32(190, 230, 255, int(230 * (1 - k))), 6, 3.f);
+                px::ngonRing(dl, p, R * 0.8f * (0.6f + 0.4f * k), IM_COL32(190, 230, 255, int(140 * (1 - k))), 6, 2.f);
                 break;
             }
             case FX_SIGIL: { // a rune circle that spins and spreads
                 const float k = clamp01(a / 0.8f), rr = std::max(R, z * 1.2f) * (0.5f + 0.5f * k);
                 const int al = int(230 * (1 - k));
-                dl->AddCircle(p, rr, IM_COL32(190, 130, 255, al), 40, 3.f), dl->AddCircle(p, rr * 0.72f, IM_COL32(120, 230, 255, al), 40, 2.f);
+                px::ring(dl, p, rr, IM_COL32(190, 130, 255, al), 0, 3.f), px::ring(dl, p, rr * 0.72f, IM_COL32(120, 230, 255, al), 0, 2.f);
                 for (int s = 0; s < 8; ++s) {
                     const float ang = s * TAU / 8.f + a * 2.5f;
                     const ImVec2 q(p.x + std::cos(ang) * rr * 0.86f, p.y + std::sin(ang) * rr * 0.86f);
-                    dl->AddNgonFilled(q, std::max(2.f, z * 0.2f), IM_COL32(255, 240, 160, al), 4);
-                    dl->AddLine(p, {p.x + std::cos(ang + 2.5f) * rr * 0.72f, p.y + std::sin(ang + 2.5f) * rr * 0.72f}, IM_COL32(190, 130, 255, al / 2), 1.5f);
+                    px::ngon(dl, q, std::max(2.f, z * 0.2f), IM_COL32(255, 240, 160, al), 4);
+                    px::line(dl, p, {p.x + std::cos(ang + 2.5f) * rr * 0.72f, p.y + std::sin(ang + 2.5f) * rr * 0.72f}, IM_COL32(190, 130, 255, al / 2), 1.5f);
                 }
                 break;
             }
@@ -1192,14 +1079,14 @@ void App::drawFx(ImDrawList* dl) {
                 for (int s = 0; s < 7; ++s) {
                     const float ang = s * 0.9f + tileNoise(seed, s), len = std::max(R, z * 0.8f) * (0.3f + k), w2 = std::max(2.f, z * 0.12f);
                     const ImVec2 tip(p.x + std::cos(ang) * len, p.y + std::sin(ang) * len), side(-std::sin(ang) * w2, std::cos(ang) * w2);
-                    dl->AddTriangleFilled({p.x + side.x, p.y + side.y}, {p.x - side.x, p.y - side.y}, tip, IM_COL32(170, 230, 255, int(230 * (1 - k))));
+                    px::tri(dl, {p.x + side.x, p.y + side.y}, {p.x - side.x, p.y - side.y}, tip, IM_COL32(170, 230, 255, int(230 * (1 - k))));
                 }
                 break;
             }
             case FX_HIT: { // a blow landing
                 const float k = clamp01(a / 0.25f), s = std::max(4.f, z * 0.5f) * (0.5f + k);
                 const ImU32 col = IM_COL32(255, 240, 220, int(255 * (1 - k)));
-                dl->AddLine({p.x - s, p.y - s}, {p.x + s, p.y + s}, col, 2.f), dl->AddLine({p.x - s, p.y + s}, {p.x + s, p.y - s}, col, 2.f);
+                px::line(dl, {p.x - s, p.y - s}, {p.x + s, p.y + s}, col, 2.f), px::line(dl, {p.x - s, p.y + s}, {p.x + s, p.y - s}, col, 2.f);
                 break;
             }
             default: { // rain and acid rain: slanted streaks
@@ -1208,7 +1095,7 @@ void App::drawFx(ImDrawList* dl) {
                 for (int s = 0; s < 14; ++s) {
                     const float ang = tileNoise(seed, s) * TAU, rr = R * std::sqrt(tileNoise(s, seed));
                     const ImVec2 q(p.x + std::cos(ang) * rr, p.y + std::sin(ang) * rr - (1 - k) * z * 2.f);
-                    dl->AddLine({q.x + z * 0.25f, q.y - z * 0.9f}, q, col, 2.f);
+                    px::line(dl, {q.x + z * 0.25f, q.y - z * 0.9f}, q, col, 2.f);
                 }
             }
         }
@@ -1230,18 +1117,18 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
         const int a = int(255 * fade);
         switch (i) {
             case ST_BURN:
-                dl->AddTriangleFilled({x - r * 0.8f, y + r}, {x + r * 0.8f, y + r}, {x + std::sin(time * 14.f) * r * 0.25f, y - r * 1.2f}, IM_COL32(255, 130, 30, a));
-                dl->AddTriangleFilled({x - r * 0.4f, y + r}, {x + r * 0.4f, y + r}, {x, y - r * 0.3f}, IM_COL32(255, 230, 90, a));
+                px::tri(dl, {x - r * 0.8f, y + r}, {x + r * 0.8f, y + r}, {x + std::sin(time * 14.f) * r * 0.25f, y - r * 1.2f}, IM_COL32(255, 130, 30, a));
+                px::tri(dl, {x - r * 0.4f, y + r}, {x + r * 0.4f, y + r}, {x, y - r * 0.3f}, IM_COL32(255, 230, 90, a));
                 break;
-            case ST_POISON: dl->AddCircleFilled({x, y}, r, IM_COL32(110, 200, 60, a), 10), dl->AddCircleFilled({x - r * 0.3f, y - r * 0.2f}, r * 0.25f, IM_COL32(20, 40, 10, a), 6), dl->AddCircleFilled({x + r * 0.3f, y - r * 0.2f}, r * 0.25f, IM_COL32(20, 40, 10, a), 6); break;
-            case ST_SHIELD: dl->AddCircle(p, rad * 1.45f, IM_COL32(150, 210, 255, int(120 * fade)), 24, std::max(1.5f, rad * 0.12f)), dl->AddCircleFilled(p, rad * 1.45f, IM_COL32(150, 210, 255, int(28 * fade)), 24); break;
-            case ST_RAGE: dl->AddRectFilled({x - r * 0.22f, y - r}, {x + r * 0.22f, y + r * 0.3f}, IM_COL32(240, 60, 50, a)), dl->AddCircleFilled({x, y + r * 0.8f}, r * 0.26f, IM_COL32(240, 60, 50, a), 6); break;
-            case ST_INSPIRED: dl->AddNgonFilled({x, y}, r, IM_COL32(255, 226, 90, a), 5); break;
-            case ST_ENCHANT: dl->AddQuadFilled({x, y - r}, {x + r * 0.7f, y}, {x, y + r}, {x - r * 0.7f, y}, IM_COL32(120, 240, 220, a)); break;
-            case ST_CURSE: dl->AddCircleFilled({x, y}, r, IM_COL32(120, 60, 160, a), 10), dl->AddCircle({x, y}, r, IM_COL32(40, 20, 60, a), 10, 1.5f); break;
+            case ST_POISON: px::disc(dl, {x, y}, r, IM_COL32(110, 200, 60, a)), px::disc(dl, {x - r * 0.3f, y - r * 0.2f}, r * 0.25f, IM_COL32(20, 40, 10, a)), px::disc(dl, {x + r * 0.3f, y - r * 0.2f}, r * 0.25f, IM_COL32(20, 40, 10, a)); break;
+            case ST_SHIELD: px::ring(dl, p, rad * 1.45f, IM_COL32(150, 210, 255, int(120 * fade)), 0, std::max(1.5f, rad * 0.12f)), px::disc(dl, p, rad * 1.45f, IM_COL32(150, 210, 255, int(28 * fade))); break;
+            case ST_RAGE: dl->AddRectFilled({x - r * 0.22f, y - r}, {x + r * 0.22f, y + r * 0.3f}, IM_COL32(240, 60, 50, a)), px::disc(dl, {x, y + r * 0.8f}, r * 0.26f, IM_COL32(240, 60, 50, a)); break;
+            case ST_INSPIRED: px::ngon(dl, {x, y}, r, IM_COL32(255, 226, 90, a), 5); break;
+            case ST_ENCHANT: { const ImVec2 pxq_[4] = {{x, y - r}, {x + r * 0.7f, y}, {x, y + r}, {x - r * 0.7f, y}}; px::poly(dl, pxq_, 4, IM_COL32(120, 240, 220, a)); }; break;
+            case ST_CURSE: px::disc(dl, {x, y}, r, IM_COL32(120, 60, 160, a)), px::ring(dl, {x, y}, r, IM_COL32(40, 20, 60, a), 0, 1.5f); break;
             case ST_SLEEP: dl->AddText(ImGui::GetFont(), r * 2.2f, {x - r * 0.6f, y - r * 1.2f - std::sin(time * 2.f) * r * 0.3f}, IM_COL32(200, 220, 255, a), "z"); break;
             case ST_STUN:
-                for (int k = 0; k < 3; ++k) dl->AddCircleFilled({x + std::cos(time * 6.f + float(k) * 2.1f) * r, y + std::sin(time * 6.f + float(k) * 2.1f) * r * 0.45f}, r * 0.3f, IM_COL32(255, 230, 90, a), 5);
+                for (int k = 0; k < 3; ++k) px::disc(dl, {x + std::cos(time * 6.f + float(k) * 2.1f) * r, y + std::sin(time * 6.f + float(k) * 2.1f) * r * 0.45f}, r * 0.3f, IM_COL32(255, 230, 90, a));
                 break;
         }
         x += gap;
@@ -1249,6 +1136,7 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
 }
 
 void App::drawWorld() {
+    px::cell = std::max(2.f, std::round(zoom / 16.f)); // world shapes are drawn on the sprites' own pixel grid
     const float time = float(animNow);
     const float nightAmt = night(), season = w.season();
     const float nt[3] = {lerp(1.f, 0.56f, nightAmt), lerp(1.f, 0.62f, nightAmt), lerp(1.f, 0.86f, nightAmt)};
@@ -1260,7 +1148,7 @@ void App::drawWorld() {
     auto shadowText = [&](ImFont* f, float size, ImVec2 c, ImU32 col, const char* text) { // centred, readable on any ground
         ImVec2 ts = f->CalcTextSizeA(size, FLT_MAX, 0, text);
         ImVec2 p(c.x - ts.x * 0.5f, c.y);
-        dl->AddRectFilled({p.x - 5, p.y - 1}, {p.x + ts.x + 5, p.y + ts.y + 1}, IM_COL32(12, 14, 20, 170), 4);
+        dl->AddRectFilled({p.x - 5, p.y - 1}, {p.x + ts.x + 5, p.y + ts.y + 1}, IM_COL32(12, 14, 20, 170));
         dl->AddText(f, size, p, col, text);
     };
     drawScenery(dl, lo, hi, time, nt, nightAmt);
@@ -1275,7 +1163,7 @@ void App::drawWorld() {
                 float ph = time * (0.5f + 0.3f * tileNoise(i, k)) + tileNoise(k, i);
                 ph -= std::floor(ph);
                 const ImVec2 p = toScreen(tx + 0.2f + 0.6f * tileNoise(i + 5, k) + std::sin(ph * 6.f + k) * 0.15f, ty + 0.4f - ph * 1.8f);
-                dl->AddCircleFilled(p, std::max(1.2f, zoom * 0.05f), IM_COL32(255, int(190 - 100 * ph), 60, int(230 * (1.f - ph))), 5);
+                px::disc(dl, p, std::max(1.2f, zoom * 0.05f), IM_COL32(255, int(190 - 100 * ph), 60, int(230 * (1.f - ph))));
             }
         }
     }
@@ -1287,8 +1175,8 @@ void App::drawWorld() {
             const ImVec2 p = toScreen(g.x, g.y);
             const float s = zoom * 0.16f;
             const int a = int(255 * (1.f - float(w.tick - g.tick) / (3 * YEAR)));
-            dl->AddRectFilled({p.x - s - 1, p.y - s * 1.6f - 1}, {p.x + s + 1, p.y + s + 1}, IM_COL32(30, 30, 36, a), s, ImDrawFlags_RoundCornersTop); // outline: a darker stone behind (AddRect's rounded outline renders as a blot here)
-            dl->AddRectFilled({p.x - s, p.y - s * 1.6f}, {p.x + s, p.y + s}, IM_COL32(int(150 * nt[0]), int(150 * nt[1]), int(160 * nt[2]), a), s * 0.9f, ImDrawFlags_RoundCornersTop);
+            dl->AddRectFilled({p.x - s - 1, p.y - s * 1.6f - 1}, {p.x + s + 1, p.y + s + 1}, IM_COL32(30, 30, 36, a)); // outline: a darker stone behind (AddRect's rounded outline renders as a blot here)
+            dl->AddRectFilled({p.x - s, p.y - s * 1.6f}, {p.x + s, p.y + s}, IM_COL32(int(150 * nt[0]), int(150 * nt[1]), int(160 * nt[2]), a));
         }
     }
     if (!w.gs.loot.empty() && zoom >= 2.5f) drawLootPiles(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, time, ImGui::GetIO().DisplaySize); // piles of kit where people fell (GearUi.cpp)
@@ -1298,12 +1186,12 @@ void App::drawWorld() {
             const Kingdom& k = w.kingdoms[v.kingdom - 1];
             const ImVec2 p = toScreen(v.x + 0.5f, v.y + 0.5f);
             const float s = 5.f + 2.5f * v.tier;
-            dl->AddLine({p.x, p.y + s * 0.6f}, {p.x, p.y - s}, IM_COL32(20, 20, 26, 255), 2.f);
+            px::line(dl, {p.x, p.y + s * 0.6f}, {p.x, p.y - s}, IM_COL32(20, 20, 26, 255), 2.f);
             const float fw = anim.on ? std::sin(time * 4.f + v.x * 0.7f) * s * 0.18f : 0.f; // the pennant ripples
-            dl->AddTriangleFilled({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255));
-            dl->AddTriangle({p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(20, 20, 26, 255));
+            px::tri(dl, {p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255));
+            px::triRing(dl, {p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(20, 20, 26, 255));
         }
-    if (const Village* v = w.village(selectedVillage)) dl->AddCircle(toScreen(v->x + 0.5f, v->y + 0.5f), 7 * zoom, IM_COL32(255, 255, 255, 200), 0, 2.f);
+    if (const Village* v = w.village(selectedVillage)) px::ring(dl, toScreen(v->x + 0.5f, v->y + 0.5f), 7 * zoom, IM_COL32(255, 255, 255, 200), 0, 2.f);
 
     drawSeaLife(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, disp, time, nt); // boats, wrecks and whirlpools sit under the creatures (settlers ride in them)
     auto C = [&](int r, int g, int b, int a = 255) { return IM_COL32(int(r * nt[0]), int(g * nt[1]), int(b * nt[2]), a); };
@@ -1324,14 +1212,14 @@ void App::drawWorld() {
         float rad = k.size * zoom * (isFolk(c.kind) || c.kind == K_UNDEAD ? 1.55f : 1.3f) * (c.age < k.adultAge ? 0.5f + 0.2f * c.age / std::max(0.1f, k.adultAge) : 1.f) * w.mod(c, &CrMods::size);
         const Kingdom* realm = c.village && w.villages[c.village - 1].alive ? &w.kingdoms[w.villages[c.village - 1].kingdom - 1] : nullptr;
         if (c.kind == K_DUNEWYRM && c.amount) { // burrowed: only a mound of sand shows
-            if (rad >= 2.5f) dl->AddCircleFilled({p.x, p.y + rad * 0.3f}, rad * 0.8f, C(196, 160, 100, 170), 14);
+            if (rad >= 2.5f) px::disc(dl, {p.x, p.y + rad * 0.3f}, rad * 0.8f, C(196, 160, 100, 170));
             continue;
         }
         if (rad < 2.5f) { // zoomed out: a dot you can still see against the land
             ImU32 col = realm ? C(realm->r, realm->g, realm->b) : C(k.r, k.g, k.b);
             if (k.aquatic) dl->AddRectFilled({p.x - 1, p.y - 1}, {p.x + 1, p.y + 1}, C(k.r, k.g, k.b, 110)); // fish: faint, they are background life
-            else if (c.kind == K_DRAGON) dl->AddTriangleFilled({p.x - 4, p.y + 3}, {p.x + 4, p.y + 3}, {p.x, p.y - 4}, C(k.r, k.g, k.b));
-            else if (isMonster(c.kind)) dl->AddNgonFilled(p, 3.f, C(k.r, k.g, k.b), 4);
+            else if (c.kind == K_DRAGON) px::tri(dl, {p.x - 4, p.y + 3}, {p.x + 4, p.y + 3}, {p.x, p.y - 4}, C(k.r, k.g, k.b));
+            else if (isMonster(c.kind)) px::ngon(dl, p, 3.f, C(k.r, k.g, k.b), 4);
             else dl->AddRectFilled({p.x - 1.5f, p.y - 1.5f}, {p.x + 1.5f, p.y + 1.5f}, c.sail ? C(250, 250, 250) : col);
             continue;
         }
@@ -1359,18 +1247,18 @@ void App::drawWorld() {
         if (c.traits & TR_ALBINO) tn[0] = tn[0] * 0.55f + 0.45f * nt[0], tn[1] = tn[1] * 0.55f + 0.45f * nt[1], tn[2] = tn[2] * 0.55f + 0.45f * nt[2]; // washed pale
         if ((c.traits & TR_LUMINOUS) || (c.sub && (w.genesOf(c) & GN_GLOW))) { // glows: a soft halo that shows most at night
             const float glow = 0.25f + 0.75f * (1.f - nt[0]);
-            dl->AddCircleFilled(p, rad * 2.4f, IM_COL32(150, 255, 210, int(40 * glow)), 20);
-            dl->AddCircleFilled(p, rad * 1.5f, IM_COL32(190, 255, 230, int(60 * glow)), 20);
+            px::disc(dl, p, rad * 2.4f, IM_COL32(150, 255, 210, int(40 * glow)));
+            px::disc(dl, p, rad * 1.5f, IM_COL32(190, 255, 230, int(60 * glow)));
         }
         drawCreature(dl, p, rad, c.kind, C(k.r, k.g, k.b), trim, face, time, flags, tn, c.id, pose);
         if (zoom >= 9 && (c.traits & (TR_EYEPATCH | TR_SCARRED))) { // cosmetic marks on the face
             const float f = face;
             if (c.traits & TR_EYEPATCH) dl->AddRectFilled({p.x + f * rad * 0.28f - rad * 0.12f, p.y - rad * 0.55f - rad * 0.12f}, {p.x + f * rad * 0.28f + rad * 0.12f, p.y - rad * 0.55f + rad * 0.12f}, IM_COL32(20, 16, 20, 255));
-            if (c.traits & TR_SCARRED) dl->AddLine({p.x + f * rad * 0.1f, p.y - rad * 0.8f}, {p.x + f * rad * 0.4f, p.y - rad * 0.3f}, IM_COL32(230, 120, 110, 255), std::max(1.f, rad * 0.08f));
+            if (c.traits & TR_SCARRED) px::line(dl, {p.x + f * rad * 0.1f, p.y - rad * 0.8f}, {p.x + f * rad * 0.4f, p.y - rad * 0.3f}, IM_COL32(230, 120, 110, 255), std::max(1.f, rad * 0.08f));
         }
         if (zoom >= 9) drawStatusIcons(dl, p, rad, c, time);
-        if (c.sick) dl->AddCircleFilled({p.x - rad, p.y - rad}, std::max(2.5f, rad * 0.4f), IM_COL32(120, 230, 60, 255));
-        if (c.mad) dl->AddCircle(p, rad * 1.3f + 3, IM_COL32(200, 70, 240, 255), 0, 2.f);
+        if (c.sick) px::disc(dl, {p.x - rad, p.y - rad}, std::max(2.5f, rad * 0.4f), IM_COL32(120, 230, 60, 255));
+        if (c.mad) px::ring(dl, p, rad * 1.3f + 3, IM_COL32(200, 70, 240, 255), 0, 2.f);
         const float mh = w.maxHp(c);
         if (zoom >= 12 && c.hp < mh * 0.99f) {
             float bw = rad * 1.2f, by = p.y - rad * 2.1f - 5;
@@ -1395,7 +1283,7 @@ void App::drawWorld() {
     if (sel) {
         if (follow) camX = sel->x, camY = sel->y;
         ImVec2 p = toScreen(sel->x, sel->y);
-        dl->AddCircle(p, std::max(9.f, w.kinds[sel->kind].size * zoom * 1.7f + 4), IM_COL32(255, 255, 255, 255), 0, 2.f);
+        px::ring(dl, p, std::max(9.f, w.kinds[sel->kind].size * zoom * 1.7f + 4), IM_COL32(255, 255, 255, 255), 0, 2.f);
     } else
         selected = 0, follow = false;
 
@@ -1414,17 +1302,16 @@ void App::drawWorld() {
                 const float fall = tileNoise(s, 11) + time * (h.type == H_SNOWC ? 0.6f : 1.6f);
                 const ImVec2 q(p.x + (tileNoise(s, 4) - 0.5f) * 1.8f * R + (h.type == H_SNOWC ? std::sin(time + s) * zoom * 0.3f : 0.f), p.y + (tileNoise(s, 8) - 0.5f) * 1.6f * R + (fall - std::floor(fall)) * zoom * 2);
                 const ImU32 dc = (dropCol[kindIdx] & ~IM_COL32_A_MASK) | (ImU32(int(float((dropCol[kindIdx] >> IM_COL32_A_SHIFT) & 255) * fade)) << IM_COL32_A_SHIFT);
-                if (h.type == H_SNOWC || h.type == H_LIFEC || h.type == H_MAGICC || h.type == H_ASHC) dl->AddCircleFilled(q, std::max(1.5f, zoom * 0.1f), dc, 6);
-                else dl->AddLine({q.x + zoom * 0.2f, q.y - zoom * 0.8f}, q, dc, 1.5f);
+                if (h.type == H_SNOWC || h.type == H_LIFEC || h.type == H_MAGICC || h.type == H_ASHC) px::disc(dl, q, std::max(1.5f, zoom * 0.1f), dc);
+                else px::line(dl, {q.x + zoom * 0.2f, q.y - zoom * 0.8f}, q, dc, 1.5f);
                 if (anim.on && zoom >= 6 && (h.type == H_RAIN || h.type == H_ACIDC) && fall - std::floor(fall) > 0.9f) { // a drop lands: a little ring
                     const float sp = (fall - std::floor(fall) - 0.9f) * 10.f;
-                    dl->AddEllipse(q, {zoom * 0.14f * sp + 1.f, zoom * 0.06f * sp + 0.5f}, (dc & ~IM_COL32_A_MASK) | (ImU32(int(150.f * (1.f - sp) * fade)) << IM_COL32_A_SHIFT), 0, 8, 1.f);
+                    px::ellipseRing(dl, q, {zoom * 0.14f * sp + 1.f, zoom * 0.06f * sp + 0.5f}, (dc & ~IM_COL32_A_MASK) | (ImU32(int(150.f * (1.f - sp) * fade)) << IM_COL32_A_SHIFT), 0, 0, 1.f);
                 }
             }
         for (int s = 0; s < 9; ++s) {
             const float a = s * 0.7f, rr = R * (0.25f + 0.5f * tileNoise(s, 21));
-            dl->AddCircleFilled({p.x + std::cos(a) * rr + std::sin(time * 0.3f + s) * 4, p.y + std::sin(a) * rr * 0.6f - R * 0.2f}, R * (0.38f + 0.2f * tileNoise(s, 31)),
-                                IM_COL32(int(puff[kindIdx][0] * nt[0]), int(puff[kindIdx][1] * nt[1]), int(puff[kindIdx][2] * nt[2]), int(120 * fade)), 16);
+            px::disc(dl, {p.x + std::cos(a) * rr + std::sin(time * 0.3f + s) * 4, p.y + std::sin(a) * rr * 0.6f - R * 0.2f}, R * (0.38f + 0.2f * tileNoise(s, 31)), IM_COL32(int(puff[kindIdx][0] * nt[0]), int(puff[kindIdx][1] * nt[1]), int(puff[kindIdx][2] * nt[2]), int(120 * fade)));
         }
     }
     for (const Hazard& h : w.hazards) { // geysers: a pixel plume bubbling up from a stone vent
@@ -1439,12 +1326,12 @@ void App::drawWorld() {
         const ImVec2 p = toScreen(h.x, h.y);
         const float R = h.r * zoom, fade = clamp01(h.life / 180.f);
         if (p.x < -R || p.y < -R || p.x > disp.x + R || p.y > disp.y + R) continue;
-        dl->AddCircleFilled(p, R, IM_COL32(150, 190, 255, int(26 * fade)), 40);
-        dl->AddCircle(p, R, IM_COL32(190, 220, 255, int(170 * fade)), 40, 2.f);
-        dl->AddCircle(p, R * (0.94f - 0.04f * std::sin(time * 2.f)), IM_COL32(190, 220, 255, int(60 * fade)), 40, 1.5f);
+        px::disc(dl, p, R, IM_COL32(150, 190, 255, int(26 * fade)));
+        px::ring(dl, p, R, IM_COL32(190, 220, 255, int(170 * fade)), 0, 2.f);
+        px::ring(dl, p, R * (0.94f - 0.04f * std::sin(time * 2.f)), IM_COL32(190, 220, 255, int(60 * fade)), 0, 1.5f);
         for (int s = 0; s < 8; ++s) {
             const float a = time * 0.5f + s * TAU / 8.f;
-            dl->AddNgonFilled({p.x + std::cos(a) * R, p.y + std::sin(a) * R}, std::max(2.5f, zoom * 0.18f), IM_COL32(220, 240, 255, int(220 * fade)), 4);
+            px::ngon(dl, {p.x + std::cos(a) * R, p.y + std::sin(a) * R}, std::max(2.5f, zoom * 0.18f), IM_COL32(220, 240, 255, int(220 * fade)), 4);
         }
     }
     for (const Hazard& h : w.hazards) { // locusts: a dark, seething cloud of specks
@@ -1453,7 +1340,7 @@ void App::drawWorld() {
         const float R = (h.r + 1) * zoom;
         for (int s = 0; s < 90; ++s) {
             const float a = tileNoise(s, 13) * TAU + time * (0.6f + tileNoise(s, 17)), rr = R * std::sqrt(tileNoise(s, 19)) * (0.8f + 0.2f * std::sin(time * 3.f + s));
-            dl->AddCircleFilled({p.x + std::cos(a) * rr, p.y + std::sin(a) * rr}, std::max(1.2f, zoom * 0.09f), IM_COL32(40, 46, 20, 220), 6);
+            px::disc(dl, {p.x + std::cos(a) * rr, p.y + std::sin(a) * rr}, std::max(1.2f, zoom * 0.09f), IM_COL32(40, 46, 20, 220));
         }
     }
     for (const Hazard& h : w.hazards) { // tornado: a spinning funnel
@@ -1485,14 +1372,14 @@ void App::drawWorld() {
                 ImVec2 p = toScreen(bx + (b - 2) * 1.1f * std::sin(ang) - std::abs(b - 2) * 0.9f * std::cos(ang), by - (b - 2) * 1.1f * std::cos(ang) - std::abs(b - 2) * 0.9f * std::sin(ang));
                 if (p.x < 0 || p.y < 0 || p.x > disp.x || p.y > disp.y) continue;
                 const float s = std::max(3.f, zoom * 0.35f), flap = std::sin(time * 9.f + b + f) * s * 0.5f;
-                dl->AddLine({p.x - s, p.y - flap}, p, IM_COL32(30, 30, 40, 210), 1.6f), dl->AddLine(p, {p.x + s, p.y - flap}, IM_COL32(30, 30, 40, 210), 1.6f);
+                px::line(dl, {p.x - s, p.y - flap}, p, IM_COL32(30, 30, 40, 210), 1.6f), px::line(dl, p, {p.x + s, p.y - flap}, IM_COL32(30, 30, 40, 210), 1.6f);
             }
         }
     if (winter > 0.15f)
         for (int s = 0; s < 140; ++s) {
             const float fall = tileNoise(s, 5) + time * (0.05f + 0.05f * tileNoise(s, 7));
             const ImVec2 p(tileNoise(s, 1) * disp.x + std::sin(time * 0.8f + s) * 18, (fall - std::floor(fall)) * disp.y);
-            dl->AddCircleFilled(p, 1.2f + 1.6f * tileNoise(s, 2), IM_COL32(255, 255, 255, int(190 * winter)), 6);
+            px::disc(dl, p, 1.2f + 1.6f * tileNoise(s, 2), IM_COL32(255, 255, 255, int(190 * winter)));
         }
 
     // Names: realms when zoomed out (at their oldest village), villages when zoomed in.
@@ -1515,7 +1402,7 @@ void App::drawWorld() {
             r = p >= PW_BUILD0 ? 0.5f : p == P_LIGHTNING || p == P_DISCORD || p == P_HARMONY ? 1.f : p == P_METEOR ? std::max(3, brush) + 2.f : p == P_BOMB ? std::max(2, brush) + 0.f
                 : p == P_QUAKE ? std::max(6, brush * 2) + 0.f : p == P_VOLCANO ? std::max(4, brush) + 0.f : r;
         }
-        dl->AddCircle(toScreen(std::floor(t.x) + 0.5f, std::floor(t.y) + 0.5f), (r + 0.5f) * zoom, IM_COL32(255, 255, 255, 220), 0, 1.5f);
+        px::ring(dl, toScreen(std::floor(t.x) + 0.5f, std::floor(t.y) + 0.5f), (r + 0.5f) * zoom, IM_COL32(255, 255, 255, 220), 0, 1.5f);
     }
 }
 
@@ -1555,16 +1442,16 @@ bool App::toolButton(const Tool& t) {
     bool active = tool.type == t.type && tool.arg == t.arg;
     ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(a, b, active ? IM_COL32(74, 64, 40, 255) : hovered ? IM_COL32(62, 72, 94, 255) : IM_COL32(40, 46, 60, 255), 8 * scale);
-    if (active) dl->AddRect(a, b, kAccent, 8 * scale, 0, 2.f);
+    dl->AddRectFilled(a, b, active ? IM_COL32(74, 64, 40, 255) : hovered ? IM_COL32(62, 72, 94, 255) : IM_COL32(40, 46, 60, 255));
+    if (active) dl->AddRect(a, b, kAccent, 0.f, 0, 2.f);
     ImVec2 mid((a.x + b.x) * 0.5f, a.y + 22 * scale);
     if (t.type == TL_TERRAIN) {
         const TileDef& d = kTiles[t.arg];
         std::string tn = "i_t_";
         for (const char* ch = d.name; *ch; ++ch) tn += *ch == ' ' ? '_' : char(std::tolower(static_cast<unsigned char>(*ch)));
         if (!PixelBuildings::instance().drawIcon(dl, tn, {mid.x, mid.y + 1 * scale}, 36 * scale)) { // a pixel tile of the ground, or a plain swatch
-            dl->AddRectFilled({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(d.r, d.g, d.b, 255), 4 * scale);
-            dl->AddRect({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(0, 0, 0, 90), 4 * scale);
+            dl->AddRectFilled({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(d.r, d.g, d.b, 255));
+            dl->AddRect({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(0, 0, 0, 90));
         }
     } else if (t.type == TL_SPAWN) {
         const KindDef& d = kKinds[t.arg];
@@ -1586,7 +1473,7 @@ bool App::toolButton(const Tool& t) {
     dl->AddText({(a.x + b.x - ts.x) * 0.5f, b.y - ts.y - 5 * scale}, ImGui::GetColorU32(ImGuiCol_Text), t.name);
     const char* locked = lockWhy(t);
     if (locked) { // Progression mode or a gods-only scenario: dimmed, with a padlock
-        dl->AddRectFilled(a, b, IM_COL32(10, 12, 20, 165), 8 * scale);
+        dl->AddRectFilled(a, b, IM_COL32(10, 12, 20, 165));
         PixelBuildings::instance().drawIcon(dl, "i_lock", {b.x - 13 * scale, a.y + 15 * scale}, 20 * scale);
     }
     if (hovered) ImGui::SetTooltip("%s", locked ? locked : t.help);
@@ -1992,8 +1879,8 @@ void App::drawUi() {
             const float cw = ImGui::GetContentRegionAvail().x;
             ImGui::Dummy({cw, ph});
             ImDrawList* wl = ImGui::GetWindowDrawList();
-            wl->AddRectFilled(o, {o.x + cw, o.y + ph}, IM_COL32(30, 36, 48, 255), 8 * scale);
-            wl->AddEllipseFilled({o.x + cw * 0.5f, o.y + ph * 0.8f}, {ph * 0.55f, ph * 0.13f}, IM_COL32(realm ? realm->r : 90, realm ? realm->g : 120, realm ? realm->b : 90, 90), 0, 28);
+            wl->AddRectFilled(o, {o.x + cw, o.y + ph}, IM_COL32(30, 36, 48, 255));
+            px::ellipse(wl, {o.x + cw * 0.5f, o.y + ph * 0.8f}, {ph * 0.55f, ph * 0.13f}, IM_COL32(realm ? realm->r : 90, realm ? realm->g : 120, realm ? realm->b : 90, 90));
             static const float day[3] = {1, 1, 1};
             const float rs = (13.f + 16.f * k.size) * scale;
             drawCreature(wl, {o.x + cw * 0.5f, o.y + ph * 0.58f}, rs, c.kind, IM_COL32(k.r, k.g, k.b, 255), realm ? IM_COL32(realm->r, realm->g, realm->b, 255) : IM_COL32(214, 214, 214, 255), 1.f, float(ImGui::GetTime()),
@@ -2202,7 +2089,7 @@ void App::drawUi() {
         dl->AddImage(ImTextureID(mapTex), a, {a.x + mw, a.y + mh}, {0, 1}, {1, 0}); // drawn bottom-up by the shader
         const ImVec2 lo = toTile({0, 0}), hi = toTile(disp);
         dl->PushClipRect(a, {a.x + mw, a.y + mh}, true);
-        dl->AddRect({a.x + lo.x / w.W * mw, a.y + lo.y / w.H * mh}, {a.x + hi.x / w.W * mw, a.y + hi.y / w.H * mh}, IM_COL32(255, 255, 255, 230), 0, 0, 1.5f);
+        dl->AddRect({a.x + lo.x / w.W * mw, a.y + lo.y / w.H * mh}, {a.x + hi.x / w.W * mw, a.y + hi.y / w.H * mh}, IM_COL32(255, 255, 255, 230), 0.f, 0, 1.5f);
         dl->PopClipRect();
         ImGui::Checkbox(ICON_LINECHART "  Population graph", &showStats);
         ImGui::Checkbox(ICON_TROPHY "  World records", &showRecords);
@@ -2661,13 +2548,13 @@ void App::drawRelations() {
     auto pos = [&](size_t i) { const float a = float(i) / std::max<size_t>(1, ks.size()) * TAU - PI * 0.5f; return ImVec2(c.x + std::cos(a) * R, c.y + std::sin(a) * R); };
     for (size_t i = 0; i < ks.size(); ++i)
         for (size_t j = i + 1; j < ks.size(); ++j) {
-            if (w.atWar(ks[i]->id, ks[j]->id)) dl->AddLine(pos(i), pos(j), IM_COL32(240, 90, 80, 230), 2.5f * scale);
-            else if (w.allied(ks[i]->id, ks[j]->id)) dl->AddLine(pos(i), pos(j), IM_COL32(110, 210, 120, 230), 2.5f * scale);
+            if (w.atWar(ks[i]->id, ks[j]->id)) px::line(dl, pos(i), pos(j), IM_COL32(240, 90, 80, 230), 2.5f * scale);
+            else if (w.allied(ks[i]->id, ks[j]->id)) px::line(dl, pos(i), pos(j), IM_COL32(110, 210, 120, 230), 2.5f * scale);
         }
     for (size_t i = 0; i < ks.size(); ++i) {
         const ImVec2 p = pos(i);
         const float rr = (7.f + std::min(14.f, std::sqrt(float(ks[i]->pop)) * 0.6f)) * scale;
-        dl->AddCircleFilled(p, rr + 2, IM_COL32(20, 22, 30, 255), 20), dl->AddCircleFilled(p, rr, IM_COL32(ks[i]->r, ks[i]->g, ks[i]->b, 255), 20);
+        px::disc(dl, p, rr + 2, IM_COL32(20, 22, 30, 255)), px::disc(dl, p, rr, IM_COL32(ks[i]->r, ks[i]->g, ks[i]->b, 255));
         const ImVec2 ts = ImGui::CalcTextSize(ks[i]->name.c_str());
         dl->AddText({p.x - ts.x * 0.5f, p.y + rr + 2}, IM_COL32(230, 232, 240, 255), ks[i]->name.c_str());
         if (ImGui::IsMouseHoveringRect({p.x - rr, p.y - rr}, {p.x + rr, p.y + rr}) && ImGui::IsMouseClicked(0)) selectedKingdom = ks[i]->id;
@@ -2877,7 +2764,7 @@ void App::drawEvents() {
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-        dl->AddRectFilled(wp, {wp.x + 4 * scale, wp.y + ws.y}, t.col, 4 * scale, ImDrawFlags_RoundCornersLeft);
+        dl->AddRectFilled(wp, {wp.x + 4 * scale, wp.y + ws.y}, t.col);
         ImGui::PushStyleColor(ImGuiCol_Text, t.col);
         ImGui::TextUnformatted(t.icon);
         ImGui::PopStyleColor();
@@ -2966,6 +2853,7 @@ void App::frame(float dt) {
         if (std::hypot(glideX - camX, glideY - camY) < 0.3f) gliding = false;
     }
     drawWorld();
+    px::cell = std::max(2.f, std::round(scale * 1.3f)); // the interface's own, smaller grid
     if (menu) drawMenu();
     else drawUi(), scenarioFlow();
     medals().drawWindow(scale), medals().drawToasts(scale);

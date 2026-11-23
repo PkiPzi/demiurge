@@ -7,6 +7,7 @@
 
 #include "app/Icons.hpp"
 #include "app/PixelBuildings.hpp"
+#include "app/PxDraw.hpp"
 
 namespace dm {
 namespace {
@@ -109,19 +110,19 @@ void drawAdventureFx(ImDrawList* dl, World& w, const std::function<ImVec2(float,
         const ImVec2 foot(a.x + zoom * 0.5f, a.y + zoom), top(foot.x, foot.y - zoom * 1.3f);
         const float pulse = 0.5f + 0.5f * std::sin(time * 2.f + float(s.tile) * 0.37f);
         if (s.state == SS_GUARDED) {
-            dl->AddEllipseFilled({foot.x, foot.y - zoom * 0.1f}, {zoom * 1.1f, zoom * 0.4f}, IM_COL32(200, 40, 40, int(26 + 24 * pulse)), 0, 16);
+            px::ellipse(dl, {foot.x, foot.y - zoom * 0.1f}, {zoom * 1.1f, zoom * 0.4f}, IM_COL32(200, 40, 40, int(26 + 24 * pulse)));
             for (int i = 0; i < s.danger; ++i) pb.draw(dl, "b_adv_skull", {top.x + (float(i) - float(s.danger - 1) * 0.5f) * zoom * 0.5f, top.y}, zoom * 0.7f, night, IM_COL32_WHITE);
         } else if (s.state == SS_CLEARED && s.loot && std::fmod(time * 1.2f + float(s.tile % 7), 2.f) < 0.3f)
-            dl->AddCircleFilled({foot.x + (float(s.tile % 5) - 2.f) * zoom * 0.15f, foot.y - zoom * 0.6f}, std::max(1.5f, zoom * 0.07f), IM_COL32(255, 230, 120, 230), 6);
-        if (s.state == SS_LOOTED) dl->AddRectFilled({foot.x - zoom * 0.6f, foot.y - zoom * 1.1f}, {foot.x + zoom * 0.6f, foot.y}, IM_COL32(40, 40, 50, 70), zoom * 0.1f);
-        if (s.flags & SF_CURSED || s.type == AS_CURSED) dl->AddCircleFilled({foot.x, foot.y - zoom * 0.6f}, zoom * (0.8f + 0.2f * pulse), IM_COL32(150, 60, 220, int(20 + 24 * pulse)), 20);
-        if (s.type == AS_STAR && s.state != SS_LOOTED) dl->AddCircleFilled({foot.x, foot.y - zoom * 0.4f}, zoom * (0.6f + 0.3f * pulse), IM_COL32(120, 230, 255, int(24 + 34 * pulse)), 20);
-        if (s.type == AS_WIZARD && s.state != SS_LOOTED) dl->AddCircleFilled({foot.x, foot.y - zoom * 1.0f}, zoom * (0.25f + 0.1f * pulse), IM_COL32(190, 120, 255, int(60 + 80 * pulse)), 12);
+            px::disc(dl, {foot.x + (float(s.tile % 5) - 2.f) * zoom * 0.15f, foot.y - zoom * 0.6f}, std::max(1.5f, zoom * 0.07f), IM_COL32(255, 230, 120, 230));
+        if (s.state == SS_LOOTED) dl->AddRectFilled({foot.x - zoom * 0.6f, foot.y - zoom * 1.1f}, {foot.x + zoom * 0.6f, foot.y}, IM_COL32(40, 40, 50, 70));
+        if (s.flags & SF_CURSED || s.type == AS_CURSED) px::disc(dl, {foot.x, foot.y - zoom * 0.6f}, zoom * (0.8f + 0.2f * pulse), IM_COL32(150, 60, 220, int(20 + 24 * pulse)));
+        if (s.type == AS_STAR && s.state != SS_LOOTED) px::disc(dl, {foot.x, foot.y - zoom * 0.4f}, zoom * (0.6f + 0.3f * pulse), IM_COL32(120, 230, 255, int(24 + 34 * pulse)));
+        if (s.type == AS_WIZARD && s.state != SS_LOOTED) px::disc(dl, {foot.x, foot.y - zoom * 1.0f}, zoom * (0.25f + 0.1f * pulse), IM_COL32(190, 120, 255, int(60 + 80 * pulse)));
         if (s.flags & SF_HAUNTED)
             for (int k = 0; k < 3; ++k) { // mist rising off the mound
                 float ph = time * 0.25f + float(k) / 3.f + float(s.tile % 11) * 0.1f;
                 ph -= std::floor(ph);
-                dl->AddCircleFilled({foot.x + std::sin(ph * 6.f + float(k) * 2.f) * zoom * 0.5f, foot.y - zoom * 0.2f - ph * zoom * 1.2f}, zoom * (0.18f + 0.2f * ph), IM_COL32(210, 220, 235, int(70 * (1.f - ph))), 10);
+                px::disc(dl, {foot.x + std::sin(ph * 6.f + float(k) * 2.f) * zoom * 0.5f, foot.y - zoom * 0.2f - ph * zoom * 1.2f}, zoom * (0.18f + 0.2f * ph), IM_COL32(210, 220, 235, int(70 * (1.f - ph))));
             }
     }
     for (const MysteryRec& m : w.adv.mysteries) { // fresh events: dancing lights, a falling star
@@ -134,14 +135,14 @@ void drawAdventureFx(ImDrawList* dl, World& w, const std::function<ImVec2(float,
                 const float ang = time * (0.9f + 0.2f * float(k)) + float(k) * 1.6f;
                 const ImU32 col = k % 3 == 0 ? IM_COL32(130, 235, 255, 0) : k % 3 == 1 ? IM_COL32(190, 140, 255, 0) : IM_COL32(150, 255, 170, 0);
                 const ImVec2 p(a.x + std::cos(ang) * zoom * 1.6f, a.y - zoom * (1.2f + 0.5f * std::sin(ang * 1.3f)));
-                dl->AddCircleFilled(p, zoom * 0.45f, (col & 0x00FFFFFF) | (ImU32(40 * fade) << IM_COL32_A_SHIFT), 14);
-                dl->AddCircleFilled(p, std::max(2.f, zoom * 0.14f), (col & 0x00FFFFFF) | (ImU32(230 * fade) << IM_COL32_A_SHIFT), 8);
+                px::disc(dl, p, zoom * 0.45f, (col & 0x00FFFFFF) | (ImU32(40 * fade) << IM_COL32_A_SHIFT));
+                px::disc(dl, p, std::max(2.f, zoom * 0.14f), (col & 0x00FFFFFF) | (ImU32(230 * fade) << IM_COL32_A_SHIFT));
             }
         if (m.type == MY_STAR && age < 70) { // the streak across the sky
             const float f = float(age) / 70.f;
             const ImVec2 head(a.x - zoom * 6.f * (1.f - f), a.y - zoom * 9.f * (1.f - f)), tail(head.x - zoom * 2.f, head.y - zoom * 3.f);
-            dl->AddLine(tail, head, IM_COL32(255, 240, 180, 200), std::max(2.f, zoom * 0.2f));
-            dl->AddCircleFilled(head, std::max(3.f, zoom * 0.3f), IM_COL32(255, 255, 255, 240), 10);
+            px::line(dl, tail, head, IM_COL32(255, 240, 180, 200), std::max(2.f, zoom * 0.2f));
+            px::disc(dl, head, std::max(3.f, zoom * 0.3f), IM_COL32(255, 255, 255, 240));
         }
     }
     if (w.adv.parties.empty() && w.adv.wanderers.empty()) return;

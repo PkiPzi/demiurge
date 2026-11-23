@@ -12,6 +12,7 @@
 #include <unordered_set>
 
 #include "app/PixelBuildings.hpp"
+#include "app/PxDraw.hpp"
 
 namespace dm {
 namespace {
@@ -177,7 +178,7 @@ void historyWindow(World& w, float scale) {
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const ImVec2 b(a.x + std::max(200.f, ImGui::GetContentRegionAvail().x), a.y + 240 * scale);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(a, b, IM_COL32(18, 22, 30, 255), 4);
+    dl->AddRectFilled(a, b, IM_COL32(18, 22, 30, 255));
     auto value = [&](const KSample& s) { return ui.metric == 0 ? float(s.pop) : ui.metric == 1 ? s.wealth : ui.metric == 2 ? float(s.soldiers) : float(s.villages); };
     int y0 = 1 << 30, y1 = 0;
     float top = 1.f;
@@ -187,7 +188,7 @@ void historyWindow(World& w, float scale) {
         const ImVec2 pa(a.x + 40 * scale, a.y + 10 * scale), pb(b.x - 10 * scale, b.y - 22 * scale);
         for (int g = 0; g <= 4; ++g) {
             const float yy = pb.y - (pb.y - pa.y) * float(g) / 4.f;
-            dl->AddLine({pa.x, yy}, {pb.x, yy}, IM_COL32(60, 66, 80, 255));
+            px::line(dl, {pa.x, yy}, {pb.x, yy}, IM_COL32(60, 66, 80, 255));
             char t[32];
             std::snprintf(t, sizeof t, "%.0f", double(top) * g / 4.0);
             dl->AddText({a.x + 4, yy - 7}, IM_COL32(150, 158, 172, 255), t);
@@ -202,7 +203,7 @@ void historyWindow(World& w, float scale) {
             for (auto& [id, pts] : lines) {
                 const bool sel = id == ui.realm;
                 if (sel != (pass == 1) || pts.size() < 2) continue;
-                dl->AddPolyline(pts.data(), int(pts.size()), realmCol(w.kingdoms[id - 1], sel ? 255 : 90), 0, sel ? 2.5f : 1.f);
+                px::polyline(dl, pts.data(), int(pts.size()), realmCol(w.kingdoms[id - 1], sel ? 255 : 90), sel ? 2.5f : 1.f);
             }
     }
     ImGui::Dummy({b.x - a.x, b.y - a.y});
@@ -434,19 +435,19 @@ void drawWorldFx(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
             for (int s = 0; s < 9; ++s) { // heat shimmer: faint rising wavy lines
                 const float ph = std::fmod(time * 0.12f + hash01(s, 3), 1.f);
                 const float yy = disp.y * (1.f - ph), xx = hash01(s, 5) * disp.x;
-                for (int k = 0; k < 14; ++k) dl->AddLine({xx + k * 14 + std::sin(time * 3.f + k + s) * 3, yy}, {xx + k * 14 + 10 + std::sin(time * 3.f + k + s + 1) * 3, yy - 2}, IM_COL32(255, 240, 200, int(34 * f)), 1.5f);
+                for (int k = 0; k < 14; ++k) px::line(dl, {xx + k * 14 + std::sin(time * 3.f + k + s) * 3, yy}, {xx + k * 14 + 10 + std::sin(time * 3.f + k + s + 1) * 3, yy - 2}, IM_COL32(255, 240, 200, int(34 * f)), 1.5f);
             }
         } else if (x.wx == WX_COLD) {
             dl->AddRectFilled({0, 0}, disp, IM_COL32(150, 190, 255, int(30 * f)));
             for (int s = 0; s < 220; ++s) {
                 const float fall = hash01(s, 5) + time * (0.12f + 0.1f * hash01(s, 7));
-                dl->AddCircleFilled({hash01(s, 1) * disp.x + std::sin(time * 1.4f + s) * 26, (fall - std::floor(fall)) * disp.y}, 1.2f + 2.f * hash01(s, 2), IM_COL32(255, 255, 255, int(200 * f)), 6);
+                px::disc(dl, {hash01(s, 1) * disp.x + std::sin(time * 1.4f + s) * 26, (fall - std::floor(fall)) * disp.y}, 1.2f + 2.f * hash01(s, 2), IM_COL32(255, 255, 255, int(200 * f)));
             }
         } else if (x.wx == WX_STORM) {
             dl->AddRectFilled({0, 0}, disp, IM_COL32(20, 26, 50, int(54 * f)));
             for (int s = 0; s < 160; ++s) {
                 const float fall = hash01(s, 5) + time * (1.1f + 0.5f * hash01(s, 7)), px = hash01(s, 1) * disp.x, py = (fall - std::floor(fall)) * disp.y;
-                dl->AddLine({px, py}, {px - 5, py + 14}, IM_COL32(190, 210, 255, int(120 * f)), 1.f);
+                px::line(dl, {px, py}, {px - 5, py + 14}, IM_COL32(190, 210, 255, int(120 * f)), 1.f);
             }
             if (hash01(int(time * 2.f), 11) > 0.93f) dl->AddRectFilled({0, 0}, disp, IM_COL32(230, 240, 255, int(60 * f))); // lightning flash
         } else if (x.wx == WX_AURORA) {
@@ -473,8 +474,8 @@ void drawWorldFx(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
                 const float a = cataRand(c.seed, uint32_t(k), 0) * TAU, d = std::sqrt(cataRand(c.seed, uint32_t(k), 1)) * float(c.r);
                 const float ix = c.x + std::cos(a) * d, iy = c.y + std::sin(a) * d;
                 const ImVec2 head = toScreen(ix - 26.f * (1.f - t), iy - 38.f * (1.f - t)), tail = toScreen(ix - 26.f * (1.f - t) - 7.f, iy - 38.f * (1.f - t) - 11.f);
-                dl->AddLine(tail, head, IM_COL32(255, 150, 50, 200), std::max(2.f, zoom * 0.25f));
-                dl->AddCircleFilled(head, std::max(2.5f, zoom * 0.3f), IM_COL32(255, 240, 170, 255), 8);
+                px::line(dl, tail, head, IM_COL32(255, 150, 50, 200), std::max(2.f, zoom * 0.25f));
+                px::disc(dl, head, std::max(2.5f, zoom * 0.3f), IM_COL32(255, 240, 170, 255));
             }
         } else if (c.type == CA_WAVE) {
             const float front = float(c.age) * 0.8f, hw = float(c.r) * 2.f + 8.f, px = -c.dy, py = c.dx;
@@ -484,29 +485,29 @@ void drawWorldFx(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
                 if (!w.in(int(tx), int(ty)) || w.elev[size_t(w.idx(int(tx), int(ty)))] > 150) continue;
                 const ImVec2 p = toScreen(tx, ty), back = toScreen(tx - c.dx * 2.2f, ty - c.dy * 2.2f);
                 if (!on(p, 40)) continue;
-                dl->AddLine(back, p, IM_COL32(60, 130, 210, 120), std::max(3.f, zoom * 1.2f));
-                dl->AddCircleFilled({p.x + std::sin(time * 6.f + s) * 2.f, p.y}, std::max(2.f, zoom * 0.35f), IM_COL32(245, 250, 255, 230), 8);
+                px::line(dl, back, p, IM_COL32(60, 130, 210, 120), std::max(3.f, zoom * 1.2f));
+                px::disc(dl, {p.x + std::sin(time * 6.f + s) * 2.f, p.y}, std::max(2.f, zoom * 0.35f), IM_COL32(245, 250, 255, 230));
             }
         } else if (c.type == CA_ERUPT) {
             const ImVec2 v = toScreen(c.x, c.y);
             const float pulse = 0.5f + 0.5f * std::sin(time * 4.f);
-            dl->AddCircleFilled(v, zoom * (2.5f + pulse), IM_COL32(255, 120, 30, int(40 * std::min(1.f, fade * 3.f))), 20);
+            px::disc(dl, v, zoom * (2.5f + pulse), IM_COL32(255, 120, 30, int(40 * std::min(1.f, fade * 3.f))));
             for (int s = 0; s < 22; ++s) { // the plume climbs and spreads
                 const float ph = std::fmod(time * 0.3f + float(s) / 22.f, 1.f);
                 const ImVec2 p(v.x + std::sin(ph * 5.f + s) * zoom * (0.6f + 4.f * ph), v.y - ph * zoom * 14.f);
-                dl->AddCircleFilled(p, zoom * (0.5f + 2.6f * ph), IM_COL32(int(70 + 40 * (1.f - ph)), int(62 + 20 * (1.f - ph)), 64, int(150 * (1.f - ph) * std::min(1.f, fade * 4.f))), 12);
+                px::disc(dl, p, zoom * (0.5f + 2.6f * ph), IM_COL32(int(70 + 40 * (1.f - ph)), int(62 + 20 * (1.f - ph)), 64, int(150 * (1.f - ph) * std::min(1.f, fade * 4.f))));
             }
             for (int k = std::max(0, c.age / 12 - 1); k <= c.age / 12; ++k) { // lava bombs in flight
                 const float t = float(c.age - 12 * k) / 12.f;
                 if (t > 1.f) continue;
                 const float a = cataRand(c.seed, uint32_t(12 * k), 0) * TAU, d = 3.f + cataRand(c.seed, uint32_t(12 * k), 1) * float(c.r + 8);
                 const ImVec2 p = toScreen(c.x + std::cos(a) * d * t, c.y + std::sin(a) * d * t - std::sin(t * PI) * 6.f);
-                dl->AddCircleFilled(p, std::max(2.f, zoom * 0.3f), IM_COL32(255, 170, 50, 255), 8);
+                px::disc(dl, p, std::max(2.f, zoom * 0.3f), IM_COL32(255, 170, 50, 255));
             }
             for (int s = 0; s < 70; ++s) { // ash drifting down across the screen near the vent
                 if (!on(v, disp.x)) break;
                 const float fall = hash01(s, 5) + time * 0.1f;
-                dl->AddCircleFilled({v.x + (hash01(s, 1) - 0.5f) * zoom * 28.f, v.y - zoom * 10.f + (fall - std::floor(fall)) * zoom * 22.f}, 1.5f, IM_COL32(60, 58, 60, int(160 * std::min(1.f, fade * 4.f))), 5);
+                px::disc(dl, {v.x + (hash01(s, 1) - 0.5f) * zoom * 28.f, v.y - zoom * 10.f + (fall - std::floor(fall)) * zoom * 22.f}, 1.5f, IM_COL32(60, 58, 60, int(160 * std::min(1.f, fade * 4.f))));
             }
         } else if (c.type == CA_CRACKS) {
             for (int ray = 0; ray < 8; ++ray) {
@@ -517,7 +518,7 @@ void drawWorldFx(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
                     a += (cataRand(c.seed, uint32_t(ray * 10 + seg), 9) - 0.5f) * 1.2f;
                     px += std::cos(a) * len / 7.f, py += std::sin(a) * len / 7.f;
                     const ImVec2 q = toScreen(px, py);
-                    dl->AddLine(last, q, IM_COL32(20, 14, 12, int(230 * fade)), std::max(1.5f, zoom * 0.14f * (1.f - seg / 9.f)));
+                    px::line(dl, last, q, IM_COL32(20, 14, 12, int(230 * fade)), std::max(1.5f, zoom * 0.14f * (1.f - seg / 9.f)));
                     last = q;
                 }
             }

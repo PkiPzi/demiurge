@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "app/Sprites.hpp"
+#include "app/PxDraw.hpp"
 
 namespace dm {
 namespace {
@@ -366,10 +367,10 @@ void Anim::drawGround(ImDrawList* dl, const float* nt) {
         const float u = 1.f - p.life / p.max;
         if (p.kind == P_FOOT) {
             const float a = clamp01((1.f - u) * 3.f) * 0.55f;
-            dl->AddEllipseFilled(s, {std::max(1.2f, p.size * zoom_), std::max(0.9f, p.size * zoom_ * 0.7f)}, IM_COL32(int(((p.col >> 0) & 255) * nt[0]), int(((p.col >> 8) & 255) * nt[1]), int(((p.col >> 16) & 255) * nt[2]), int(255 * a)), 0, 8);
+            px::ellipse(dl, s, {std::max(1.2f, p.size * zoom_), std::max(0.9f, p.size * zoom_ * 0.7f)}, IM_COL32(int(((p.col >> 0) & 255) * nt[0]), int(((p.col >> 8) & 255) * nt[1]), int(((p.col >> 16) & 255) * nt[2]), int(255 * a)));
         } else {
             const float r = p.size * zoom_ * (0.3f + 0.9f * u);
-            dl->AddEllipse(s, {r, r * 0.42f}, IM_COL32(235, 247, 255, int(170 * (1.f - u) * (1.f - u))), 0, 12, std::max(1.f, zoom_ * 0.04f));
+            px::ellipseRing(dl, s, {r, r * 0.42f}, IM_COL32(235, 247, 255, int(170 * (1.f - u) * (1.f - u))), 0, 0, std::max(1.f, zoom_ * 0.04f));
         }
     }
 }
@@ -387,19 +388,19 @@ void Anim::drawAir(ImDrawList* dl, const float* nt) {
         auto col = [&](float a) { return IM_COL32(int(((p.col >> 0) & 255) * nt[0]), int(((p.col >> 8) & 255) * nt[1]), int(((p.col >> 16) & 255) * nt[2]), int(ca * clamp01(a))); };
         const float r = std::max(1.2f, p.size * zoom_);
         switch (p.kind) {
-            case P_DUST: dl->AddCircleFilled(s, r * (0.5f + u), col((1.f - u) * (1.f - u)), 8); break;
-            case P_SMOKE: dl->AddCircleFilled(s, r * (0.6f + 1.2f * u), col(1.f - u), 10); break;
+            case P_DUST: px::disc(dl, s, r * (0.5f + u), col((1.f - u) * (1.f - u))); break;
+            case P_SMOKE: px::disc(dl, s, r * (0.6f + 1.2f * u), col(1.f - u)); break;
             case P_SPARK: {
                 const float tw = 0.6f + 0.4f * std::sin(u * 20.f + p.aux);
-                dl->AddNgonFilled(s, r * tw * (1.f - 0.5f * u), col(1.f - u * u), 4);
+                px::ngon(dl, s, r * tw * (1.f - 0.5f * u), col(1.f - u * u), 4);
                 break;
             }
-            case P_DROP: dl->AddCircleFilled(s, std::max(1.2f, r), col(0.9f), 5); break;
-            case P_CHIP: dl->AddRectFilled({s.x - r, s.y - r}, {s.x + r, s.y + r}, col(1.f - u), 0); break;
+            case P_DROP: px::disc(dl, s, std::max(1.2f, r), col(0.9f)); break;
+            case P_CHIP: dl->AddRectFilled({s.x - r, s.y - r}, {s.x + r, s.y + r}, col(1.f - u)); break;
             case P_WISP:
                 for (int k = 0; k < 4; ++k) { // a soul rising in a wobbling line, its tail fading
                     const float v = float(k) * 0.07f;
-                    dl->AddCircleFilled({s.x - std::sin((float(now_) - v) * 3.f + p.aux) * zoom_ * 0.06f, s.y + v * zoom_ * 1.4f}, r * (1.f - 0.18f * float(k)), col((1.f - u) * (1.f - 0.22f * float(k))), 8);
+                    px::disc(dl, {s.x - std::sin((float(now_) - v) * 3.f + p.aux) * zoom_ * 0.06f, s.y + v * zoom_ * 1.4f}, r * (1.f - 0.18f * float(k)), col((1.f - u) * (1.f - 0.22f * float(k))));
                 }
                 break;
             default: break;

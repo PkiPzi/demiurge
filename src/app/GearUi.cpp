@@ -7,6 +7,7 @@
 
 #include "app/Icons.hpp"
 #include "app/PixelBuildings.hpp"
+#include "app/PxDraw.hpp"
 
 namespace dm {
 namespace {
@@ -67,9 +68,9 @@ void drawPaperDoll(World& w, Creature& c, float scale) {
     for (int s = 0; s < SL_COUNT; ++s) {
         const ImVec2 a(o.x + float(col[s]) * (cell + gap), o.y + float(row[s]) * (cell + gap)), b(a.x + cell, a.y + cell);
         const int item = itemOf(c, s), q = qualOf(c, s);
-        dl->AddRectFilled(a, b, IM_COL32(26, 28, 36, 230), 4.f);
+        dl->AddRectFilled(a, b, IM_COL32(26, 28, 36, 230));
         const ImU32 qc = drawGearIcon(dl, s, item, q, {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f}, cell - 8 * scale);
-        dl->AddRect(a, b, item ? qc : IM_COL32(70, 74, 88, 255), 4.f, 0, item ? 2.f : 1.f);
+        dl->AddRect(a, b, item ? qc : IM_COL32(70, 74, 88, 255), 0.f, 0, item ? 2.f : 1.f);
         if (item && c.wear[s]) { // condition: a bar along the top edge, green when sound and red when about to break
             const float f = 1.f - float(c.wear[s]) / 100.f;
             dl->AddRectFilled({a.x + 3 * scale, a.y + 3 * scale}, {b.x - 3 * scale, a.y + 6 * scale}, IM_COL32(20, 20, 26, 220));
@@ -118,7 +119,7 @@ void drawVillageGear(World& w, const Village& v, float scale) {
             uint16_t seed;
             get(i, slot, item, q, seed);
             const ImU32 qc = drawGearIcon(dl, slot, item, q, {p.x + box * 0.5f, p.y + box * 0.5f}, box);
-            dl->AddRect(p, {p.x + box, p.y + box}, qc, 2.f);
+            dl->AddRect(p, {p.x + box, p.y + box}, qc);
             if (ImGui::IsItemHovered()) itemTip(w, nullptr, slot, item, q, seed, 0);
         }
     };
@@ -240,7 +241,7 @@ bool drawArmoury(World& w, bool& open, float scale, ArmouryState& st, float& fx,
                             const int slot = which ? g.stock[i].slot : g.queue[i].slot, item = which ? g.stock[i].item : g.queue[i].item, q = which ? g.stock[i].q : 0;
                             ImDrawList* tdl = ImGui::GetWindowDrawList(); // the table clips its own list
                             const ImU32 qc = drawGearIcon(tdl, slot, item, q, {p.x + box * 0.5f, p.y + box * 0.5f}, box);
-                            tdl->AddRect(p, {p.x + box, p.y + box}, qc, 2.f);
+                            tdl->AddRect(p, {p.x + box, p.y + box}, qc);
                             if (ImGui::IsItemHovered()) itemTip(w, nullptr, slot, item, q, which ? g.stock[i].seed : 0, 0);
                         }
                     }
@@ -305,12 +306,12 @@ void drawLootPiles(ImDrawList* dl, const World& w, const std::function<ImVec2(fl
         if (p.x < -40 || p.y < -40 || p.x > disp.x + 40 || p.y > disp.y + 40) continue;
         const bool great = l.q >= Q_EPIC;
         if (zoom < 5.f) { // zoomed out: a dot in the quality colour
-            dl->AddCircleFilled(p, std::max(1.5f, zoom * 0.3f), kQualU32[l.q]);
+            px::disc(dl, p, std::max(1.5f, zoom * 0.3f), kQualU32[l.q]);
             continue;
         }
         const float box = std::max(zoom * 0.9f, 12.f);
-        if (great) dl->AddCircleFilled({p.x, p.y - box * 0.3f}, box * (0.55f + 0.12f * std::sin(time * 3.f + l.x)), (kQualU32[l.q] & 0x00FFFFFF) | (50u << IM_COL32_A_SHIFT), 16);
-        dl->AddEllipseFilled({p.x, p.y + box * 0.1f}, {box * 0.38f, box * 0.12f}, IM_COL32(0, 0, 0, 60), 0, 10);
+        if (great) px::disc(dl, {p.x, p.y - box * 0.3f}, box * (0.55f + 0.12f * std::sin(time * 3.f + l.x)), (kQualU32[l.q] & 0x00FFFFFF) | (50u << IM_COL32_A_SHIFT));
+        px::ellipse(dl, {p.x, p.y + box * 0.1f}, {box * 0.38f, box * 0.12f}, IM_COL32(0, 0, 0, 60));
         pb.drawIcon(dl, great ? "i_loot_pile_great" : "i_loot_pile", {p.x, p.y - box * 0.3f}, box);
         if (zoom >= 14.f) pb.drawIcon(dl, gearIconName(l.slot, l.item), {p.x, p.y - box * 1.0f}, box * 0.6f); // close in, the item itself floats above the pile
     }

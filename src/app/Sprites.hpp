@@ -796,7 +796,7 @@ inline void drawCreature(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 body
     if (!posep) local = basicPose(kind, time, flags, seed), posep = &local;
     const AnimPose& po = *posep;
     SpriteAtlas& atlas = SpriteAtlas::instance();
-    const float feet = atlas.ready() && s >= 3.f ? atlas.feetOffset(kind) : 1.f;
+    const float feet = atlas.ready() && s >= 2.f ? atlas.feetOffset(kind) : 1.f;
     if (!(flags & CF_NOSHADOW) && kind != K_FISH && kind != K_SERPENT && kind != K_DRAGON && s >= 2.5f && po.alpha > 0.05f)
         dl->AddEllipseFilled({p.x - 0.1f * s * f, p.y + (kind >= K_HUMAN || kind == K_UNDEAD || kind == K_TROLL ? 1.0f : 0.95f) * s}, {s * (kind == K_BEAR ? 1.1f : 0.95f) * po.shadow, s * 0.26f * po.shadow},
                              IM_COL32(0, 0, 0, int(56 * (0.5f + 0.5f * nt[1]) * po.alpha * (0.4f + 0.6f * po.shadow))), 0, 14);
@@ -805,14 +805,14 @@ inline void drawCreature(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 body
     xf.sx = po.sx, xf.sy = po.sy, xf.rot = po.rot, xf.off = ImVec2(po.dx * s, -(po.bob + po.lift) * s);
     const int v0 = dl->VtxBuffer.Size;
     const float t9 = po.phase / 9.f; // accessories keep their own 9 rad/s phase
-    if (atlas.ready() && s >= 3.f) {
+    if (atlas.ready() && s >= 2.f) {
         atlas.drawPosed(dl, p, s, kind, f, po, nt, trim, seed);
         drawAccessories(dl, p, s, kind, trim, f, t9, (flags & ~CF_MOVING) | (po.moving ? CF_MOVING : 0), nt, po.act);
     } else
         drawCreatureVector(dl, p, s, kind, body, trim, f, po.time, (flags & ~CF_MOVING) | (po.moving ? CF_MOVING : 0), nt, seed, false);
     const int v1 = dl->VtxBuffer.Size;
     applyXf(dl, v0, xf);
-    if (po.flash > 0.02f && atlas.ready() && s >= 3.f) { // a white flash: the sprite again, added on top
+    if (po.flash > 0.02f && atlas.ready() && s >= 2.f) { // a white flash: the sprite again, added on top
         SpriteAtlas::beginAdditive(dl);
         const int v2 = dl->VtxBuffer.Size;
         for (int pass = 0; pass < 2; ++pass) atlas.drawPosed(dl, p, s, kind, f, po, nt, trim, seed, IM_COL32(255, 255, 255, int(150 * std::min(1.f, po.flash))));

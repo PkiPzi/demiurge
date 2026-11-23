@@ -7,6 +7,7 @@
 
 #include "app/Icons.hpp"
 #include "app/PixelBuildings.hpp"
+#include "app/PxDraw.hpp"
 
 namespace dm {
 
@@ -37,10 +38,10 @@ bool card(const char* id, const char* icon, const char* name, int rarity, bool g
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 wash = state == 2 ? (good ? IM_COL32(48, 108, 62, 255) : IM_COL32(128, 54, 50, 255)) : state == 1 ? (good ? IM_COL32(44, 70, 54, 255) : IM_COL32(80, 50, 50, 255)) : hov ? IM_COL32(58, 66, 86, 255) : IM_COL32(36, 42, 56, 255);
-    dl->AddRectFilled(a, b, wash, 6 * scale);
-    dl->AddRect(a, b, state ? kRarity[rarity] : (kRarity[rarity] & 0x00FFFFFF) | 0x70000000, 6 * scale, 0, state ? 2.f : 1.f);
+    dl->AddRectFilled(a, b, wash);
+    dl->AddRect(a, b, state ? kRarity[rarity] : (kRarity[rarity] & 0x00FFFFFF) | 0x70000000, 0.f, 0, state ? 2.f : 1.f);
     const ImVec2 mid(a.x + 20 * scale, (a.y + b.y) * 0.5f);
-    if (!PixelBuildings::instance().drawIcon(dl, icon, mid, 28 * scale)) dl->AddRectFilled({mid.x - 10 * scale, mid.y - 10 * scale}, {mid.x + 10 * scale, mid.y + 10 * scale}, kRarity[rarity], 3 * scale);
+    if (!PixelBuildings::instance().drawIcon(dl, icon, mid, 28 * scale)) dl->AddRectFilled({mid.x - 10 * scale, mid.y - 10 * scale}, {mid.x + 10 * scale, mid.y + 10 * scale}, kRarity[rarity]);
     dl->PushClipRect({a.x + 36 * scale, a.y}, b, true);
     dl->AddText({a.x + 38 * scale, a.y + 4 * scale}, state ? IM_COL32(255, 255, 255, 255) : IM_COL32(190, 198, 212, 255), name);
     if (badge) dl->AddText({a.x + 38 * scale, a.y + 20 * scale}, IM_COL32(200, 210, 190, 255), badge);
@@ -93,14 +94,14 @@ void drawTraitIcon(ImDrawList* dl, ImVec2 centre, float box, int trait) {
     char nm[64];
     traitIconName(trait, nm, sizeof nm);
     const float h = box * 0.5f + 1;
-    if (!PixelBuildings::instance().drawIcon(dl, nm, centre, box)) dl->AddRectFilled({centre.x - h, centre.y - h}, {centre.x + h, centre.y + h}, kRarity[kTraits[trait].rarity], 2);
+    if (!PixelBuildings::instance().drawIcon(dl, nm, centre, box)) dl->AddRectFilled({centre.x - h, centre.y - h}, {centre.x + h, centre.y + h}, kRarity[kTraits[trait].rarity]);
 }
 
 void drawGeneIcon(ImDrawList* dl, ImVec2 centre, float box, int gene) {
     char nm[64];
     geneIconName(gene, nm, sizeof nm);
     const float h = box * 0.5f + 1;
-    if (!PixelBuildings::instance().drawIcon(dl, nm, centre, box)) dl->AddRectFilled({centre.x - h, centre.y - h}, {centre.x + h, centre.y + h}, kRarity[kGenes[gene].rarity], 2);
+    if (!PixelBuildings::instance().drawIcon(dl, nm, centre, box)) dl->AddRectFilled({centre.x - h, centre.y - h}, {centre.x + h, centre.y + h}, kRarity[kGenes[gene].rarity]);
 }
 
 bool traitIconRow(const World&, CTraits traits, float scale) {
@@ -113,7 +114,7 @@ bool traitIconRow(const World&, CTraits traits, float scale) {
         ImGui::InvisibleButton(kTraits[b].name, {s, s});
         const ImVec2 a = ImGui::GetItemRectMin();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRect(a, {a.x + s, a.y + s}, (kRarity[kTraits[b].rarity] & 0x00FFFFFF) | 0x90000000, 4 * scale);
+        dl->AddRect(a, {a.x + s, a.y + s}, (kRarity[kTraits[b].rarity] & 0x00FFFFFF) | 0x90000000);
         drawTraitIcon(dl, {a.x + s * 0.5f, a.y + s * 0.5f}, s - 4 * scale, b);
         if (ImGui::IsItemHovered()) traitTip(b);
     }
@@ -320,8 +321,8 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
         std::snprintf(label, sizeof label, "      %s  (%d)##s%zu", s.name.c_str(), members, i);
         const ImVec2 p = ImGui::GetCursorScreenPos();
         if (ImGui::Selectable(label, int(i) == cur)) cur = int(i);
-        dl->AddRectFilled({p.x + 2 * scale, p.y + 2 * scale}, {p.x + 16 * scale, p.y + 16 * scale}, IM_COL32(s.r, s.g, s.b, 255), 3 * scale);
-        dl->AddRect({p.x + 2 * scale, p.y + 2 * scale}, {p.x + 16 * scale, p.y + 16 * scale}, IM_COL32(0, 0, 0, 120), 3 * scale);
+        dl->AddRectFilled({p.x + 2 * scale, p.y + 2 * scale}, {p.x + 16 * scale, p.y + 16 * scale}, IM_COL32(s.r, s.g, s.b, 255));
+        dl->AddRect({p.x + 2 * scale, p.y + 2 * scale}, {p.x + 16 * scale, p.y + 16 * scale}, IM_COL32(0, 0, 0, 120));
     }
     if (w.subspecies.empty()) ImGui::TextDisabled("No strains yet. They branch off by themselves now and then (the Mutation rate in the Genes tab sets how often), or make one from a creature.");
     ImGui::EndChild();

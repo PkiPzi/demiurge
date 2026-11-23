@@ -12,6 +12,7 @@
 #include "app/Icons.hpp"
 #include "app/PixelBuildings.hpp"
 #include "sim/Extras.hpp"
+#include "app/PxDraw.hpp"
 
 namespace dm {
 namespace {
@@ -617,7 +618,7 @@ ScenAction drawSummary(const World& w, float scale) {
     ImGui::SetNextWindowSize({470 * scale, 0});
     ImGui::Begin("##scnsummary", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
     const ImVec2 o = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddRectFilled({o.x - 8 * scale, o.y - 8 * scale}, {o.x + 462 * scale, o.y + 30 * scale}, run.won ? IM_COL32(60, 110, 60, 255) : IM_COL32(120, 46, 44, 255), 6 * scale);
+    ImGui::GetWindowDrawList()->AddRectFilled({o.x - 8 * scale, o.y - 8 * scale}, {o.x + 462 * scale, o.y + 30 * scale}, run.won ? IM_COL32(60, 110, 60, 255) : IM_COL32(120, 46, 44, 255));
     ImGui::SetWindowFontScale(1.6f);
     ImGui::TextColored({1, 1, 1, 1}, "%s  %s", run.won ? ICON_TROPHY : ICON_SKULL, run.won ? "VICTORY" : "DEFEAT");
     ImGui::SetWindowFontScale(1.f);
