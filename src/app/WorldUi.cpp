@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "app/BuildingUi.hpp"
 #include "app/PixelBuildings.hpp"
 #include "app/PxDraw.hpp"
 
@@ -295,7 +296,8 @@ void cityWindow(World& w, float scale, uint16_t sel) {
         if (col++ % 3) ImGui::SameLine(0, 18 * scale);
         icon(r.sprite, 22, scale);
         ImGui::SameLine();
-        ImGui::Text("%s %d", r.name, n);
+        if (ImGui::Selectable((std::string(r.name) + " " + std::to_string(n)).c_str(), false, 0, {ImGui::CalcTextSize(r.name).x + 34 * scale, 0})) locateRequest() = r.b, locateRequestVillage() = v->id; // click: fly to the nearest and flash them all
+        ImGui::SetItemTooltip("Click to find them on the map");
     }
     for (int k = 0; k < SKY_COUNT; ++k) { // the skyline works (Skyline.cpp)
         const int n = counts[B_SKY0 + k];
@@ -304,7 +306,7 @@ void cityWindow(World& w, float scale, uint16_t sel) {
         icon((std::string("b_sky_") + kSky[k].sprite).c_str(), 22, scale);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kSky[k].blurb);
         ImGui::SameLine();
-        ImGui::Text("%s %d", kSky[k].name, n);
+        if (ImGui::Selectable((std::string(kSky[k].name) + " " + std::to_string(n)).c_str(), false, 0, {ImGui::CalcTextSize(kSky[k].name).x + 34 * scale, 0})) locateRequest() = B_SKY0 + k, locateRequestVillage() = v->id;
     }
     ImGui::NewLine();
     ImGui::TextDisabled("Farms %d", counts[B_FARM]);

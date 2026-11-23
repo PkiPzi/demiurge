@@ -1281,6 +1281,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--selftest") o.selftest = true;
         else if (a == "--empty") o.wildlife = false;
         else if (a == "--inspect") o.inspect = true;
+        else if (a == "--inspect-building") o.inspect = true, o.inspectBuilding = true;
         else if (a == "--tree") o.tree = true;
         else if (a == "--bestiary") o.bestiary = true;
         else if (a == "--roster") o.roster = true;

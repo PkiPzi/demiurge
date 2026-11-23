@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "app/BuildingUi.hpp"
 #include "app/Icons.hpp"
 #include "app/UiGlyphs.hpp"
 #include "app/Achievements.hpp"
@@ -299,6 +300,11 @@ struct App {
     Tool tool = kInspect;
     uint32_t selected = 0;
     uint16_t selectedVillage = 0;
+    int selectedBuilding = -1;            // tile index of the building whose panel is open, -1 = none
+    std::vector<int> bldMarks;            // buildings flashed after "find more" or a click in a village's building list
+    double bldMarkUntil = 0;
+    int bldMarkNext = 0;                  // which of them the camera visits next
+    void locateBuildings(int bld, uint16_t village);
     ImVec2 lastTile{-1, -1};
     int spawnTimer = 0;
     int newSeed = 0, newSize = 1;
@@ -538,8 +544,15 @@ bool App::init(const Options& o) {
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 3) : 0;
     showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     showTraitEd = opt.ctEd, showStrainEd = opt.strainEd;
-    if (opt.inspect)
-        if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
+    if (opt.inspect) {
+        if (opt.inspectBuilding) { // --inspect-building: the building on (or nearest) the --at tile
+            int best = -1;
+            float bd = 1e9f;
+            for (size_t i = 0; i < w.bld.size(); ++i)
+                if (w.bld[i]) if (const float d = std::hypot(float(int(i) % w.W) - opt.atX, float(int(i) / w.W) - opt.atY); d < bd) bd = d, best = int(i);
+            if (best >= 0) selectedBuilding = best, selectedVillage = w.own[size_t(best)];
+        } else if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
+    }
     return true;
 }
 
@@ -568,6 +581,21 @@ void App::newWorld(int ww, int hh, uint64_t seed) {
     medals().noteWorld(w.gen.shape);
     w.generate(ww, hh, seed, opt.wildlife);
     worldChanged();
+}
+
+// Fly to the nearest building of this kind in the village (the next one on each further click) and flash all of them for a few seconds.
+void App::locateBuildings(int bld, uint16_t village) {
+    std::vector<int> tiles = findBuildings(w, bld, village, camX, camY);
+    if (tiles.empty()) return (void)(toast = "None of those left", toastUntil = ImGui::GetTime() + 2.5);
+    const bool same = !bldMarks.empty() && std::equal(tiles.begin(), tiles.end(), bldMarks.begin(), bldMarks.end(), [&](int a, int b) { return a == b; }) && ImGui::GetTime() < bldMarkUntil;
+    if (!same) bldMarkNext = 0;
+    std::sort(tiles.begin(), tiles.end());
+    bldMarks = tiles;
+    bldMarkUntil = ImGui::GetTime() + 7.0;
+    const int t = bldMarks[size_t(bldMarkNext++ % int(bldMarks.size()))];
+    glideX = float(t % w.W) + 0.5f, glideY = float(t / w.W) + 0.5f, gliding = true, follow = false;
+    selectedBuilding = t;
+    toast = std::to_string(bldMarks.size()) + " found: " + buildingTypeName(uint8_t(bld)) + (bldMarks.size() > 1 ? " (click again for the next)" : ""), toastUntil = ImGui::GetTime() + 3;
 }
 
 void App::newBlank(int ww, int hh, uint64_t seed, Tile ground) {
@@ -715,6 +743,15 @@ void App::useTool(float tx, float ty, bool pressed) {
                 Creature* c = w.nearest(tx, ty, std::max(1.5f, 10.f / zoom));
                 selected = c ? c->id : 0;
                 selectedVillage = !c && w.in(x, y) ? w.own[w.idx(x, y)] : 0; // empty ground inside a village selects the village
+                selectedBuilding = -1;
+                if (!c && w.in(x, y)) { // a building: on the tile clicked, or (for the tall ones) standing just below it
+                    auto tall = [](uint8_t b) { return b == B_SKYSCRAPER || b == B_LAUNCHPAD || b == B_WIZTOWER || b == B_LIGHTHOUSE || b == B_CATHEDRAL || b == B_PYLON || b == B_APARTMENT || b == B_SPIRE || b == B_TOWER || b == B_KEEP || b == B_WONDER || b == B_MONOLITH || b == B_RADAR || b == B_OBSERVATORY || b == B_FACTORY || b == B_HALL; };
+                    for (int dy = 0; dy <= 3 && selectedBuilding < 0; ++dy)
+                        if (w.in(x, y + dy) && w.bld[size_t(w.idx(x, y + dy))] && (dy == 0 || tall(w.bld[size_t(w.idx(x, y + dy))]))) {
+                            selectedBuilding = w.idx(x, y + dy);
+                            if (w.own[size_t(selectedBuilding)]) selectedVillage = w.own[size_t(selectedBuilding)];
+                        }
+                }
             }
             break;
         case TL_TERRAIN: {
@@ -1380,6 +1417,24 @@ void App::drawWorld() {
             px::dot(dl, p.x + std::cos(ang) * rr, p.y - width * 0.1f * float(k) + std::sin(ang) * rr * 0.25f, px::cell, px::cell * 1.5f, IM_COL32(110, 84, 58, 230));
         }
     }
+    { // buildings picked out: the selected one and any flashed by a search, in a pulsing pixel frame
+        auto frame = [&](int tile, ImU32 col, float grow) {
+            const float tx = float(tile % w.W), ty = float(tile / w.W);
+            const ImVec2 a = toScreen(tx - grow, ty - grow - 0.9f), b = toScreen(tx + 1.f + grow, ty + 1.f + grow);
+            const float arm = std::max(4.f, zoom * 0.45f), th = std::max(2.f, zoom * 0.12f);
+            const ImVec2 pts[4] = {a, {b.x, a.y}, b, {a.x, b.y}};
+            for (int i = 0; i < 4; ++i) {
+                const ImVec2 p = pts[i];
+                const float sx = (i == 0 || i == 3) ? 1.f : -1.f, sy = i < 2 ? 1.f : -1.f;
+                px::line(dl, p, {p.x + sx * arm, p.y}, col, th), px::line(dl, p, {p.x, p.y + sy * arm}, col, th);
+            }
+        };
+        const float pulse = 0.5f + 0.5f * std::sin(time * 6.f);
+        if (ImGui::GetTime() < bldMarkUntil)
+            for (int t : bldMarks)
+                if (w.bld[size_t(t)]) frame(t, IM_COL32(255, int(200 + 55 * pulse), 90, 255), 0.1f + 0.25f * pulse);
+        if (selectedBuilding >= 0 && w.bld[size_t(selectedBuilding)]) frame(selectedBuilding, IM_COL32(255, 255, 255, 255), 0.12f);
+    }
     drawFx(dl);
     drawWorldFx(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, disp, time, nt, nightAmt); // weather, cataclysms, lovers, captains
     drawAdventureFx(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, disp, time, nt, nightAmt); // ruin auras, lights, merchants, party pennants
@@ -2035,7 +2090,17 @@ void App::drawUi() {
         ImGui::End();
         break;
     }
-    if (const Village* v = selected ? nullptr : w.village(selectedVillage)) {
+    if (!selected && selectedBuilding >= 0 && w.bld[size_t(selectedBuilding)]) { // a building was clicked: its own panel
+        ImGui::SetNextWindowPos({disp.x - pad, sideY}, 0, {1, 0});
+        ImGui::SetNextWindowSize({300 * scale, 0});
+        ImGui::Begin("building", nullptr, fixed);
+        const int act = drawBuildingPanel(w, selectedBuilding, scale);
+        sideY += ImGui::GetWindowHeight() + pad;
+        ImGui::End();
+        if (act == 1) selectedBuilding = -1;
+        else if (act == 2) locateBuildings(w.bld[size_t(selectedBuilding)], w.own[size_t(selectedBuilding)]);
+        else if (act == 3) selectedBuilding = -1, selectedVillage = 0;
+    } else if (const Village* v = selected ? nullptr : w.village(selectedVillage)) {
         const Kingdom& k = w.kingdoms[v->kingdom - 1];
         ImGui::SetNextWindowPos({disp.x - pad, sideY}, 0, {1, 0});
         ImGui::SetNextWindowSize({270 * scale, 0});
@@ -2895,6 +2960,7 @@ void App::frame(float dt) {
         camX += (glideX - camX) * k, camY += (glideY - camY) * k, zoom += (std::max(zoom, 9.f) - zoom) * k;
         if (std::hypot(glideX - camX, glideY - camY) < 0.3f) gliding = false;
     }
+    if (int& req = locateRequest(); req > 0) locateBuildings(req, locateRequestVillage()), req = 0; // a click in a village's building list
     drawWorld();
     px::cell = std::max(2.f, std::round(scale * 1.3f)); // the interface's own, smaller grid
     if (menu) drawMenu();
