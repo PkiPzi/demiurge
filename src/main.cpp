@@ -1351,6 +1351,29 @@ static int selfTest() {
             s.spawn(K_DRAGON, float(a.x) + 2.f, float(a.y) + 2.f);
             for (int i = 0; i < 40 && !s.caravans.empty(); ++i) s.step();
             CHECK(s.caravansLost >= 1 || s.caravans.empty());
+            if (a.kingdom == b.kingdom) { // split the second village off as a realm of its own
+                Kingdom k2 = s.kingdoms[a.kingdom - 1];
+                k2.id = uint16_t(s.kingdoms.size() + 1), k2.wars.clear(), k2.allies.clear(), k2.king = 0, k2.overlord = 0;
+                s.kingdoms.push_back(k2);
+                b.kingdom = k2.id;
+            }
+            CHECK(a.kingdom != b.kingdom);
+            if (a.kingdom != b.kingdom) { // a siege ship stands off the enemy coast: it blockades, then batters the buildings
+                s.kingdoms[a.kingdom - 1].wars.push_back(b.kingdom), s.kingdoms[b.kingdom - 1].wars.push_back(a.kingdom);
+                s.paint(b.x + 7, b.y, 2, T_WATER);
+                Boat sb;
+                sb.type = BT_SIEGE, sb.task = BK_WORK, sb.village = a.id, sb.dest = b.id, sb.hp = kBoatHpMax[BT_SIEGE], sb.timer = 720, sb.dock = -1;
+                sb.x = float(b.x + 7) + 0.5f, sb.y = float(b.y) + 0.5f;
+                for (sb.id = 1000; ((s.tick + sb.id) % 45 != 5) || ((s.tick + sb.id) % 64 < 2 || (s.tick + sb.id) % 64 > 17); ++sb.id) {}
+                s.boats.push_back(sb);
+                CHECK(s.blockaded(b));
+                int ruins = 0;
+                for (uint8_t q : s.bld) ruins += q == B_RUIN;
+                for (int i = 0; i < 41; ++i) s.step();
+                int ruins2 = 0;
+                for (uint8_t q : s.bld) ruins2 += q == B_RUIN;
+                CHECK(ruins2 > ruins);
+            }
         }
     }
     std::puts("selftest ok");

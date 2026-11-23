@@ -7,11 +7,11 @@
 
 namespace dm {
 
-const char* const kBoatNames[BT_COUNT] = {"Fishing boat", "Trader", "Ferry", "Warship"};
+const char* const kBoatNames[BT_COUNT] = {"Fishing boat", "Trader", "Ferry", "Warship", "Siege ship"};
 const char* const kBoatTasks[BK_COUNT] = {"Moored", "Sailing out", "At work", "Homeward", "Ferrying settlers"};
 
 namespace {
-constexpr float kSpeed[BT_COUNT] = {0.065f, 0.075f, 0.07f, 0.095f};
+constexpr float kSpeed[BT_COUNT] = {0.065f, 0.075f, 0.07f, 0.095f, 0.06f};
 constexpr size_t kBoatCap = 500;
 
 bool wet(const World& w, int x, int y) { return w.in(x, y) && w.tile[size_t(w.idx(x, y))] <= T_WATER; }
@@ -87,7 +87,7 @@ void setGoal(const World& w, Boat& b, int tile, uint8_t task) {
 }
 
 const char* lower(int type) {
-    static const char* n[BT_COUNT] = {"fishing boat", "trading ship", "ferry", "warship"};
+    static const char* n[BT_COUNT] = {"fishing boat", "trading ship", "ferry", "warship", "siege ship"};
     return n[type % BT_COUNT];
 }
 
@@ -214,10 +214,12 @@ void depart(World& w, Boat& b, Village& home) {
             b.task = BK_MOORED, b.timer = 1500; // no friendly port within reach
             return;
         }
+        case BT_SIEGE:
         case BT_WAR: {
             if (kd.wars.empty()) return;
             std::vector<std::pair<float, Boat*>> prey; // enemy boats within reach, nearest first
             for (auto& o : w.boats) {
+                if (b.type == BT_SIEGE) break; // siege ships go straight for a coast
                 const Village* ov = o.hp > 0 ? w.village(o.village) : nullptr;
                 if (!ov || !w.atWar(home.kingdom, ov->kingdom) || !wet(w, int(o.x), int(o.y))) continue;
                 const float d = (o.x - b.x) * (o.x - b.x) + (o.y - b.y) * (o.y - b.y);
@@ -239,7 +241,7 @@ void depart(World& w, Boat& b, Village& home) {
             for (size_t n = 0; n < cand.size() && n < 5; ++n) {
                 b.task = BK_SAIL, b.path.clear();
                 if (!planNear(w, b, float(cand[n].second->x) + 0.5f, float(cand[n].second->y) + 0.5f, 7.f)) continue;
-                b.dest = cand[n].second->id, b.cargo = uint8_t(std::min(3, home.adults / 8));
+                b.dest = cand[n].second->id, b.cargo = b.type == BT_SIEGE ? 0 : uint8_t(std::min(3, home.adults / 8));
                 return;
             }
             b.task = BK_MOORED, b.timer = 900; // nobody reachable by sea
@@ -255,7 +257,7 @@ void arrive(World& w, Boat& b, Village& home) {
         const bool tides = home.kind == K_TIDECALLER;
         if (b.type == BT_FISH) home.food += float(b.cargo) * (tides ? 2.f : 1.f) * (w.kingdoms[home.kingdom - 1].creed == 2 ? 1.5f : 1.f);
         if (b.type == BT_TRADE) home.wood += 3.f;
-        b.cargo = 0, b.dest = 0, b.task = BK_MOORED, b.timer = uint16_t(b.type == BT_TRADE ? 500 + w.rng.below(500) : b.type == BT_WAR ? 300 : 120 + w.rng.below(120));
+        b.cargo = 0, b.dest = 0, b.task = BK_MOORED, b.timer = uint16_t(b.type == BT_TRADE ? 500 + w.rng.below(500) : b.type == BT_WAR || b.type == BT_SIEGE ? 300 : 120 + w.rng.below(120));
         if (const int br = b.dock >= 0 ? berthOf(w, b.dock) : -1; br >= 0) b.x = tcx(w, br), b.y = tcy(w, br);
         return;
     }
@@ -273,9 +275,9 @@ void arrive(World& w, Boat& b, Village& home) {
                 w.addLog("A trading ship from " + home.name + " reached " + u->name, float(u->x), float(u->y));
         }
         b.cargo = 0, b.task = BK_WORK, b.timer = 120;
-    } else if (b.type == BT_WAR) {
+    } else if (b.type == BT_WAR || b.type == BT_SIEGE) {
         b.task = BK_WORK, b.timer = b.dest ? 720 : 200;
-        if (b.dest && u) w.addLog("A warship of " + home.name + " stands off " + u->name, float(u->x), float(u->y));
+        if (b.dest && u) w.addLog(std::string("A ") + lower(b.type) + " of " + home.name + (b.type == BT_SIEGE ? " opens fire on " : " blockades ") + u->name, float(u->x), float(u->y));
     }
 }
 
@@ -311,6 +313,24 @@ void stepBoat(World& w, Boat& b) {
             if (!u.alive || u.planned || !(u.towers + u.batteries) || !w.atWar(u.kingdom, hv->kingdom)) continue;
             if (std::hypot(float(u.x) - b.x, float(u.y) - b.y) < 11.f && (b.hp -= std::min(12.f, 3.f * float(u.towers + u.batteries))) <= 0) return sinkBoat(w, b, ("was shot down by " + u.name).c_str());
         }
+    if (b.type == BT_SIEGE && b.task == BK_WORK && ((w.tick + b.id) % 45) == 0) { // the siege engine hurls stone at the coast
+        Village* t = w.village(b.dest);
+        if (t && t->alive && w.atWar(hv->kingdom, t->kingdom)) {
+            std::vector<int> mark;
+            for (int i : t->blds) {
+                const uint8_t bl = w.bld[size_t(i)];
+                if (bl && bl != B_HALL && bl != B_RUIN && bl != B_SCAFFOLD && bl != B_MONOLITH && World::razable(bl) && std::hypot(float(i % w.W) - b.x, float(i / w.W) - b.y) < 12.f) mark.push_back(i);
+            }
+            if (!mark.empty()) {
+                const int i = mark[size_t(w.rng.below(int(mark.size())))];
+                w.bld[size_t(i)] = w.bld[size_t(i)] == B_FARM ? B_NONE : B_RUIN;
+                w.addFx(FX_BLAST, float(i % w.W) + 0.5f, float(i / w.W) + 0.5f, 1.2f);
+                w.ignite(i % w.W, i / w.W);
+                if (w.rng.chance(0.25f)) w.addLog("The siege ships of " + hv->name + " are battering " + t->name, float(t->x), float(t->y));
+            }
+            w.forNear(float(t->x), float(t->y), 3.f, [&](Creature& o) { if (!o.dead && isFolk(o.kind) && w.kingdomOf(o) == t->kingdom) o.hp -= 6.f; });
+        }
+    }
     if (b.type == BT_WAR && b.task != BK_MOORED && ((w.tick + b.id) % 20) == 0) {
         volley(w, b, *hv);
         if (b.hp <= 0) return;
@@ -328,7 +348,10 @@ void stepBoat(World& w, Boat& b) {
         case BK_MOORED:
             b.hp = std::min(kBoatHpMax[b.type], b.hp + 0.25f); // the dockyard mends her
             if (b.timer) --b.timer;
-            else if (b.type != BT_TRANSPORT && ((w.tick + b.id) & 15) == 0) depart(w, b, *hv);
+            else if (b.type != BT_TRANSPORT && ((w.tick + b.id) & 15) == 0) {
+                if (b.type != BT_WAR && b.type != BT_SIEGE && w.blockaded(*hv)) b.timer = 60; // the enemy fleet keeps them in port
+                else depart(w, b, *hv);
+            }
             break;
         case BK_SAIL:
         case BK_HOME: {
@@ -344,7 +367,7 @@ void stepBoat(World& w, Boat& b) {
                 if (prey) b.tx = prey->x, b.ty = prey->y, b.path.clear();
                 else if (const int br = b.dock >= 0 ? berthOf(w, b.dock) : -1; br >= 0) setGoal(w, b, br, BK_HOME);
             }
-            if (b.type == BT_WAR && b.dest && !w.atWar(hv->kingdom, w.village(b.dest) ? w.village(b.dest)->kingdom : 0))
+            if ((b.type == BT_WAR || b.type == BT_SIEGE) && b.dest && !w.atWar(hv->kingdom, w.village(b.dest) ? w.village(b.dest)->kingdom : 0))
                 if (const int br = b.dock >= 0 ? berthOf(w, b.dock) : -1; br >= 0) setGoal(w, b, br, BK_HOME); // the war is over
             const int r = sail(w, b);
             if (r == 1) arrive(w, b, *hv);
@@ -408,6 +431,7 @@ void dockPass(World& w) {
         float wood = 0, stone = 0;
         if (have[BT_FISH] < std::min(docks * 2 + (v.kind == K_TIDECALLER ? 1 : 0), 1 + v.pop / 12) && v.wood >= 14) want = BT_FISH, wood = 6;
         else if (!kd.wars.empty() && v.tier >= 1 && have[BT_WAR] < std::min(2, v.tier + 1) && v.wood >= 24 && v.stone >= 6) want = BT_WAR, wood = 12, stone = 4;
+        else if (!kd.wars.empty() && v.tier >= 2 && have[BT_SIEGE] < 1 && have[BT_WAR] >= 1 && v.wood >= 34 && v.stone >= 16) want = BT_SIEGE, wood = 18, stone = 8;
         else if (have[BT_TRADE] < (v.tier >= 2 ? 2 : 1) && v.pop >= 12 && v.wood >= 22) want = BT_TRADE, wood = 10;
         else if (have[BT_TRANSPORT] < 1 && v.pop >= 16 && v.wood >= 26) want = BT_TRANSPORT, wood = 8;
         if (want == BT_COUNT) continue;
@@ -528,6 +552,19 @@ void World::caravanStep() { // walk, get plundered, or arrive and trade
         }
         ++k;
     }
+}
+
+} // namespace dm
+
+namespace dm {
+
+bool World::blockaded(const Village& v) const { // an enemy warship or siege ship stands off the coast
+    for (const Boat& b : boats) {
+        if ((b.type != BT_WAR && b.type != BT_SIEGE) || b.hp <= 0 || b.task != BK_WORK || b.dest != v.id) continue;
+        const Village* hv = b.village && b.village <= villages.size() ? &villages[b.village - 1] : nullptr;
+        if (hv && atWar(hv->kingdom, v.kingdom) && std::hypot(float(v.x) - b.x, float(v.y) - b.y) < 16.f) return true;
+    }
+    return false;
 }
 
 } // namespace dm

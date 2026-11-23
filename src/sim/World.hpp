@@ -422,11 +422,11 @@ extern const int kLawCount;
 
 // Ships (Navy.cpp): docks launch boats that sail over water tiles. Fishing boats bring food, traders carry goods between friendly realms, ferries carry
 // overseas settlers, warships fight enemy ships, shoot the coast and land marines. A boat that sinks leaves a wreck (a drawn-only Grave in World::wrecks).
-enum BoatType : uint8_t { BT_FISH, BT_TRADE, BT_TRANSPORT, BT_WAR, BT_COUNT };
+enum BoatType : uint8_t { BT_FISH, BT_TRADE, BT_TRANSPORT, BT_WAR, BT_SIEGE, BT_COUNT };
 enum BoatTask : uint8_t { BK_MOORED, BK_SAIL, BK_WORK, BK_HOME, BK_FERRY, BK_COUNT };
 extern const char* const kBoatNames[BT_COUNT];
 extern const char* const kBoatTasks[BK_COUNT];
-constexpr float kBoatHpMax[BT_COUNT] = {30, 45, 55, 100};
+constexpr float kBoatHpMax[BT_COUNT] = {30, 45, 55, 100, 75};
 struct Boat {
     uint32_t id = 0;
     uint8_t type = 0, task = 0;
@@ -562,6 +562,7 @@ struct World {
     void setAlly(uint16_t a, uint16_t b, bool on);
     void trade();
     void caravanStep();
+    bool blockaded(const Village& v) const; // an enemy fleet stands off its coast
     bool landRoute(const Village& a, const Village& b) const; // an unbroken walk of land between two villages
     void boatsStep(), ferry(const Village& from, const Village& to); // Navy.cpp
     int sinkBoats(float x, float y, float r, const char* why); // sinks every boat within r; returns how many

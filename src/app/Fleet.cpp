@@ -64,7 +64,7 @@ void drawSeaLife(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
             dl->AddRectFilled({p.x - s, p.y - s}, {p.x + s, p.y + s}, realm);
             continue;
         }
-        static const char* kinds[BT_COUNT] = {"fish", "trade", "transport", "war"};
+        static const char* kinds[BT_COUNT] = {"fish", "trade", "transport", "war", "siege"};
         const bool moving = b.task != BK_MOORED && b.task != BK_WORK;
         const float bob = std::sin(time * 2.2f + float(b.id)) * 0.035f * zoom;
         const std::string nm = std::string("b_boat_") + kinds[b.type % BT_COUNT] + (b.face > 0 ? "_r_" : "_l_") + std::to_string(int(time * (moving ? 5.f : 2.f) + float(b.id)) % 3);
@@ -87,10 +87,10 @@ bool fleetTable(const World& w, float scale, float& fx, float& fy) {
     int n[BT_COUNT] = {};
     for (const Boat& b : w.boats) ++n[b.type % BT_COUNT];
     ImGui::Text("%d caravans on the roads   %d trips made, %d plundered", int(w.caravans.size()), w.tripsDone, w.caravansLost);
-    ImGui::Text("%d boats  (%d fishing, %d trading, %d ferries, %d warships)   built %ld, lost %ld", int(w.boats.size()), n[BT_FISH], n[BT_TRADE], n[BT_TRANSPORT], n[BT_WAR], w.boatsBuilt, w.boatsLost);
+    ImGui::Text("%d boats  (%d fishing, %d trading, %d ferries, %d warships, %d siege ships)   built %ld, lost %ld", int(w.boats.size()), n[BT_FISH], n[BT_TRADE], n[BT_TRANSPORT], n[BT_WAR], n[BT_SIEGE], w.boatsBuilt, w.boatsLost);
     if (w.boats.empty() && w.caravans.empty()) ImGui::TextDisabled("No boats or caravans yet: villages launch boats from their docks, and allies send caravans overland.");
     bool clicked = false;
-    static const char* icons[BT_COUNT] = {"i_boat_fish", "i_boat_trade", "i_boat_transport", "i_boat_war"};
+    static const char* icons[BT_COUNT] = {"i_boat_fish", "i_boat_trade", "i_boat_transport", "i_boat_war", "i_boat_siege"};
     if (ImGui::BeginTable("fleet", 5, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit)) {
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn("Boat", 0, 190 * scale);
@@ -114,12 +114,13 @@ bool fleetTable(const World& w, float scale, float& fx, float& fy) {
             ImGui::TextUnformatted(v ? v->name.c_str() : "?");
             ImGui::TableNextColumn();
             const Village* d = b.dest && b.dest <= w.villages.size() ? &w.villages[b.dest - 1] : nullptr;
-            if (d && b.task != BK_MOORED) ImGui::Text("%s > %s", kBoatTasks[b.task % BK_COUNT], d->name.c_str());
+            if (d && b.task == BK_WORK && (b.type == BT_WAR || b.type == BT_SIEGE)) ImGui::Text("%s %s", b.type == BT_SIEGE ? "Bombarding" : "Blockading", d->name.c_str());
+            else if (d && b.task != BK_MOORED) ImGui::Text("%s > %s", kBoatTasks[b.task % BK_COUNT], d->name.c_str());
             else ImGui::TextUnformatted(kBoatTasks[b.task % BK_COUNT]);
             ImGui::TableNextColumn();
             ImGui::ProgressBar(std::clamp(b.hp / kBoatHpMax[b.type % BT_COUNT], 0.f, 1.f), {80 * scale, 10 * scale}, "");
             ImGui::TableNextColumn();
-            if (b.cargo) ImGui::Text(b.type == BT_WAR ? "%d marines" : "%d goods", int(b.cargo));
+            if (b.cargo) ImGui::Text(b.type == BT_WAR ? "%d marines" : b.type == BT_SIEGE ? "%d" : "%d goods", int(b.cargo));
             else ImGui::TextDisabled("-");
         }
         for (const Caravan& c : w.caravans) { // trade trains share the table: click to fly to one

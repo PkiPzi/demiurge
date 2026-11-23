@@ -537,7 +537,9 @@ void World::stepVillage(Village& v) {
     // Armoury: smiths turn spare stone and wood into arms; a village at war wears them out.
     if ((v.mines || v.tier) && v.stone > 25 && v.wood > 20) v.stone -= 0.6f, v.wood -= 0.6f, v.arms = std::min(60.f, v.arms + 0.4f * float(v.mines + v.tier));
     if (v.attack) v.arms = std::max(0.f, v.arms - 0.5f);
-    v.food += (tides ? 0.75f : 0.25f) * (kingdoms[v.kingdom - 1].creed == 2 ? 1.5f : 1.f) * v.docks, v.stone += 0.15f * v.mines;
+    const bool block = v.docks && blockaded(v); // an enemy fleet off the coast: no catch, no trade
+    v.food += block ? -0.3f : (tides ? 0.75f : 0.25f) * (kingdoms[v.kingdom - 1].creed == 2 ? 1.5f : 1.f) * v.docks, v.stone += 0.15f * v.mines;
+    if (block && rng.chance(0.03f)) addLog(v.name + " is blockaded by an enemy fleet", float(v.x), float(v.y));
     // Livestock: farms draw sheep and chickens to graze nearby, and the flock adds to the stores.
     int sheep = 0, hens = 0;
     for (auto& o : cr)
