@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "app/Icons.hpp"
+#include "app/UiGlyphs.hpp"
 #include "app/Achievements.hpp"
 #include "app/Scenarios.hpp"
 #include "app/Tips.hpp"
@@ -459,13 +460,12 @@ bool App::init(const Options& o) {
     ImGui_ImplOpenGL3_Init("#version 330");
     scale = baseScale = std::max(1.f, SDL_GetWindowDisplayScale(win) / std::max(0.5f, SDL_GetWindowPixelDensity(win)));
     std::string fonts = std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "./") + "assets/fonts/";
-    static const ImWchar iconRange[] = {ICON_MIN, ICON_MAX, 0};
+    loadUiGlyphs((std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "./") + "assets/sprites/").c_str()); // the ICON_* code points are pixel-art pictures (UiGlyphs.cpp)
     auto load = [&](const char* file) {
         ImFont* f = io.Fonts->AddFontFromFileTTF((fonts + file).c_str(), 17.f * scale);
         ImFontConfig cfg;
-        cfg.MergeMode = true;
-        cfg.GlyphRanges = iconRange;
-        io.Fonts->AddFontFromFileTTF((fonts + "JetBrainsMonoNerdFont-Regular.ttf").c_str(), 16.f * scale, &cfg);
+        uiGlyphFontConfig(cfg);
+        io.Fonts->AddFont(&cfg);
         return f;
     };
     if (!load("NotoSans-Regular.ttf")) io.Fonts->AddFontDefault();
@@ -1550,8 +1550,12 @@ bool App::toolButton(const Tool& t) {
     ImVec2 mid((a.x + b.x) * 0.5f, a.y + 22 * scale);
     if (t.type == TL_TERRAIN) {
         const TileDef& d = kTiles[t.arg];
-        dl->AddRectFilled({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(d.r, d.g, d.b, 255), 4 * scale);
-        dl->AddRect({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(0, 0, 0, 90), 4 * scale);
+        std::string tn = "i_t_";
+        for (const char* ch = d.name; *ch; ++ch) tn += *ch == ' ' ? '_' : char(std::tolower(static_cast<unsigned char>(*ch)));
+        if (!PixelBuildings::instance().drawIcon(dl, tn, {mid.x, mid.y + 1 * scale}, 36 * scale)) { // a pixel tile of the ground, or a plain swatch
+            dl->AddRectFilled({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(d.r, d.g, d.b, 255), 4 * scale);
+            dl->AddRect({mid.x - 16 * scale, mid.y - 11 * scale}, {mid.x + 16 * scale, mid.y + 11 * scale}, IM_COL32(0, 0, 0, 90), 4 * scale);
+        }
     } else if (t.type == TL_SPAWN) {
         const KindDef& d = kKinds[t.arg];
         static const float day[3] = {1, 1, 1};
