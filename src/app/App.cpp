@@ -3022,6 +3022,16 @@ int runApp(const Options& o) {
             ImGui_ImplSDL3_ProcessEvent(&e);
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) app.running = false;
         }
+        if (!o.clicks.empty() && frames >= 3 && (frames - 3) / 6 < int(o.clicks.size())) { // synthetic clicks (--click): move, press, release
+            const auto& ck = o.clicks[size_t((frames - 3) / 6)];
+            ImGuiIO& cio = ImGui::GetIO();
+            switch ((frames - 3) % 6) {
+                case 0: cio.AddMousePosEvent(ck.first, ck.second); break;
+                case 1: cio.AddMouseButtonEvent(0, true); break;
+                case 2: cio.AddMouseButtonEvent(0, false); break;
+                default: break;
+            }
+        }
         Uint64 now = SDL_GetTicksNS();
         app.frame(o.run ? 1.f / 60.f : float(now - last) * 1e-9f);
         last = now;

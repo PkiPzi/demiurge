@@ -1339,6 +1339,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--save") o.save = val();
         else if (a == "--screenshot") o.screenshot = val();
         else if (a == "--frames") o.frames = atoi(val());
+        else if (a == "--click") { float cx = 0, cy = 0; std::sscanf(val(), "%f,%f", &cx, &cy); o.clicks.push_back({cx, cy}); }
         else if (a == "--warmup") o.warmup = atoi(val());
         else if (a == "--zoom") o.zoom = float(atof(val()));
         else if (a == "--at") std::sscanf(val(), "%f,%f", &o.atX, &o.atY);

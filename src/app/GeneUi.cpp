@@ -144,8 +144,16 @@ void drawCreatureTraitEditor(World& w, bool& open, float scale, uint32_t selecte
     std::string head;
     if (mode == 0) head = sel ? (isFolk(sel->kind) ? w.nameOf(*sel) + " the " + w.kinds[sel->kind].name : std::string(w.kinds[sel->kind].name) + " #" + std::to_string(sel->id)) : "";
     if (mode == 1) {
-        if (sel && sel->sub && sel->sub <= w.subspecies.size()) strainPick = sel->sub - 1;
+        static uint32_t lastSelId = 0;
+        if (sel && sel->id != lastSelId && sel->sub && sel->sub <= w.subspecies.size()) strainPick = sel->sub - 1; // follow the selected creature's strain when the selection changes, not every frame (that undid the dropdown)
+        lastSelId = sel ? sel->id : 0;
         strainPick = std::clamp(strainPick, 0, std::max(0, int(w.subspecies.size()) - 1));
+        if (sel && !isFolk(sel->kind) && !sel->sub && w.subspecies.size() < 200) { // a creature of no strain: offer to start one from it
+            if (ImGui::Button(ICON_NEW "  New strain from the selected creature")) {
+                if (const int made = w.newStrain(*sel)) strainPick = made - 1;
+            }
+            ImGui::SetItemTooltip("Founds a strain with this creature's own genes and traits; it and its descendants belong to it.");
+        }
         if (!w.subspecies.empty()) {
             strain = strainPick;
             ImGui::SetNextItemWidth(220 * scale);
@@ -189,7 +197,7 @@ void drawCreatureTraitEditor(World& w, bool& open, float scale, uint32_t selecte
     }
     const bool usable = (mode == 0 && sel) || (mode == 1 && strain >= 0) || mode == 2 || mode == 3;
     if (usable) ImGui::TextColored(ImVec4(0.95f, 0.8f, 0.45f, 1.f), "%s", head.c_str());
-    else ImGui::TextDisabled(mode == 0 ? "Select a creature with Inspect first." : "No strain exists yet: strains branch off now and then, or use Mutate gene.");
+    else ImGui::TextDisabled(mode == 0 ? "Select a creature with Inspect first." : "No strains yet. Select an animal with Inspect and press \"New strain from the selected creature\", or wait: strains branch off by themselves.");
     if (mode == 2) ImGui::SameLine(), ImGui::TextDisabled("%d alive. Clicking changes all of them, and every newborn after.", total);
     if (mode == 3) ImGui::SameLine(), ImGui::TextDisabled("%d picked", __builtin_popcountll(brush));
     // filters
