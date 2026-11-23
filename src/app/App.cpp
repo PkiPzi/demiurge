@@ -3041,13 +3041,14 @@ int runApp(const Options& o) {
             ImGui_ImplSDL3_ProcessEvent(&e);
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) app.running = false;
         }
-        if (!o.clicks.empty() && frames >= 3 && (frames - 3) / 6 < int(o.clicks.size())) { // synthetic clicks (--click): move, press, release
-            const auto& ck = o.clicks[size_t((frames - 3) / 6)];
-            ImGuiIO& cio = ImGui::GetIO();
+        if (!o.clicks.empty() && frames >= 3 && (frames - 3) / 6 < int(o.clicks.size())) { // synthetic clicks (--click): real SDL mouse events, so the interface sees them as a person's
+            auto ck = o.clicks[size_t((frames - 3) / 6)];
+            ck.first /= SDL_GetWindowPixelDensity(app.win), ck.second /= SDL_GetWindowPixelDensity(app.win); // given in screenshot pixels
+            SDL_Event ev{};
             switch ((frames - 3) % 6) {
-                case 0: cio.AddMousePosEvent(ck.first, ck.second); break;
-                case 1: cio.AddMouseButtonEvent(0, true); break;
-                case 2: cio.AddMouseButtonEvent(0, false); break;
+                case 0: ev.type = SDL_EVENT_MOUSE_MOTION, ev.motion.windowID = SDL_GetWindowID(app.win), ev.motion.x = ck.first, ev.motion.y = ck.second; SDL_PushEvent(&ev); break;
+                case 1: ev.type = SDL_EVENT_MOUSE_BUTTON_DOWN, ev.button.windowID = SDL_GetWindowID(app.win), ev.button.button = SDL_BUTTON_LEFT, ev.button.down = true, ev.button.clicks = 1, ev.button.x = ck.first, ev.button.y = ck.second; SDL_PushEvent(&ev); break;
+                case 2: ev.type = SDL_EVENT_MOUSE_BUTTON_UP, ev.button.windowID = SDL_GetWindowID(app.win), ev.button.button = SDL_BUTTON_LEFT, ev.button.down = false, ev.button.clicks = 1, ev.button.x = ck.first, ev.button.y = ck.second; SDL_PushEvent(&ev); break;
                 default: break;
             }
         }
