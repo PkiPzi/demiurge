@@ -397,7 +397,8 @@ struct Rules {
     // Nature, plants, fungi
     bool floraDensity = false, randomSeeds = false, rootsNoBorders = false, entanglewood = false, barkBites = false;
     bool fastPlants = false, planticles = false, rootPranks = false, nectarNap = false;
-    bool fungiGrowth = false, biomassOvergrowth = false;
+    bool fungiGrowth = false, biomassOvergrowth = false, fastFungi = false, explodingShrooms = false;
+    bool minerals = false, erosion = false, treeGrowth = false, fastTrees = false, biomeGrowth = false; // more nature laws (Laws.cpp)
     // Weather and disasters
     bool eternalLava = false, foreverCold = false, invasions = false, ratKing = false, monoliths = false, restlessDead = false, metamorphosis = false, outlaws = false;
     int maxPeople = 0; // 0 = no limit; otherwise villages stop having children and migrants stop arriving at this many people
@@ -628,6 +629,7 @@ struct World {
     void seedMenagerie();                    // a few of each for a new world
     void menageriePower(Power p, int cx, int cy, int r); // tame, horde, evolution, egg storm
     bool disguised(const Creature& c) const { return c.kind == K_MIMIC && c.cool == 0; } // a sleeping mimic passes for a chest: villagers do not hunt it
+    void natureLaws();
     void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
     // Items, crafting and equipment slots (Gear.cpp)
     GearState gs;

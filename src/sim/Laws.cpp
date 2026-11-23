@@ -64,6 +64,13 @@ const LawDef kLaws[] = {
     {"nectarnap", "Plants", "Nectar nap", "Disturbed flowers release sleep-inducing pollen.", &Rules::nectarNap},
     // Fungi
     {"fungi", "Fungi", "Fungi growth", "Mycelium sprouts in the damp and spreads slowly.", &Rules::fungiGrowth},
+    {"fastfungi", "Fungi", "Fast fungi growth", "Mycelium spreads three times faster.", &Rules::fastFungi},
+    {"shrooms", "Fungi", "Exploding mushrooms", "Now and then a mushroom bursts under whoever walks near it: a small blast that hurts everyone around.", &Rules::explodingShrooms},
+    {"minerals", "Nature", "Minerals", "Gold, silver, mythril and adamantine surface in the hills now and then, ready to be mined.", &Rules::minerals},
+    {"erosion", "Nature", "Erosion", "Shores crumble: grass, forest and hills beside the water slowly turn to sand.", &Rules::erosion},
+    {"treegrowth", "Trees", "Tree growth", "Forests spread slowly into the grass beside them.", &Rules::treeGrowth},
+    {"fasttrees", "Trees", "Fast tree growth", "Forests spread five times faster (needs Tree growth).", &Rules::fastTrees},
+    {"biomegrowth", "Nature", "Biome growth", "Savanna, jungle, crystal and candy lands creep over the ground around them.", &Rules::biomeGrowth},
     {"biomass", "Fungi", "Biomass overgrowth", "Mycelium tries to overgrow every other biome.", &Rules::biomassOvergrowth},
     // Weather
     {"eternallava", "Weather", "Eternal lava", "Lava never cools into rock.", &Rules::eternalLava},
@@ -94,6 +101,55 @@ void World::lawsStep() {
     if (rules.metamorphosis) metamorphose();
     if (rules.outlaws && tick % 64 == 0) mintOutlaws();
     if (tick % 60 == 0) monolithsAct();
+    natureLaws();
+}
+
+// The nature laws that sample a few random tiles every tick (or every few): minerals, erosion, tree and biome growth, exploding mushrooms.
+void World::natureLaws() {
+    static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+    const int area = std::max(1, W * H / 8000); // sample counts follow the size of the world
+    if (rules.minerals && tick % 16 == 0) // deposits surface on bare hills
+        for (int n = 0; n < 2 * area; ++n) {
+            const int i = rng.below(W * H);
+            if (tile[i] == T_HILL && !bld[i] && !ore[i] && !own[i] && rng.chance(0.3f)) {
+                const int roll = rng.below(100);
+                ore[i] = uint8_t(roll < 55 ? 1 : roll < 85 ? 2 : roll < 97 ? 3 : 4);
+            }
+        }
+    if (rules.erosion && tick % 8 == 0)
+        for (int n = 0; n < 24 * area; ++n) {
+            const int x = rng.below(W), y = rng.below(H), i = idx(x, y);
+            if (!(tile[i] == T_GRASS || tile[i] == T_FOREST || tile[i] == T_HILL) || bld[i] || own[i]) continue;
+            bool wet = false;
+            for (int d = 0; d < 4; ++d) wet |= in(x + DX[d], y + DY[d]) && tile[idx(x + DX[d], y + DY[d])] <= T_WATER;
+            if (wet && rng.chance(0.08f)) tile[i] = T_SAND, veg[i] = 0, elev[i] = uint8_t(kTiles[T_SAND].elev);
+        }
+    if (rules.treeGrowth)
+        for (int n = 0; n < 6 * area; ++n) {
+            const int x = rng.below(W), y = rng.below(H), i = idx(x, y);
+            if (tile[i] != T_FOREST) continue;
+            const int d = rng.below(4), nx = x + DX[d], ny = y + DY[d];
+            if (!in(nx, ny)) continue;
+            const int ni = idx(nx, ny);
+            if (tile[ni] == T_GRASS && veg[ni] > 80 && !bld[ni] && !own[ni] && rng.chance(rules.fastTrees ? 0.2f : 0.04f)) tile[ni] = T_FOREST, veg[ni] = 60;
+        }
+    if (rules.biomeGrowth && tick % 8 == 0)
+        for (int n = 0; n < 4 * area; ++n) {
+            const int x = rng.below(W), y = rng.below(H), i = idx(x, y);
+            if (!biome[i]) continue;
+            const int d = rng.below(4), nx = x + DX[d], ny = y + DY[d];
+            if (!in(nx, ny)) continue;
+            const int ni = idx(nx, ny);
+            if (!biome[ni] && (tile[ni] == T_GRASS || tile[ni] == T_FOREST || tile[ni] == T_SAND || tile[ni] == T_HILL) && !bld[ni] && !own[ni] && rng.chance(0.2f)) biome[ni] = biome[i];
+        }
+    if (rules.explodingShrooms && tick % 16 == 0 && !cr.empty())
+        for (int n = 0; n < 40; ++n) {
+            Creature& c = cr[size_t(rng.below(int(cr.size())))];
+            if (c.dead || !in(int(c.x), int(c.y)) || tile[idx(int(c.x), int(c.y))] != T_FUNGUS || !rng.chance(0.06f)) continue;
+            addFx(FX_BLAST, c.x, c.y, 1.6f);
+            hurt(c, 22.f);
+            forNear(c.x, c.y, 2.2f, [&](Creature& o) { if (&o != &c && !o.dead) hurt(o, 12.f); });
+        }
 }
 
 void World::spawnWildAnimal() {

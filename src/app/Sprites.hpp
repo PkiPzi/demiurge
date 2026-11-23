@@ -5,6 +5,7 @@
 
 #include "core/Math.hpp"
 #include "imgui.h"
+#include "app/PxDraw.hpp"
 #include "sim/World.hpp"
 #include "app/Phenotypes.hpp"
 #include "app/SpriteAtlas.hpp"
@@ -690,13 +691,13 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
     auto P = [&](float x, float y) { return ImVec2(p.x + x * s * f, p.y + (y + oy) * s); };
     auto edge = [&](ImU32 c) { return mulc(c, 0.36f); };
     auto limb = [&](float x0, float y0, float x1, float y1, ImU32 col, float w) {
-        dl->AddLine(P(x0, y0), P(x1, y1), edge(col), lw * (w + 1.3f));
-        dl->AddLine(P(x0, y0), P(x1, y1), col, lw * w);
+        px::line(dl, P(x0, y0), P(x1, y1), edge(col), lw * (w + 1.3f));
+        px::line(dl, P(x0, y0), P(x1, y1), col, lw * w);
     };
     auto tri = [&](float x0, float y0, float x1, float y1, float x2, float y2, ImU32 col) {
-        dl->AddTriangleFilled(P(x0, y0), P(x1, y1), P(x2, y2), edge(col));
+        px::tri(dl, P(x0, y0), P(x1, y1), P(x2, y2), edge(col));
         const float cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3, k = 0.82f;
-        dl->AddTriangleFilled(P(cx + (x0 - cx) * k, cy + (y0 - cy) * k), P(cx + (x1 - cx) * k, cy + (y1 - cy) * k), P(cx + (x2 - cx) * k, cy + (y2 - cy) * k), col);
+        px::tri(dl, P(cx + (x0 - cx) * k, cy + (y0 - cy) * k), P(cx + (x1 - cx) * k, cy + (y1 - cy) * k), P(cx + (x2 - cx) * k, cy + (y2 - cy) * k), col);
     };
     auto rect = [&](ImVec2 a, ImVec2 b, ImU32 col) { dl->AddRectFilled({std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)}, col); };
     const float bw = kind == K_DEEPWRIGHT ? 0.66f : 0.5f, swing = mv ? walk * 0.55f : 0.f;
@@ -704,57 +705,57 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
     if (carry) {
         static const int load[4][3] = {{0, 0, 0}, {236, 208, 90}, {128, 84, 44}, {170, 170, 176}};
         const ImU32 lc = C(load[carry][0], load[carry][1], load[carry][2]);
-        dl->AddEllipseFilled(P(-bw - 0.3f, 0.1f), {s * 0.44f, s * 0.44f}, edge(lc), 0, 14);
-        dl->AddEllipseFilled(P(-bw - 0.3f, 0.08f), {s * 0.4f, s * 0.4f}, lc, 0, 14);
-        dl->AddEllipseFilled(P(-bw - 0.38f, -0.06f), {s * 0.18f, s * 0.12f}, alphac(mixc(lc, IM_COL32(255, 255, 255, 255), 0.5f), 140), 0, 10);
+        px::ellipse(dl, P(-bw - 0.3f, 0.1f), {s * 0.44f, s * 0.44f}, edge(lc));
+        px::ellipse(dl, P(-bw - 0.3f, 0.08f), {s * 0.4f, s * 0.4f}, lc);
+        px::ellipse(dl, P(-bw - 0.38f, -0.06f), {s * 0.18f, s * 0.12f}, alphac(mixc(lc, IM_COL32(255, 255, 255, 255), 0.5f), 140));
     }
     if ((flags & CF_SOLDIER) && s >= 5.f) { // shield held at the far side
-        dl->AddCircleFilled(P(-bw - 0.1f, 0.35f), s * 0.42f, edge(tunic), 14), dl->AddCircleFilled(P(-bw - 0.1f, 0.35f), s * 0.34f, mixc(tunic, IM_COL32(246, 244, 238, 255), 0.15f), 14);
-        dl->AddCircleFilled(P(-bw - 0.1f, 0.35f), s * 0.12f, C(210, 210, 216), 8);
+        px::disc(dl, P(-bw - 0.1f, 0.35f), s * 0.42f, edge(tunic)), px::disc(dl, P(-bw - 0.1f, 0.35f), s * 0.34f, mixc(tunic, IM_COL32(246, 244, 238, 255), 0.15f));
+        px::disc(dl, P(-bw - 0.1f, 0.35f), s * 0.12f, C(210, 210, 216));
     }
     if (calling) { // a sorcerer's pointed hat, in the colour of its art, with a glint at the tip
         static const int col[7][3] = {{0, 0, 0}, {236, 224, 150}, {226, 82, 52}, {70, 170, 80}, {140, 90, 210}, {90, 150, 240}, {190, 196, 210}};
         const ImU32 hatc = C(col[calling % 7][0], col[calling % 7][1], col[calling % 7][2]);
-        dl->AddEllipseFilled(P(0.0f, -1.08f), {s * 0.72f, s * 0.16f}, edge(hatc), 0, 16);
-        dl->AddEllipseFilled(P(0.0f, -1.1f), {s * 0.68f, s * 0.13f}, hatc, 0, 16);
+        px::ellipse(dl, P(0.0f, -1.08f), {s * 0.72f, s * 0.16f}, edge(hatc));
+        px::ellipse(dl, P(0.0f, -1.1f), {s * 0.68f, s * 0.13f}, hatc);
         const ImVec2 a = P(-0.34f, -1.12f), b = P(0.34f, -1.12f), t = P(0.12f * f, -2.0f);
-        dl->AddTriangleFilled(a, b, t, edge(hatc)), dl->AddTriangleFilled({a.x + s * 0.05f, a.y}, {b.x - s * 0.05f, b.y}, {t.x, t.y + s * 0.06f}, mulc(hatc, 0.92f));
-        dl->AddCircleFilled(t, s * 0.1f, C(255, 250, 200), 8);
+        px::tri(dl, a, b, t, edge(hatc)), px::tri(dl, {a.x + s * 0.05f, a.y}, {b.x - s * 0.05f, b.y}, {t.x, t.y + s * 0.06f}, mulc(hatc, 0.92f));
+        px::disc(dl, t, s * 0.1f, C(255, 250, 200));
     }
     // Headgear and armour by job and age: straw hats for farmers, bandanas for woodcutters, lamp helmets for miners, and soldiers' kit that improves with the realm's age.
     {
         const ImVec2 hc = P(0.0f, -0.82f);
         const bool bare = kind == K_FROSTBORN || kind == K_SANDSTRIDER || kind == K_DEEPWRIGHT || kind == K_DAWNKIN; // they already wear something on their heads
-        auto cap = [&](ImU32 col, float r) { dl->PathArcTo(hc, r * s, PI * 1.02f, TAU - PI * 0.02f, 14), dl->PathFillConvex(edge(col)); dl->PathArcTo({hc.x, hc.y + s * 0.02f}, (r - 0.05f) * s, PI * 1.04f, TAU - PI * 0.04f, 14), dl->PathFillConvex(col); };
+        auto cap = [&](ImU32 col, float r) { px::arcFill(dl, hc, r * s, PI * 1.02f, TAU - PI * 0.02f, edge(col)); px::arcFill(dl, {hc.x, hc.y + s * 0.02f}, (r - 0.05f) * s, PI * 1.04f, TAU - PI * 0.04f, col); };
         if (flags & CF_SOLDIER) {
             static const int metal[4][3] = {{150, 106, 64}, {200, 142, 72}, {172, 174, 184}, {214, 218, 230}};
             const ImU32 m = C(metal[tier][0], metal[tier][1], metal[tier][2]);
             if (!bare || kind == K_DEEPWRIGHT) {
                 cap(m, 0.64f);
                 dl->AddRectFilled({std::min(P(-0.62f, -0.88f).x, P(0.62f, -0.88f).x), hc.y - s * 0.02f}, {std::max(P(-0.62f, -0.88f).x, P(0.62f, -0.88f).x), hc.y + s * 0.09f}, mulc(m, 0.75f));
-                if (tier >= 2) dl->AddLine(P(0.0f, -0.88f), P(0.0f, -0.5f), mulc(m, 0.6f), std::max(1.5f, lw * 1.2f)); // nose guard
-                if (tier == 3) { dl->AddEllipseFilled(P(-0.1f, -1.55f), {s * 0.12f, s * 0.34f}, C(220, 50, 56), 0, 10), dl->AddEllipseFilled(P(-0.22f, -1.42f), {s * 0.1f, s * 0.26f}, C(240, 90, 90), 0, 10); }
+                if (tier >= 2) px::line(dl, P(0.0f, -0.88f), P(0.0f, -0.5f), mulc(m, 0.6f), std::max(1.5f, lw * 1.2f)); // nose guard
+                if (tier == 3) { px::ellipse(dl, P(-0.1f, -1.55f), {s * 0.12f, s * 0.34f}, C(220, 50, 56)), px::ellipse(dl, P(-0.22f, -1.42f), {s * 0.1f, s * 0.26f}, C(240, 90, 90)); }
             }
             if (tier >= 1) { // a breastplate, and from the Iron Age pauldrons
                 const ImVec2 a = P(-bw * 0.78f, -0.18f), b = P(bw * 0.78f, 0.5f);
-                dl->AddRectFilled({std::min(a.x, b.x) - 1, a.y - 1}, {std::max(a.x, b.x) + 1, b.y + 1}, edge(m), s * 0.16f);
-                dl->AddRectFilled({std::min(a.x, b.x), a.y}, {std::max(a.x, b.x), b.y}, alphac(m, 235), s * 0.14f);
-                dl->AddLine(P(0.0f, -0.12f), P(0.0f, 0.44f), alphac(mulc(m, 0.55f), 200), std::max(1.f, lw * 0.8f));
-                if (tier >= 2) dl->AddCircleFilled(P(-bw * 0.9f, -0.15f), s * 0.2f, m, 10), dl->AddCircleFilled(P(bw * 0.9f, -0.15f), s * 0.2f, m, 10);
+                dl->AddRectFilled({std::min(a.x, b.x) - 1, a.y - 1}, {std::max(a.x, b.x) + 1, b.y + 1}, edge(m));
+                dl->AddRectFilled({std::min(a.x, b.x), a.y}, {std::max(a.x, b.x), b.y}, alphac(m, 235));
+                px::line(dl, P(0.0f, -0.12f), P(0.0f, 0.44f), alphac(mulc(m, 0.55f), 200), std::max(1.f, lw * 0.8f));
+                if (tier >= 2) px::disc(dl, P(-bw * 0.9f, -0.15f), s * 0.2f, m), px::disc(dl, P(bw * 0.9f, -0.15f), s * 0.2f, m);
             }
         } else if (tool == 1 && !bare) { // a wide straw hat
-            dl->AddEllipseFilled(P(0.0f, -1.12f), {s * 0.9f, s * 0.2f}, edge(C(232, 200, 110)), 0, 16);
-            dl->AddEllipseFilled(P(0.0f, -1.12f), {s * 0.86f, s * 0.17f}, C(236, 206, 118), 0, 16);
-            dl->PathArcTo({hc.x, hc.y - s * 0.28f}, s * 0.42f, PI, TAU, 12), dl->PathFillConvex(C(226, 192, 100));
-            dl->AddLine(P(-0.4f, -1.16f), P(0.4f, -1.16f), C(160, 70, 60), std::max(1.5f, lw));
+            px::ellipse(dl, P(0.0f, -1.12f), {s * 0.9f, s * 0.2f}, edge(C(232, 200, 110)));
+            px::ellipse(dl, P(0.0f, -1.12f), {s * 0.86f, s * 0.17f}, C(236, 206, 118));
+            px::arcFill(dl, {hc.x, hc.y - s * 0.28f}, s * 0.42f, PI, TAU, C(226, 192, 100));
+            px::line(dl, P(-0.4f, -1.16f), P(0.4f, -1.16f), C(160, 70, 60), std::max(1.5f, lw));
         } else if (tool == 2 && !bare) { // a red bandana
-            dl->AddLine(P(-0.55f, -1.0f), P(0.55f, -1.0f), edge(C(196, 56, 52)), std::max(2.f, lw * 2.4f));
-            dl->AddLine(P(-0.55f, -1.0f), P(0.55f, -1.0f), C(210, 66, 60), std::max(1.5f, lw * 1.8f));
+            px::line(dl, P(-0.55f, -1.0f), P(0.55f, -1.0f), edge(C(196, 56, 52)), std::max(2.f, lw * 2.4f));
+            px::line(dl, P(-0.55f, -1.0f), P(0.55f, -1.0f), C(210, 66, 60), std::max(1.5f, lw * 1.8f));
             tri(-0.5f, -0.98f, -0.9f, -0.82f, -0.62f, -0.7f, C(196, 56, 52));
         } else if (tool == 3) { // a miner's helmet with a lamp
             cap(C(236, 196, 56), 0.66f);
-            dl->AddCircleFilled(P(0.4f, -1.2f), std::max(1.8f, s * 0.14f), C(255, 240, 160), 10);
-            dl->AddCircleFilled(P(0.4f, -1.2f), s * 0.32f, IM_COL32(255, 240, 160, 60), 14);
+            px::disc(dl, P(0.4f, -1.2f), std::max(1.8f, s * 0.14f), C(255, 240, 160));
+            px::disc(dl, P(0.4f, -1.2f), s * 0.32f, IM_COL32(255, 240, 160, 60));
         }
     }
     const float hx = bw * 0.95f + swing * 0.25f, hy = 0.5f - swing * 0.2f;
@@ -762,7 +763,7 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
     const int vTool0 = dl->VtxBuffer.Size;
     if (flags & CF_SOLDIER) {
         limb(hx, hy, hx + 0.1f, -1.55f, iron, 0.55f);
-        dl->AddLine(P(hx - 0.22f, hy - 0.05f), P(hx + 0.28f, hy - 0.05f), C(150, 110, 60), std::max(1.5f, lw * 1.2f));
+        px::line(dl, P(hx - 0.22f, hy - 0.05f), P(hx + 0.28f, hy - 0.05f), C(150, 110, 60), std::max(1.5f, lw * 1.2f));
     } else if (tool == 1) {
         limb(hx, hy + 0.2f, hx + 0.2f, -1.3f, wood, 0.5f);
         tri(hx + 0.1f, -1.3f, hx + 0.7f, -1.2f, hx + 0.2f, -1.0f, iron);
@@ -774,16 +775,16 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
         limb(hx - 0.38f, -1.05f, hx + 0.78f, -1.25f, iron, 0.55f);
     }
     if (act >= 0.f && (tool || (flags & CF_SOLDIER))) rotateVerts(dl, vTool0, dl->VtxBuffer.Size, P(hx, hy), swingAngle(act) * f); // the swing
-    dl->AddCircleFilled(P(hx, hy), std::max(1.2f, s * 0.14f), C(236, 200, 168), 8); // the gripping hand
+    px::disc(dl, P(hx, hy), std::max(1.2f, s * 0.14f), C(236, 200, 168)); // the gripping hand
     if (flags & CF_KING) {
         const ImU32 gold = C(252, 208, 62);
         rect(P(-0.44f, -1.5f), P(0.44f, -1.22f), edge(gold)), rect(P(-0.4f, -1.46f), P(0.4f, -1.26f), gold);
         for (float cx : {-0.32f, 0.f, 0.32f}) tri(cx - 0.14f, -1.46f, cx + 0.14f, -1.46f, cx, -1.9f, gold);
-        if (s >= 5.f) dl->AddCircleFilled(P(0.0f, -1.36f), std::max(1.2f, s * 0.07f), C(220, 50, 60), 6);
+        if (s >= 5.f) px::disc(dl, P(0.0f, -1.36f), std::max(1.2f, s * 0.07f), C(220, 50, 60));
     } else if (flags & CF_HERO) {
         const float pulse = 0.85f + 0.15f * std::sin(time * 4.f);
-        dl->AddNgonFilled(P(0.0f, -2.0f), 0.42f * s * pulse, C(255, 226, 90), 5);
-        dl->AddNgon(P(0.0f, -2.0f), 0.42f * s * pulse, C(36, 30, 34), 5, 1.f);
+        px::ngon(dl, P(0.0f, -2.0f), 0.42f * s * pulse, C(255, 226, 90), 5);
+        px::ngonRing(dl, P(0.0f, -2.0f), 0.42f * s * pulse, C(36, 30, 34), 5, 1.f);
     }
 }
 
@@ -798,8 +799,7 @@ inline void drawCreature(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 body
     SpriteAtlas& atlas = SpriteAtlas::instance();
     const float feet = atlas.ready() && s >= 2.f ? atlas.feetOffset(kind) : 1.f;
     if (!(flags & CF_NOSHADOW) && kind != K_FISH && kind != K_SERPENT && kind != K_DRAGON && s >= 2.5f && po.alpha > 0.05f)
-        dl->AddEllipseFilled({p.x - 0.1f * s * f, p.y + (kind >= K_HUMAN || kind == K_UNDEAD || kind == K_TROLL ? 1.0f : 0.95f) * s}, {s * (kind == K_BEAR ? 1.1f : 0.95f) * po.shadow, s * 0.26f * po.shadow},
-                             IM_COL32(0, 0, 0, int(56 * (0.5f + 0.5f * nt[1]) * po.alpha * (0.4f + 0.6f * po.shadow))), 0, 14);
+        px::ellipse(dl, {p.x - 0.1f * s * f, p.y + (kind >= K_HUMAN || kind == K_UNDEAD || kind == K_TROLL ? 1.0f : 0.95f) * s}, {s * (kind == K_BEAR ? 1.1f : 0.95f) * po.shadow, s * 0.26f * po.shadow}, IM_COL32(0, 0, 0, int(56 * (0.5f + 0.5f * nt[1]) * po.alpha * (0.4f + 0.6f * po.shadow))));
     PoseXf xf;
     xf.pivot = ImVec2(p.x, p.y + feet * s);
     xf.sx = po.sx, xf.sy = po.sy, xf.rot = po.rot, xf.off = ImVec2(po.dx * s, -(po.bob + po.lift) * s);
@@ -807,7 +807,9 @@ inline void drawCreature(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 body
     const float t9 = po.phase / 9.f; // accessories keep their own 9 rad/s phase
     if (atlas.ready() && s >= 2.f) {
         atlas.drawPosed(dl, p, s, kind, f, po, nt, trim, seed);
-        drawAccessories(dl, p, s, kind, trim, f, t9, (flags & ~CF_MOVING) | (po.moving ? CF_MOVING : 0), nt, po.act);
+        { const float oc = px::cell; px::cell = std::max(1.f, s * 0.125f); // accessories sit on the sprite's own pixel grid (one source pixel is 1/8 of the creature's radius)
+          drawAccessories(dl, p, s, kind, trim, f, t9, (flags & ~CF_MOVING) | (po.moving ? CF_MOVING : 0), nt, po.act);
+          px::cell = oc; }
     } else
         drawCreatureVector(dl, p, s, kind, body, trim, f, po.time, (flags & ~CF_MOVING) | (po.moving ? CF_MOVING : 0), nt, seed, false);
     const int v1 = dl->VtxBuffer.Size;

@@ -144,6 +144,33 @@ inline void polyLine(ImDrawList* dl, const ImVec2* p, int n, ImU32 col, float th
     for (int i = 0; i < n; ++i) line(dl, p[i], p[(i + 1) % n], col, thick);
 }
 
+// An arc of a circle (angles in radians, as PathArcTo): filled as the segment it cuts off, or stroked as a line.
+inline void arcPoints(ImVec2 m, float r, float a0, float a1, ImVec2* out, int n) {
+    for (int i = 0; i < n; ++i) { const float a = a0 + (a1 - a0) * float(i) / float(n - 1); out[i] = {m.x + std::cos(a) * r, m.y + std::sin(a) * r}; }
+}
+inline void arcFill(ImDrawList* dl, ImVec2 m, float r, float a0, float a1, ImU32 col) {
+    ImVec2 pts[40];
+    arcPoints(m, r, a0, a1, pts, 40);
+    float lo = pts[0].y, hi = pts[0].y;
+    for (int i = 1; i < 40; ++i) lo = std::min(lo, pts[i].y), hi = std::max(hi, pts[i].y);
+    const float c = cellFor(std::max(hi - lo, r) * 0.7f);
+    rows(dl, lo, hi, c, col, [&](float y, float& a, float& b) { // convex: the arc and its chord
+        float xa = 1e30f, xb = -1e30f;
+        for (int i = 0; i < 40; ++i) {
+            const ImVec2 u = pts[i], v = pts[(i + 1) % 40];
+            if ((u.y <= y && v.y > y) || (v.y <= y && u.y > y)) { const float x = u.x + (v.x - u.x) * (y - u.y) / (v.y - u.y); xa = std::min(xa, x), xb = std::max(xb, x); }
+        }
+        if (xa > xb) return false;
+        a = xa, b = xb - 1e-3f;
+        return true;
+    });
+}
+inline void arcStroke(ImDrawList* dl, ImVec2 m, float r, float a0, float a1, ImU32 col, float thick = 1.f) {
+    ImVec2 pts[24];
+    arcPoints(m, r, a0, a1, pts, 24);
+    polyline(dl, pts, 24, col, thick);
+}
+
 inline void tri(ImDrawList* dl, ImVec2 a, ImVec2 b, ImVec2 c, ImU32 col) { const ImVec2 p[3] = {a, b, c}; poly(dl, p, 3, col); }
 inline void triRing(ImDrawList* dl, ImVec2 a, ImVec2 b, ImVec2 c, ImU32 col, float thick = 1.f) { const ImVec2 p[3] = {a, b, c}; polyLine(dl, p, 3, col, thick); }
 

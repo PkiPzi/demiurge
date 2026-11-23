@@ -452,7 +452,7 @@ void World::stepTiles() {
                 if (tile[i] == T_FOREST && rules.rootsNoBorders && !bld[ni] && (nb == T_SAND || nb == T_DESERT || nb == T_TUNDRA || nb == T_HILL || nb == T_ASH) && rng.chance(0.006f * float(fast)))
                     tile[ni] = T_FOREST, veg[ni] = 40; // roots without borders: trees take any ground
                 if (rules.randomSeeds && tile[i] == T_SWAMP && rng.chance(0.001f * float(fast))) tile[i] = T_FOREST;
-                if (rules.fungiGrowth && !bld[i] && rng.chance(0.0006f)) tile[i] = T_FUNGUS; // spores catch in the damp
+                if (rules.fungiGrowth && !bld[i] && rng.chance(0.0006f * (rules.fastFungi ? 3.f : 1.f))) tile[i] = T_FUNGUS; // spores catch in the damp
                 break;
             case T_TUNDRA:
                 if (rules.randomSeeds && rules.rootsNoBorders && rng.chance(0.0006f * float(fast))) tile[i] = T_FOREST, veg[i] = 30;
@@ -464,7 +464,7 @@ void World::stepTiles() {
             case T_FUNGUS: // mycelium: slow among the damp lands, hungry for everything once biomass overgrowth is on
                 if (rules.biomassOvergrowth) {
                     if (landTile(nb) && nb != T_FUNGUS && !bld[ni] && rng.chance(0.07f)) tile[ni] = T_FUNGUS, veg[ni] = 0;
-                } else if (rules.fungiGrowth && (nb == T_FOREST || nb == T_SWAMP || nb == T_GRASS) && !bld[ni] && rng.chance(0.008f)) tile[ni] = T_FUNGUS;
+                } else if (rules.fungiGrowth && (nb == T_FOREST || nb == T_SWAMP || nb == T_GRASS) && !bld[ni] && rng.chance(0.008f * (rules.fastFungi ? 3.f : 1.f))) tile[ni] = T_FUNGUS;
                 break;
             case T_BLIGHT: // blight eats the living land around it, and now and then burns itself out
                 if ((nb == T_GRASS || nb == T_FOREST || nb == T_SWAMP || nb == T_GLOW) && !bld[idx(nx, ny)] && rng.chance(0.15f)) tile[idx(nx, ny)] = T_BLIGHT, veg[idx(nx, ny)] = 0;
