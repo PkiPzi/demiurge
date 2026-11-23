@@ -237,6 +237,59 @@ static bool fitsPlan(int plan, int dx, int dy) {
     }
 }
 
+// How long a building takes to go up, in ticks (the wiki's Construction: sites first, finished work later). 0 = at once.
+static int constructTime(uint8_t b) {
+    switch (b) {
+        case B_FARM: case B_BONFIRE: case B_DUMMY: case B_WELL: case B_STOCKPILE: case B_STATUE: return 0;
+        case B_HOUSE: return 90;
+        case B_MILL: case B_DOCK: case B_MARKET: case B_SAWMILL: case B_QUARRY: case B_GRANARY: case B_INN: return 120;
+        case B_MINE: case B_BARRACKS: case B_TOWER: case B_RADAR: case B_WORKSHOP: return 150;
+        case B_LIBRARY: case B_TEMPLE: case B_LAB: case B_POWER: case B_BATTERY: case B_SPIRE: case B_FORGE: case B_CIRCLE: case B_ARCHIVE: return 220;
+        case B_WONDER: return 700;
+        default: break;
+    }
+    if (isSky(b)) {
+        switch (b) {
+            case B_SKYSCRAPER: case B_LAUNCHPAD: return 700;
+            case B_CATHEDRAL: case B_KEEP: case B_COLOSSEUM: return 560;
+            case B_AIRFIELD: case B_FACTORY: case B_AQUEDUCT: case B_PYLON: case B_WIZTOWER: case B_BANK: case B_THEATRE: return 380;
+            default: return 260;
+        }
+    }
+    return 0;
+}
+
+void World::startBuilding(int tile, uint8_t type) {
+    const int t = rules.construction ? constructTime(type) : 0;
+    if (t <= 0) return (void)(bld[size_t(tile)] = type);
+    bld[size_t(tile)] = B_SCAFFOLD;
+    scaffolds.push_back({int32_t(tile), type, uint16_t(t), uint16_t(t)});
+}
+
+uint8_t World::scaffoldType(int tile) const {
+    for (const Scaffold& s : scaffolds)
+        if (s.tile == tile) return s.type;
+    return 0;
+}
+
+void World::constructStep() {
+    for (size_t k = 0; k < scaffolds.size();) {
+        Scaffold& s = scaffolds[k];
+        if (bld[size_t(s.tile)] != B_SCAFFOLD) { // razed while building: forget it
+            scaffolds.erase(scaffolds.begin() + long(k));
+            continue;
+        }
+        if (!rules.construction || s.left <= 8) {
+            bld[size_t(s.tile)] = s.type;
+            addFx(FX_DUST, float(s.tile % W) + 0.5f, float(s.tile / W) + 0.5f, 1.5f);
+            scaffolds.erase(scaffolds.begin() + long(k));
+            continue;
+        }
+        s.left = uint16_t(s.left - 8);
+        ++k;
+    }
+}
+
 bool World::place(Village& v, Bld b) {
     const float R = (b == B_HOUSE ? 2.5f : b == B_DOCK || b == B_MINE || b == B_LIGHTHOUSE || b == B_QUARRY ? 10.f : 5.f) + std::sqrt(float(v.houses + v.farms)) * 1.6f;
     for (int n = 0; n < 40; ++n) {
@@ -253,7 +306,7 @@ bool World::place(Village& v, Bld b) {
             if (!shore) continue;
         }
         if (t == T_FOREST && kFolk[v.kind - K_HUMAN].clearing > 0) tile[i] = T_GRASS; // Mossborn build among the trees
-        bld[i] = b;
+        startBuilding(i, b);
         if (b == B_FARM) veg[i] = 0;
         v.blds.push_back(i);
         claim(v, x, y, b == B_HOUSE ? 5 : 2);
@@ -268,11 +321,11 @@ void World::stepVillage(Village& v) {
     v.temples = v.barracks = v.markets = v.wells = v.dummies = v.stockpiles = v.bonfires = v.spires = v.batteries = v.statues = v.labs = v.plants = v.radars = 0; // recount all (these used to pile up every step)
     bool hall = false;
     for (int i : v.blds) {
-        v.houses += bld[i] == B_HOUSE, v.farms += bld[i] == B_FARM, hall |= bld[i] == B_HALL;
-        v.mills += bld[i] == B_MILL, v.towers += bld[i] == B_TOWER, v.docks += bld[i] == B_DOCK, v.mines += bld[i] == B_MINE, v.libraries += bld[i] == B_LIBRARY, v.statues += bld[i] == B_STATUE;
-        v.temples += bld[i] == B_TEMPLE, v.barracks += bld[i] == B_BARRACKS, v.markets += bld[i] == B_MARKET, v.wells += bld[i] == B_WELL, v.dummies += bld[i] == B_DUMMY;
-        v.stockpiles += bld[i] == B_STOCKPILE, v.bonfires += bld[i] == B_BONFIRE, v.spires += bld[i] == B_SPIRE, v.batteries += bld[i] == B_BATTERY;
-        v.labs += bld[i] == B_LAB, v.plants += bld[i] == B_POWER, v.radars += bld[i] == B_RADAR;
+        v.houses += builtType(i) == B_HOUSE, v.farms += builtType(i) == B_FARM, hall |= builtType(i) == B_HALL;
+        v.mills += builtType(i) == B_MILL, v.towers += builtType(i) == B_TOWER, v.docks += builtType(i) == B_DOCK, v.mines += builtType(i) == B_MINE, v.libraries += builtType(i) == B_LIBRARY, v.statues += builtType(i) == B_STATUE;
+        v.temples += builtType(i) == B_TEMPLE, v.barracks += builtType(i) == B_BARRACKS, v.markets += builtType(i) == B_MARKET, v.wells += builtType(i) == B_WELL, v.dummies += builtType(i) == B_DUMMY;
+        v.stockpiles += builtType(i) == B_STOCKPILE, v.bonfires += builtType(i) == B_BONFIRE, v.spires += builtType(i) == B_SPIRE, v.batteries += builtType(i) == B_BATTERY;
+        v.labs += builtType(i) == B_LAB, v.plants += builtType(i) == B_POWER, v.radars += builtType(i) == B_RADAR;
     }
     if (v.planned) {
         if (tick - v.founded > 5 * YEAR) destroyVillage(v, "");
@@ -405,7 +458,7 @@ void World::stepVillage(Village& v) {
         bool has = false;
         for (auto& u : villages)
             if (u.alive && u.kingdom == v.kingdom)
-                for (int i : u.blds) has |= bld[i] == B_WONDER;
+                for (int i : u.blds) has |= builtType(i) == B_WONDER;
         if (!has && place(v, B_WONDER)) v.stone -= 120, addLog(v.name + " raised a wonder for " + realm.name, float(v.x), float(v.y));
     }
     stepTech(v, realm);

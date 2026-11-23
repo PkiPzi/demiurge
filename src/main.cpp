@@ -203,6 +203,7 @@ static void report(const World& w) {
         std::printf("mound=%d/%d/%d nest=%d ", wild[0], wild[1], wild[2], wild[3]);
         int sky[SKY_COUNT] = {};
         for (uint8_t b : w.bld) sky[isSky(b) ? b - B_SKY0 : 0] += isSky(b);
+        std::printf("\n  SCAFFOLDS %zu", w.scaffolds.size());
         std::printf("\n  SKYLINE");
         for (int k = 0; k < SKY_COUNT; ++k) if (sky[k]) std::printf(" %s=%d", kSky[k].sprite, sky[k]);
     }
@@ -706,7 +707,7 @@ static int selfTest() {
         d = folk(1), d->weapon = 3, d->wq = Q_COMMON, d->armor = 3, d->aq = Q_FINE;
         for (int i = 0; i < 300; ++i) vil->stone = 900, vil->arms = 30.f, m.arcaneBuild(*vil, realm);
         int forges = 0, circles = 0, archives = 0;
-        for (uint8_t b : m.bld) forges += b == B_FORGE, circles += b == B_CIRCLE, archives += b == B_ARCHIVE;
+        for (size_t bi = 0; bi < m.bld.size(); ++bi) { const uint8_t b = m.builtType(int(bi)); forges += b == B_FORGE, circles += b == B_CIRCLE, archives += b == B_ARCHIVE; } // scaffolds count: they are going up
         CHECK(forges >= 1 && circles >= 1 && archives >= 1);
         bool improved = false;
         for (auto& c : m.cr) if (!c.dead && c.village == vil->id && (c.wq > Q_COMMON || c.rune || c.arune || c.aq > Q_FINE)) improved = true;

@@ -941,6 +941,17 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_RADAR: nm = (int(time * 2.f + n * 3.f) & 1) ? "b_radar_1" : "b_radar"; break;
                         case B_WRECK: nm = (int(time * 5.f + n * 11.f) & 1) ? "b_wreck_1" : "b_wreck"; break;
                         case B_WORKSHOP: nm = "b_workshop"; break;
+                        case B_SCAFFOLD: { // a building going up: poles, frame, walls as the work goes on
+                            for (const Scaffold& sc : w.scaffolds)
+                                if (sc.tile == i) {
+                                    const float done = 1.f - float(sc.left) / float(std::max<uint16_t>(1, sc.total));
+                                    const uint8_t ty = sc.type;
+                                    const bool tallT = ty == B_SKYSCRAPER || ty == B_LAUNCHPAD || ty == B_WIZTOWER || ty == B_PYLON || ty == B_LIGHTHOUSE || ty == B_CATHEDRAL || ty == B_APARTMENT || ty == B_SPIRE || ty == B_TOWER || ty == B_WONDER || ty == B_KEEP;
+                                    nm = std::string("b_sky_scaffold_") + (tallT ? "t_" : "s_") + std::to_string(done < 0.34f ? 0 : done < 0.7f ? 1 : 2);
+                                    break;
+                                }
+                            break;
+                        }
                         case B_MOUND1: nm = "b_mound1"; break;
                         case B_MOUND2: nm = "b_mound2"; break;
                         case B_MOUND3: nm = "b_mound3"; break;

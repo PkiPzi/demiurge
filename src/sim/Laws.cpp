@@ -29,6 +29,7 @@ const LawDef kLaws[] = {
     {"roads", "Civilisation", "Roads", "Villages link themselves to friendly neighbours with dirt roads, and pave them once they are towns.", &Rules::roads},
     {"citywalls", "Civilisation", "City walls", "Towns in danger and every city ring themselves with stone walls and gates, which sieges can breach.", &Rules::cityWalls},
     {"refugees", "Civilisation", "Refugees", "People flee famine, siege, plague and unrest to a safer village.", &Rules::refugees},
+    {"construction", "Civilisation", "Construction", "Buildings go up over time: a scaffold first, then the finished work. Turn off for instant buildings.", &Rules::construction},
     {"marriage", "Civilisation", "Marriage", "Villagers pair off; couples have the children and are seen together.", &Rules::marriage},
     {"mysteries", "Civilisation", "Mysteries", "Now and then something strange happens: lights over the hills, a fallen star, a wandering merchant, a haunted hill, a buried dungeon. Heroes ride out to meet them.", &Rules::mysteries},
     // Civilisation

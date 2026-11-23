@@ -33,7 +33,7 @@ enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDE
     K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
 constexpr uint64_t FOLK_MASK = ((1ull << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
-enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK, B_CIRCLE, B_FORGE, B_ARCHIVE, B_SHRINE, B_COUNT };
+enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK, B_CIRCLE, B_FORGE, B_ARCHIVE, B_SHRINE, B_SCAFFOLD, B_COUNT };
 enum BldWild : uint8_t { B_MOUND1 = 40, B_MOUND2, B_MOUND3, B_NEST }; // ant mound in three stages, and a dragon's nest (Beasts.cpp); a separate block so other building ids can keep appending above
 enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER, J_CRAFT };
 enum Carry : uint8_t { C_NONE, C_FOOD, C_WOOD, C_STONE };
@@ -261,6 +261,12 @@ inline bool isBeast(int kind) { return kind == K_DRAGON || (kind >= K_ANT && kin
 inline bool isMenagerie(int kind) { return kind >= K_MIMIC && kind <= K_LEECH; } // kinds with custom behaviour in Menagerie.cpp
 inline bool isMonster(int kind) { return kind == K_MIMIC || kind == K_DUNEWYRM || kind == K_FROSTWYRM || kind == K_LEECH || kind == K_DRAGON || kind == K_ANTSOLDIER || kind == K_BROODMASS || kind == K_MUTANT || kind == K_ACIDBLOB || kind == K_DRAKE || kind == K_LEVIATHAN || kind == K_APE || kind == K_BANDITLORD || kind == K_UNDEAD || kind == K_SERPENT || kind == K_TROLL || kind == K_CRABZILLA || kind == K_UFO || kind == K_NECROMANCER || kind == K_EVILMAGE; }
 
+struct Scaffold { // a building going up: it works only when finished
+    int32_t tile = 0;
+    uint8_t type = 0;      // what it will be
+    uint16_t left = 0, total = 1; // ticks of work left, and in all
+};
+
 struct Village {
     uint16_t id = 0, kingdom = 0;
     uint8_t kind = 0;
@@ -372,7 +378,7 @@ struct GenOptions { // how the next world is shaped
 struct Rules {
     // World laws that have always been there
     bool hunger = true, breeding = true, aging = true, fireSpread = true, growth = true, war = true, settling = true;
-    bool storms = true, disasters = false, rebellions = true, alliances = true;
+    bool storms = true, disasters = false, rebellions = true, alliances = true, construction = true; // construction: buildings go up over time, as scaffolds first
     // Diplomacy
     bool diplomacy = true, betrayal = false, plots = false, rites = false, borderTheft = false;
     // Civilisation
@@ -653,6 +659,11 @@ struct World {
     static bool razable(uint8_t b) { return b < B_MOUND1 || isSky(b); } // fire, monsters and war turn these into ruins (walls, mounds and ruins of old do not)
     // Sorcery (Arcane.cpp)
     void runeStrike(Creature& att, Creature& def, float dmg); // weapon runes of the striker, armour runes of the struck
+    std::vector<Scaffold> scaffolds;                          // buildings under construction (Civ.cpp)
+    void startBuilding(int tile, uint8_t type);               // puts a scaffold up (or the finished building at once if construction is off or instant)
+    void constructStep();                                     // every 8 ticks: work goes on, finished buildings appear
+    uint8_t scaffoldType(int tile) const;                     // what the scaffold on a tile will be (0 if none)
+    uint8_t builtType(int tile) const { return bld[size_t(tile)] == B_SCAFFOLD ? scaffoldType(tile) : bld[size_t(tile)]; } // counts a scaffold as the thing it will be
     void arcaneBuild(Village& v, Kingdom& realm);             // forges, summoning circles and archives: placed and put to work
     void greatRitual(Kingdom& k);                             // a realm of high arcana works a ritual: storm, spectral host, harvest, runes, veil
     void runeStorm(int cx, int cy, int r);                    // god power

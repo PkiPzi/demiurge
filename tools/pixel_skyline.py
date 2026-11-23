@@ -332,6 +332,26 @@ for x0 in (4, 14, 24):
 c.rect(28, 5, 31, 23, 'x'); c.rect(28, 5, 28, 23, 'w')
 put('aqueduct', c)
 
+# --- scaffolds: the site of a building going up, three stages (poles and a foundation, a frame with the first walls, nearly done); small and tall --------
+def scaffold(h, stage):
+    c = Cv(20, h)
+    c.rect(1, h - 2, 18, h - 1, 'x'); c.rect(1, h - 2, 18, h - 2, 's')            # a trodden foundation
+    top = h - 6 - stage * ((h - 10) // 2)
+    for x in (2, 17):                                                                 # poles
+        c.rect(x, top, x, h - 3, 'o'); c.rect(x + 1, top, x + 1, h - 3, 'c')
+    for y in range(h - 5, top, -4 if h < 20 else -6):                                 # cross beams
+        c.rect(2, y, 18, y, 'b'); c.p(9, y - 1, 'c')
+    c.line(2, h - 3, 17, top + 1, 'c')
+    if stage >= 1:                                                                    # first wall boards
+        c.rect(4, h - 9 if h < 20 else h - 14, 15, h - 3, 'w'); c.rect(4, h - 9 if h < 20 else h - 14, 15, h - 9 if h < 20 else h - 14, 'x')
+    if stage >= 2:                                                                    # nearly finished: walls up, a banner of the realm on the top beam
+        c.rect(4, top + 2, 15, h - 3, 'w'); c.rect(4, top + 2, 15, top + 2, 'x'); c.rect(8, h - 8, 11, h - 3, 'd')
+        c.rect(9, top - 3, 9, top, 'k'); c.rect(10, top - 3, 13, top - 2, 'M')
+    c.rect(15, h - 4, 17, h - 3, 'u'); c.p(16, h - 5, 'u')                            # a stack of planks
+    return c
+for st in range(3):
+    put('scaffold_s_%d' % st, scaffold(16, st)); put('scaffold_t_%d' % st, scaffold(36, st))
+
 def register(ART, PAL):
     ART.update(SKY); PAL.update(SPAL)
     return BUILDINGS

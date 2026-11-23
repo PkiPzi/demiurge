@@ -359,7 +359,7 @@ void World::sorcerersAct() {
 // A town with a library and some mastery raises an enchanting forge (it tempers kit and graves runes), a summoning circle and an arcane archive.
 void World::arcaneBuild(Village& v, Kingdom& realm) {
     v.forges = v.circles = v.archives = 0;
-    for (int i : v.blds) v.forges += bld[i] == B_FORGE, v.circles += bld[i] == B_CIRCLE, v.archives += bld[i] == B_ARCHIVE;
+    for (int i : v.blds) v.forges += builtType(i) == B_FORGE, v.circles += builtType(i) == B_CIRCLE, v.archives += builtType(i) == B_ARCHIVE;
     if (v.planned || v.tier < 1 || !v.libraries) return;
     if (!v.forges && realm.arcana >= 1 && v.stone >= 45 && place(v, B_FORGE)) v.stone -= 35;
     else if (v.circles < (v.tier == 2 && realm.arcana >= 3 ? 2 : 1) && realm.arcana >= 2 && v.stone >= 60 && place(v, B_CIRCLE)) v.stone -= 50;

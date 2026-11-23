@@ -314,7 +314,9 @@ static void villageGear(World& w, Pass& pass) {
         VGear& g = vg[v.id];
         g.shops = 0, g.shop = -1;
         for (int i : v.blds)
-            if (w.bld[i] == B_WORKSHOP) ++g.shops, g.shop = g.shop < 0 ? i : g.shop;
+            g.shops += w.builtType(i) == B_WORKSHOP;
+        for (int i : v.blds)
+            if (w.bld[i] == B_WORKSHOP && g.shop < 0) g.shop = i;
         if (g.shops < (v.tier >= 2 ? 2 : 1) && (v.tier >= 1 || v.pop >= 14) && k.age >= 1 && v.stone >= 45 && v.wood >= 12 && w.placeShop(v)) {
             v.stone -= 30, v.wood -= 8;
             w.addLog(v.name + " raised a workshop", float(v.x), float(v.y));

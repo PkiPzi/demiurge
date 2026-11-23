@@ -669,6 +669,7 @@ void World::step() {
     ++tick;
     buildHash();
     lawsStep();
+    if ((tick & 7) == 0 && !scaffolds.empty()) constructStep();
     adventureStep(); // the hash is fresh: ruins, parties, quests, mysteries
     boatsStep(); // before the creature pass: it uses the spatial hash built above and may wound creatures
     for (auto& v : villages) v.pop = v.adults = 0, v.joySum = 0;

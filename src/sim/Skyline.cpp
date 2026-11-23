@@ -39,7 +39,7 @@ const SkyDef kSky[SKY_COUNT] = {
 std::array<int, SKY_COUNT> World::skyCounts(const Village& v) const {
     std::array<int, SKY_COUNT> c{};
     for (int i : v.blds)
-        if (isSky(bld[i])) ++c[bld[i] - B_SKY0];
+        if (const uint8_t b = builtType(i); isSky(b)) ++c[b - B_SKY0];
     return c;
 }
 
