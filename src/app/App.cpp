@@ -912,7 +912,9 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                     const int pk = pv ? std::clamp(int(pv->kind) - K_HUMAN, 0, 7) : 0;
                     std::string nm;
                     switch (b) {
-                        case B_HOUSE: nm = std::string("b_house_") + people[pk]; break;
+                        case B_HOUSE: // a young village lives in tents, a city in townhouses; the town between has the people's own house
+                            nm = pv && pv->tier == 0 && pv->pop < 14 && n < 0.5f ? "b_sky_tent" : pv && pv->tier == 2 && n < 0.6f ? std::string("b_sky_townhouse_") + people[pk] : std::string("b_house_") + people[pk];
+                            break;
                         case B_HALL: nm = std::string("b_hall_") + people[pk]; break;
                         case B_MILL: nm = (int(time * 3.f + n * 7.f) & 1) ? "b_mill_1" : "b_mill"; break;
                         case B_TOWER: nm = "b_tower"; break;

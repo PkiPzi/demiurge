@@ -352,6 +352,36 @@ def scaffold(h, stage):
 for st in range(3):
     put('scaffold_s_%d' % st, scaffold(16, st)); put('scaffold_t_%d' % st, scaffold(36, st))
 
+# --- house tiers: a cloth tent for a young village, a two-storey townhouse (stone below, timber above) for a city; the village's own house is the middle step ----
+c = Cv(16, 15)
+c.line(1, 13, 8, 2, 'M'); c.line(14, 13, 8, 2, 'M')
+for y in range(3, 14):
+    half = round((y - 2) * 0.55)
+    for x in range(8 - half, 8 + half + 1): c.p(x, y, 'M' if x < 8 else 'm')
+for y in (5, 8, 11):
+    for x in range(8 - round((y - 2) * 0.55), 8 + round((y - 2) * 0.55) + 1):
+        if (x + y) % 4 == 0: c.p(x, y, 'n')
+c.rect(6, 8, 9, 13, 'd'); c.line(6, 8, 7, 13, 'k'); c.rect(7, 9, 8, 13, 'c')
+c.rect(8, 0, 8, 2, 'o'); c.rect(9, 0, 11, 1, 'r'); c.rect(0, 13, 15, 14, 's'); c.rect(0, 13, 15, 13, 'S')
+put('tent', c)
+
+TOWN_PAL = {'human': dict(x=(214, 184, 140), w=(236, 218, 180)), 'mossborn': dict(x=(150, 170, 110), w=(190, 205, 150)), 'cinderfolk': dict(x=(170, 110, 96), w=(210, 150, 130)),
+            'deepwright': dict(x=(120, 134, 160), w=(170, 184, 206)), 'dawnkin': dict(x=(236, 210, 130), w=(252, 236, 180)), 'tidecaller': dict(x=(130, 170, 190), w=(180, 214, 226)),
+            'frostborn': dict(x=(190, 210, 226), w=(232, 242, 250)), 'sandstrider': dict(x=(220, 186, 120), w=(244, 220, 160))}
+for nm, pal in TOWN_PAL.items():
+    c = Cv(16, 26)
+    c.rect(1, 15, 14, 25, 'g'); c.rect(1, 15, 1, 25, 'j'); c.rect(14, 15, 14, 25, 'h')               # stone ground floor
+    for y in (18, 21, 24): c.rect(2, y, 13, y, 'h')
+    c.rect(1, 8, 14, 15, 'x'); c.rect(1, 8, 1, 15, 'w'); c.rect(14, 8, 14, 15, 'b')                  # timbered upper floor
+    for x in (4, 8, 11): c.rect(x, 8, x, 15, 'c')
+    c.rect(0, 14, 15, 15, 'o')                                                                       # the jetty between the floors
+    c.rect(0, 5, 15, 8, 'M'); c.rect(2, 3, 13, 4, 'M'); c.rect(4, 1, 11, 2, 'm'); c.rect(0, 8, 15, 8, 'm')
+    c.rect(11, 0, 12, 3, 'h')                                                                        # chimney
+    c.rect(2, 10, 3, 12, 'l'); c.rect(9, 10, 10, 12, 'l'); c.rect(12, 10, 13, 12, 'z') if False else None
+    c.rect(2, 17, 3, 19, 'l'); c.rect(11, 17, 12, 19, 'l')
+    c.rect(6, 19, 9, 25, 'd'); c.rect(7, 20, 8, 25, 'b'); c.p(8, 22, 'y')
+    put('townhouse_' + nm, c, **pal)
+
 def register(ART, PAL):
     ART.update(SKY); PAL.update(SPAL)
     return BUILDINGS
