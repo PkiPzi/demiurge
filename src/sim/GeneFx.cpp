@@ -1,0 +1,195 @@
+// What traits and strain genes do beyond their plain multipliers (Traits.cpp): rolling and inheriting them, strains, on-hit and per-tick specials.
+#include <algorithm>
+#include <cmath>
+
+#include "sim/World.hpp"
+
+namespace dm {
+
+CTraits World::rollTraits() {
+    CTraits t = 0;
+    for (int b = 0; b < 16; ++b) // the original sixteen, as always
+        if (rng.below(16) == 0) t |= 1ull << b;
+    if (rng.chance(0.12f)) t |= randomTrait(rng); // the wider set is rarer, and the rare ones rarer still
+    return addTraits(0, t);
+}
+
+CTraits World::inherit(CTraits a, CTraits b) {
+    const uint64_t mask = rng.next64();
+    CTraits t = (a & mask) | (b & ~mask);
+    if (rng.chance(mutationRate)) t ^= randomTrait(rng); // mutation: a trait appears, or the one it hit disappears
+    if (rules.mutantBox && rng.chance(0.3f)) t = addTraits(t, randomTrait(rng)); // a new strain: one extra random trait
+    if (rules.geneSpaghetti && rng.chance(0.12f)) { // a tangle: several random traits at once, good and bad
+        t = 0;
+        for (int n = 3 + rng.below(3); n > 0; --n) t = addTraits(t, randomTrait(rng));
+    }
+    return addTraits(0, t);
+}
+
+int World::strainFrom(const Creature& parent, uint32_t genes, CTraits traits) {
+    if (subspecies.size() >= 200 || parent.kind >= K_COUNT) return 0;
+    static const struct { const char* name; uint8_t r, g, b; } looks[] = {
+        {"Crimson", 255, 140, 140}, {"Amber", 255, 200, 110}, {"Verdant", 170, 240, 150}, {"Azure", 150, 190, 255},
+        {"Violet", 214, 160, 255}, {"Ashen", 190, 190, 200}, {"Golden", 255, 236, 140}, {"Midnight", 110, 110, 160}, {"Ivory", 255, 250, 240}, {"Rust", 240, 160, 110}};
+    constexpr int N = int(sizeof looks / sizeof looks[0]);
+    std::string base = kinds[parent.kind].name;
+    for (auto& ch : base) ch = char(tolower(ch));
+    auto taken = [&](const std::string& n) {
+        for (const Subspecies& s : subspecies)
+            if (s.name == n) return true;
+        return false;
+    };
+    const int first = rng.below(N);
+    int pick = first;
+    for (int i = 0; i < N && taken(std::string(looks[(first + i) % N].name) + " " + base); ++i) pick = (first + i + 1) % N; // a name nobody uses yet, if any is left
+    Subspecies s;
+    s.kind = parent.kind, s.r = looks[pick].r, s.g = looks[pick].g, s.b = looks[pick].b, s.traits = traits, s.genes = genes;
+    s.name = std::string(looks[pick].name) + " " + base;
+    for (int n = 2; taken(s.name); ++n) s.name = std::string(looks[pick].name) + " " + base + " " + std::to_string(n);
+    subspecies.push_back(s);
+    return int(subspecies.size());
+}
+
+int World::newStrain(Creature& c, const char* name) {
+    if (isFolk(c.kind)) return 0;
+    const int i = strainFrom(c, genesOf(c), c.traits);
+    if (!i) return 0;
+    c.sub = uint16_t(i);
+    if (name && *name) subspecies[size_t(i - 1)].name = name;
+    return i;
+}
+
+void World::removeStrain(int index) {
+    if (index < 0 || size_t(index) >= subspecies.size()) return;
+    const uint16_t gone = uint16_t(index + 1);
+    auto fix = [&](Creature& c) { c.sub = c.sub == gone ? 0 : c.sub > gone ? uint16_t(c.sub - 1) : c.sub; };
+    for (auto& c : cr) fix(c);
+    for (auto& c : born_) fix(c);
+    subspecies.erase(subspecies.begin() + index);
+    if (size_t(index) < subCount.size()) subCount.erase(subCount.begin() + index);
+}
+
+void World::maybeBranch(Creature& kid, const Creature& parent) {
+    const float rate = 0.004f * (mutationRate / 0.08f) * (rules.mutantBox ? 4.f : 1.f) * (rules.geneSpaghetti ? 4.f : 1.f); // the Genes tab's mutation rate scales it
+    if (isFolk(kid.kind) || subspecies.size() >= 200 || !rng.chance(rate)) return;
+    if (kid.sub && kid.sub <= subspecies.size()) { // a strain drifts: its young gain a gene, or lose one, and found a branch of their own
+        const Subspecies ps = subspecies[kid.sub - 1];
+        uint32_t g = ps.genes;
+        if (g && rng.chance(0.3f)) {
+            int bits[GENES], n = 0;
+            for (int i = 0; i < GENES; ++i)
+                if (g >> i & 1) bits[n++] = i;
+            g &= ~(1u << bits[rng.below(n)]);
+        } else g = addGenes(g, randomGene(rng, g));
+        if (g == ps.genes) return;
+        const int i = strainFrom(parent, g, ps.traits);
+        if (!i) return;
+        kid.sub = uint16_t(i);
+        if (subspecies.size() % 3 == 1) addLog("The " + ps.name + " strain branched: the " + subspecies[size_t(i - 1)].name, kid.x, kid.y);
+        return;
+    }
+    const int i = strainFrom(parent, rng.chance(0.6f) ? randomGene(rng) : 0, randomTrait(rng));
+    if (!i) return;
+    kid.sub = uint16_t(i);
+    if (subspecies.size() % 3 == 1) addLog("A new strain emerged: the " + subspecies[size_t(i - 1)].name, kid.x, kid.y);
+}
+
+float World::atkMul(const Creature& c) const {
+    float m = mod(c, &CrMods::atk);
+    if ((c.traits & TR_BERSERK) && c.hp < maxHp(c) * 0.5f) m *= 1.6f;
+    return m;
+}
+
+bool World::passableFor(const Creature& c, float x, float y) const {
+    if (passable(kinds[c.kind], x, y)) return true;
+    if (!c.sub && !(c.traits & TR_LAVAWALK)) return false;
+    if (x < 0 || y < 0 || x >= W || y >= H) return false;
+    const Tile t = Tile(tile[idx(int(x), int(y))]);
+    if (t == T_WALL) return false;
+    if ((c.traits & TR_LAVAWALK) && t == T_LAVA) return true;
+    const uint32_t g = genesOf(c);
+    return (g & GN_HOVER) || ((g & GN_AQUATIC) && t == T_DEEP);
+}
+
+void World::onHit(Creature& c, Creature& v, float damage) {
+    const CTraits t = c.traits | (c.sub ? impliedTraits(genesOf(c)) : 0);
+    if (t & TR_VENOM) v.st[ST_POISON] = std::max<uint16_t>(v.st[ST_POISON], 300);
+    if (t & TR_VAMPIRIC) c.hp = std::min(maxHp(c), c.hp + damage * 0.33f);
+    if ((t & TR_CRUSHING) && rng.chance(0.15f)) v.st[ST_STUN] = std::max<uint16_t>(v.st[ST_STUN], 30);
+    if ((t & TR_CARRIER) && !v.sick && !v.immune && !(v.traits & TR_IMMUNE) && rng.chance(0.4f)) v.sick = 600;
+    if (t & TR_FIREBREATH) {
+        if (!(v.traits & (TR_FIREPROOF | TR_PYRO | TR_LAVAWALK))) v.st[ST_BURN] = std::max<uint16_t>(v.st[ST_BURN], 150);
+        ignite(int(v.x), int(v.y));
+    }
+    if ((v.traits & TR_THORNY) && (v.x - c.x) * (v.x - c.x) + (v.y - c.y) * (v.y - c.y) < 6.f) { // only what is close enough to touch it bleeds
+        c.hp -= std::max(0.5f, damage * 0.2f);
+        addFx(FX_HIT, c.x, c.y, 0);
+    }
+}
+
+void World::onKill(Creature& c, Creature&) {
+    if (c.traits & TR_BLOODLUST) c.hp = std::min(maxHp(c), c.hp + maxHp(c) * 0.25f), c.food = std::min(1.f, c.food + 0.15f);
+}
+
+// A second life: Undying rises once and is spent; the Favourite is spared again and again, but only now and then.
+void World::secondLife(Creature& c, float mh) {
+    if ((c.traits & TR_UNDYING) && rng.chance(0.85f)) {
+        c.hp = mh * 0.6f, c.traits &= ~TR_UNDYING, c.sick = 0, c.st[ST_BURN] = c.st[ST_POISON] = 0;
+        addFx(FX_SPARK, c.x, c.y, 2.f);
+    } else if ((c.traits & TR_FAVOURITE) && rng.chance(0.4f)) {
+        c.hp = mh * 0.25f;
+        addFx(FX_SPARK, c.x, c.y, 1.6f);
+    }
+}
+
+void World::explode(Creature& c) { // a Volatile creature's death: a burst of flame and shrapnel
+    addFx(FX_BLAST, c.x, c.y, 1.4f);
+    forNear(c.x, c.y, 2.5f, [&](Creature& o) {
+        if (o.dead || &o == &c) return;
+        hurt(o, 14.f);
+        if (!(o.traits & (TR_FIREPROOF | TR_PYRO | TR_LAVAWALK))) o.st[ST_BURN] = std::max<uint16_t>(o.st[ST_BURN], 120);
+    });
+    for (int n = 0; n < 3; ++n) ignite(int(c.x) + rng.below(5) - 2, int(c.y) + rng.below(5) - 2);
+}
+
+void World::traitStep(Creature& c, float mh) {
+    const CTraits t = c.traits;
+    if ((t & TR_LIGHTSLEEP) && c.st[ST_SLEEP] > 1) --c.st[ST_SLEEP]; // sleep runs out twice as fast
+    if (t & TR_MADPROOF) c.mad = 0;
+    if (t & TR_VENOMPROOF) c.st[ST_POISON] = 0;
+    if (t & TR_HEXPROOF) c.st[ST_CURSE] = 0;
+    if (t & (TR_PYRO | TR_LAVAWALK)) c.st[ST_BURN] = 0;
+    if ((t & TR_TROLLBLOOD) && c.hp > 0 && c.hp < mh) c.hp = std::min(mh, c.hp + mh / 120);
+    if ((t & TR_PYRO) && rng.chance(0.00006f)) ignite(int(c.x), int(c.y)); // cannot help itself
+    if ((t & TR_CLUMSY) && rng.chance(0.0006f)) c.st[ST_STUN] = std::max<uint16_t>(c.st[ST_STUN], 30), addFx(FX_DUST, c.x, c.y, 1.f);
+    const uint32_t g = genesOf(c);
+    const bool winter = (t & (TR_FROSTHARDY | TR_COLDBLOOD)) || (g & GN_COLDRES) ? season() > 0.75f : false;
+    if (winter && ((t & TR_FROSTHARDY) || (g & GN_COLDRES))) {
+        c.food = std::min(1.f, c.food + kinds[c.kind].metab * 0.3f); // eats three tenths less in the cold
+        if ((t & TR_FROSTHARDY) && c.hp > 0 && c.hp < mh) c.hp = std::min(mh, c.hp + mh / 1500);
+    }
+    if (((tick + c.id) & 15) == 0 && (t & TR_MENDER))
+        forNear(c.x, c.y, 3.f, [&](Creature& o) {
+            if (!o.dead && o.kind == c.kind && o.hp > 0 && o.hp < maxHp(o)) o.hp = std::min(maxHp(o), o.hp + maxHp(o) * 0.03f);
+        });
+    if (((tick + c.id) & 63) == 0 && isFolk(c.kind)) { // skills a trait guarantees
+        if (t & TR_WISE) c.intel = std::max<uint8_t>(c.intel, 80);
+        if (t & TR_AMBITIOUS) c.warfare = std::max<uint8_t>(c.warfare, 60), c.steward = std::max<uint8_t>(c.steward, 60);
+        if (t & TR_HEROIC) c.warfare = std::max<uint8_t>(c.warfare, 70);
+        if (t & TR_CHARISMA) c.dip = std::max<uint8_t>(c.dip, 85);
+    }
+    if (g && ((tick + c.id) & 31) == 0) { // strain genes that feed or green the land
+        if (g & GN_SCAVENGE)
+            for (const Grave& gr : graves)
+                if ((gr.x - c.x) * (gr.x - c.x) + (gr.y - c.y) * (gr.y - c.y) < 16.f) {
+                    c.food = std::min(1.f, c.food + 0.12f);
+                    break;
+                }
+        if (g & GN_POLLEN) {
+            const int i = idx(int(c.x), int(c.y));
+            if (tile[i] == T_GRASS || tile[i] == T_FOREST) veg[i] = uint8_t(std::min(255, veg[i] + 25));
+        }
+    }
+}
+
+} // namespace dm

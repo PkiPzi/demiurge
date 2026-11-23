@@ -51,20 +51,20 @@ Creature* World::later(Kind k, float x, float y) {
 
 bool World::strike(Creature& c, Creature& prey, float hit) {
     hurt(prey, isFolk(prey.kind) && prey.armor ? hit * (1.f - armorGuard(prey.armor, prey.aq)) : hit);
-    if (c.traits & TR_VENOM) prey.st[ST_POISON] = std::max<uint16_t>(prey.st[ST_POISON], 300);
+    onHit(c, prey, hit);
     addFx(FX_HIT, prey.x, prey.y, 0);
     if (c.kind == K_DRAGON || c.kind == K_DRAKE)
         for (int n = 0; n < 3; ++n) ignite(int(prey.x) + rng.below(5) - 2, int(prey.y) + rng.below(5) - 2);
     if (c.kind == K_ANTSOLDIER || c.kind == K_ACIDBLOB || c.kind == K_MUTANT) prey.st[ST_POISON] = std::max<uint16_t>(prey.st[ST_POISON], 150); // formic acid, caustic ooze, mutant venom
     if (prey.hp > 0 || prey.dead) return false;
-    prey.dead = true, ++c.kills, c.food = std::min(1.f, c.food + kinds[prey.kind].meat);
+    prey.dead = true, ++c.kills, c.food = std::min(1.f, c.food + kinds[prey.kind].meat), onKill(c, prey);
     return true;
 }
 
 bool World::beastThink(Creature& c) {
     const KindDef& k = kinds[c.kind];
-    const bool calm = rules.peacefulMonsters || (c.traits & TR_GENTLE);
-    const float hit = k.attack * (c.traits & TR_STRONG ? 1.4f : 1.f) * dmgMul(c);
+    const bool calm = rules.peacefulMonsters || has(c, TR_GENTLE | TR_PACIFIST | TR_PEACEFUL);
+    const float hit = k.attack * atkMul(c) * dmgMul(c);
     auto roam = [&](float cx, float cy, float r) { // wander near a point; leviathans keep to the deep
         for (int n = 0; n < 8; ++n) {
             const float x = cx + rng.range(-r, r), y = cy + rng.range(-r, r);
@@ -227,7 +227,7 @@ bool World::beastThink(Creature& c) {
 
 void World::beastStep(Creature& c) {
     const KindDef& k = kinds[c.kind];
-    const bool calm = rules.peacefulMonsters || (c.traits & TR_GENTLE);
+    const bool calm = rules.peacefulMonsters || has(c, TR_GENTLE | TR_PACIFIST | TR_PEACEFUL);
     const bool beat = ((tick + c.id) & 31) == 0;
     const int ti = idx(std::clamp(int(c.x), 0, W - 1), std::clamp(int(c.y), 0, H - 1));
     switch (c.kind) {

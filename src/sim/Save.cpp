@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 41; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 42; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -56,7 +56,7 @@ static bool archive(World& w, Archive& a) {
         }
         a.ok = a.ok && k.sight <= 40.f && k.speed <= 2.f;
     }
-    a.pod(w.aggression);
+    a.pod(w.aggression), a.pod(w.kindTraits);
     for (float g : w.aggression) a.ok = a.ok && g >= 0.f && g <= 1.f;
     a.vec(w.tile), a.vec(w.elev), a.vec(w.veg), a.vec(w.fire), a.vec(w.bld), a.vec(w.own), a.vec(w.road), a.vec(w.ore), a.vec(w.biome), a.vec(w.burning);
     a.vec(w.cr), a.vec(w.hazards);
@@ -131,7 +131,8 @@ bool World::load(const std::string& path) {
         for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
     }
     for (auto& v : w.villages) ok &= v.culture <= w.cultures.size() && v.faith <= w.religions.size();
-    for (auto& c : w.cr) ok &= c.cult <= w.cultures.size();
+    for (auto& c : w.cr) ok &= c.cult <= w.cultures.size() && c.sub <= w.subspecies.size();
+    for (auto& sp : w.subspecies) ok &= sp.kind < K_COUNT && !(sp.genes >> GENES);
     for (auto& r : w.religions) ok &= r.parent <= w.religions.size() && r.creed < CREEDS && r.traits < (1u << FTRAITS);
     for (auto& f : w.families) ok &= f.traits < (1u << KTRAITS) && f.seat <= w.villages.size() && f.kind < K_COUNT;
     for (auto& k : w.kingdoms) ok &= k.customs < (1ull << CUSTOMS) && k.royal <= w.families.size() && k.plan < PLANS;

@@ -81,7 +81,7 @@ void runScript(World& w, const std::string& script) {
             w.rules.gaia = x;
         } else if (verb == "trait") { // what the gift and strip powers hand out from here on
             for (int t = 0; t < TR_COUNT; ++t)
-                if (lower(kTraits[t].name) == what) w.brushTraits = uint16_t(1u << t);
+                if (lower(kTraits[t].name) == what) w.brushTraits = 1ull << t;
         } else if (verb == "run") {
             for (int n = 0; n < x; ++n) w.step();
         } else if (!verb.empty()) {
@@ -267,6 +267,77 @@ static int selfTest() {
             CHECK(back >= 12 && back <= 36);
         }
     }
+    { // the wider trait set, strain genes and the gene powers
+        CHECK(TR_COUNT == 64 && addTraits(TR_AGILE, TR_CLUMSY) == TR_CLUMSY && addTraits(0, TR_HEAVY | TR_TINY) == TR_HEAVY && addTraits(TR_STRONG, TR_FRAIL) == (TR_STRONG | TR_FRAIL));
+        World m;
+        m.generate(64, 64, 2, false);
+        m.paint(32, 32, 20, T_GRASS);
+        auto byId = [&](uint32_t id) -> Creature* {
+            for (auto& r : m.cr)
+                if (r.id == id) return &r;
+            return nullptr;
+        };
+        Creature* d = m.spawn(K_DEER, 30.f, 30.f);
+        CHECK(d);
+        const uint32_t did = d->id;
+        d->traits = 0, d->sub = 0;
+        const float base = m.maxHp(*d);
+        d->traits = TR_COLOSSAL;
+        CHECK(m.maxHp(*d) > base * 2.f && m.defMul(*d) == 1.f);
+        d->traits = TR_THICK | TR_NIMBLE;
+        CHECK(m.defMul(*d) < 0.75f);
+        d->traits = 0;
+        const int s = m.newStrain(*d, "Test strain"); // a strain founded by a creature, then edited
+        CHECK(s == 1 && d->sub == 1 && m.subspecies[0].name == "Test strain");
+        m.subspecies[0].genes = GN_EXO | GN_TOUGH;
+        CHECK(m.maxHp(*d) > base * 1.4f && m.defMul(*d) < 0.8f && m.has(*d, TR_GENTLE) == false);
+        m.subspecies[0].genes = GN_DOCILE | GN_VENOM;
+        CHECK(m.has(*d, TR_GENTLE) && m.has(*d, TR_VENOM));
+        m.removeStrain(0);
+        d = byId(did);
+        CHECK(d && d->sub == 0 && m.subspecies.empty());
+        for (int i = 0; i < 30; ++i) m.spawn(K_DEER, 28.f + i % 6, 28.f + i / 6);
+        for (auto& r : m.cr) r.traits = TR_UNDYING, r.hp = -1.f; // Undying: most rise once, then the gift is spent
+        m.step();
+        int up = 0, spent = 0;
+        for (auto& r : m.cr) up += r.kind == K_DEER && !r.dead && r.hp > 0, spent += (r.traits & TR_UNDYING) != 0;
+        CHECK(up >= 20 && spent == 0);
+        for (auto& r : m.cr) r.traits = 0, r.hp = m.maxHp(r);
+        m.power(P_BOON, 30, 30, 20);
+        bool allGood = true, any = false;
+        for (auto& r : m.cr)
+            for (int b = 0; b < TR_COUNT; ++b)
+                if (r.traits >> b & 1) allGood &= kTraits[b].good, any = true;
+        CHECK(any && allGood);
+        for (auto& r : m.cr) r.traits = 0;
+        m.power(P_BANE, 30, 30, 20);
+        bool allBad = true;
+        any = false;
+        for (auto& r : m.cr)
+            for (int b = 0; b < TR_COUNT; ++b)
+                if (r.traits >> b & 1) allBad &= !kTraits[b].good, any = true;
+        CHECK(any && allBad);
+        m.power(P_GENE, 30, 30, 20); // stock animals under the brush found a strain with a gene
+        CHECK(!m.subspecies.empty() && m.subspecies[0].genes != 0);
+        const size_t before = m.cr.size();
+        m.power(P_CLONESTRAIN, 30, 30, 20);
+        m.step();
+        CHECK(m.cr.size() >= before + 5);
+        m.power(P_PURGE, 30, 30, 20);
+        bool purged = true;
+        for (auto& r : m.cr) purged &= r.sub == 0;
+        CHECK(purged);
+        m.kindTraits[K_DEER] = TR_FERTILE; // species-wide edits and strains survive a save
+        Creature* e = m.spawn(K_DEER, 31.f, 31.f);
+        CHECK(e);
+        m.newStrain(*e, "Saved strain");
+        m.subspecies.back().genes = GN_AQUATIC | GN_BEEMORPH;
+        m.subspecies.back().traits = TR_WISE | TR_LUMINOUS;
+        const std::string tf = "/tmp/demiurge-selftest-traits.dmg";
+        CHECK(m.save(tf));
+        World q;
+        CHECK(q.load(tf) && q.kindTraits[K_DEER] == TR_FERTILE && !q.subspecies.empty() && q.subspecies.back().genes == (GN_AQUATIC | GN_BEEMORPH) && q.subspecies.back().traits == (TR_WISE | TR_LUMINOUS) && q.subspecies.back().name == "Saved strain");
+    }
     { // the arena: a wall nothing crosses (not even the winged), two peoples either side, and a way to take it down
         World a;
         a.generateBox(96, 64, 3, K_HUMAN, K_CINDERFOLK, 4);
@@ -324,7 +395,7 @@ static int selfTest() {
     CHECK(c.hazards.empty());
     // Sea travel: a crowded island sends settlers over deep water to the next one.
     World s;
-    s.generate(120, 64, 5, false);
+    s.generate(120, 64, 8, false);
     s.rules.storms = false;
     s.paint(60, 32, 70, T_DEEP);
     s.paint(30, 32, 13, T_GRASS), s.paint(26, 32, 4, T_FOREST), s.paint(90, 32, 13, T_GRASS);
@@ -376,7 +447,7 @@ static int selfTest() {
         { // two cultures under one crown chafe
             const uint16_t other = b.newCulture(K_HUMAN, v.culture);
             for (auto& cu : b.cultures) cu.traits = 0;
-            u->culture = other, u->loyalty = 70.f;
+            u->culture = other, u->loyalty = 70.f, u->festival = 0; // a festival in progress would add loyalty
             b.cultureVillageStep(*u);
             CHECK(u->loyalty < 70.f);
         }
@@ -548,9 +619,12 @@ static int selfTest() {
         for (auto& c : m.cr) if (!c.dead && c.village == vil->id && (c.wq > Q_COMMON || c.rune || c.arune || c.aq > Q_FINE)) improved = true;
         CHECK(improved);
         // a god's circle binds a guardian to the realm; it smites a troll beside the village and leaves the people alone
-        m.power(P_CIRCLE, vil->x + 2, vil->y + 2, 1);
         int guards = 0;
-        for (auto& c : m.cr) guards += !c.dead && c.bound == realm.id;
+        for (int off = 2; off < 8 && !guards; ++off) { // a spot that is free (no building, no fire) takes the circle
+            m.power(P_CIRCLE, vil->x + off, vil->y + 2, 1);
+            m.step();
+            for (auto& c : m.cr) guards += !c.dead && c.bound == realm.id;
+        }
         CHECK(guards >= 1);
         Creature* t2 = m.spawn(K_TROLL, float(vil->x) + 3.f, float(vil->y) + 3.f);
         CHECK(t2);
@@ -601,7 +675,7 @@ static int selfTest() {
             return false;
         };
         World a;
-        a.generate(96, 96, 5, false);
+        a.generate(96, 96, 6, false);
         a.rules.storms = false;
         int gx = 0, gy = 0;
         CHECK(grass(a, gx, gy));
@@ -902,6 +976,9 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--roster") o.roster = true;
         else if (a == "--plots") o.plots = true;
         else if (a == "--faiths") o.faiths = true, o.faithTab = atoi(val());
+        else if (a == "--ctraits") o.ctEd = true, o.ctTarget = atoi(val()); // --traits N: target N (0 creature, 1 strain, 2 species, 3 brush); --traittab N picks a category tab
+        else if (a == "--cttab") o.ctTab = atoi(val());
+        else if (a == "--strains") o.strainEd = true;
         else if (a == "--traits") o.traits = true, o.traitTab = atoi(val());
         else if (a == "--fleet") o.fleet = true;
         else if (a == "--win") o.wins += std::string(val()) + ",";
