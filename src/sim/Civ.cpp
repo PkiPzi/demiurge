@@ -1140,6 +1140,9 @@ void World::trade() {
                         rich->food -= amount;
                         Caravan c;
                         c.id = nextCaravan++, c.from = rich->id, c.to = poor->id, c.x = float(rich->x) + 0.5f, c.y = float(rich->y) + 0.5f, c.cargo = amount, c.hp = 30.f + 10.f * float(rich->gear());
+                        c.escort = uint8_t(rich->barracks ? 2 : rich->gear() ? 1 : 0); // a barracks sends two guards, an armoury one
+                        for (const Creature& p : cr)
+                            if (!p.dead && p.sick && p.village == rich->id && isFolk(p.kind)) { c.disease = uint8_t(diseaseOf(p.id) + 1); break; } // sickness rides the road
                         caravans.push_back(c);
                     }
                     continue;

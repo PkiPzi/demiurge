@@ -872,9 +872,8 @@ static inline float tileNoise(int x, int y) {
 
 // Trees, peaks and buildings: one sprite per visible tile, row by row so nearer ones overlap farther ones.
 // A puff of smoke: one of the hand-drawn cloud sprites, tinted and faded; r is the old disc radius.
-static void smokePuff(ImDrawList* dl, ImVec2 c, float r, ImU32 col) {
-    static int n = 0;
-    PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string((n++ / 3) & 3), c, std::max(6.f, r * 3.4f), col);
+static void smokePuff(ImDrawList* dl, ImVec2 c, float r, ImU32 col, int key) { // key: which puff this is, so its shape stays put from frame to frame
+    PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string(key & 3), c, std::max(6.f, r * 3.4f), col);
 }
 
 void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt) {
@@ -997,20 +996,20 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                             for (int s = 0; s < 2; ++s) {
                                 float ph = time * 0.35f + s * 0.5f + n * 3.f;
                                 ph -= std::floor(ph);
-                                smokePuff(dl, {c.x + z * 0.18f + std::sin(ph * 6.f + float(s)) * z * 0.08f + ph * z * 0.15f, foot.y - z * 0.85f - ph * z * 0.8f}, z * (0.04f + 0.09f * ph), IM_COL32(220, 220, 228, int(110 * (1.f - ph))));
+                                smokePuff(dl, {c.x + z * 0.18f + std::sin(ph * 6.f + float(s)) * z * 0.08f + ph * z * 0.15f, foot.y - z * 0.85f - ph * z * 0.8f}, z * (0.04f + 0.09f * ph), IM_COL32(220, 220, 228, int(110 * (1.f - ph))), int(n * 40.f) + s);
                             }
                         if (b == B_HALL && z >= 8)
                             for (int s = 0; s < 3; ++s) { // smoke from the hearth
                                 float ph = time * 0.25f + s / 3.f + n;
                                 ph -= std::floor(ph);
-                                smokePuff(dl, {c.x + z * 0.35f + std::sin(ph * 6.f + s) * z * 0.15f, foot.y - z * 1.3f - ph * z * 1.4f}, z * (0.08f + 0.14f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))));
+                                smokePuff(dl, {c.x + z * 0.35f + std::sin(ph * 6.f + s) * z * 0.15f, foot.y - z * 1.3f - ph * z * 1.4f}, z * (0.08f + 0.14f * ph), IM_COL32(225, 225, 230, int(100 * (1 - ph))), int(n * 40.f) + s);
                             }
                         if ((b == B_POWER || b == B_WRECK) && z >= 8) // chimney smoke from the power plant, a dark wisp from the wreck
                             for (int s = 0; s < (b == B_POWER ? 4 : 2); ++s) {
                                 float ph = time * 0.3f + s / 2.f + n;
                                 ph -= std::floor(ph);
                                 const float px = b == B_POWER ? (s & 1 ? 0.28f : -0.47f) : 0.05f, top = b == B_POWER ? 1.2f : 0.6f;
-                                smokePuff(dl, {c.x + z * px + std::sin(ph * 5.f + s) * z * 0.08f, foot.y - z * top - ph * z * 1.1f}, z * (0.06f + 0.11f * ph), b == B_POWER ? IM_COL32(70, 70, 80, int(120 * (1 - ph))) : IM_COL32(40, 40, 46, int(140 * (1 - ph))));
+                                smokePuff(dl, {c.x + z * px + std::sin(ph * 5.f + s) * z * 0.08f, foot.y - z * top - ph * z * 1.1f}, z * (0.06f + 0.11f * ph), b == B_POWER ? IM_COL32(70, 70, 80, int(120 * (1 - ph))) : IM_COL32(40, 40, 46, int(140 * (1 - ph))), int(n * 40.f) + s);
                             }
                         continue;
                     }
@@ -1390,7 +1389,7 @@ void App::drawWorld() {
                     px::ellipseRing(dl, q, {zoom * 0.14f * sp + 1.f, zoom * 0.06f * sp + 0.5f}, (dc & ~IM_COL32_A_MASK) | (ImU32(int(150.f * (1.f - sp) * fade)) << IM_COL32_A_SHIFT), 0, 0, 1.f);
                 }
             }
-        const int style = int(std::fabs(h.x * 7.f + h.y * 13.f)) % 3; // each cloud is smooth, lumpy or fluffy: 5, 9 or 13 puffs
+        const int style = int(h.seed) % 3; // each cloud is smooth, lumpy or fluffy: 5, 9 or 13 puffs
         const int nPuff = style == 0 ? 5 : style == 1 ? 9 : 13;
         for (int s = 0; s < nPuff; ++s) {
             const float a = s * 0.7f, rr = R * (0.2f + 0.55f * tileNoise(s, 21)) * (style == 0 ? 0.8f : 1.f);

@@ -370,6 +370,7 @@ struct Hazard { // a disaster that keeps going for a while
     uint8_t type;
     float x, y, vx, vy;
     int life, r;
+    uint16_t seed = 0; // a fixed look for the cloud (set on its first step), so it does not change shape as it drifts
 };
 
 struct LogEntry {
@@ -445,7 +446,9 @@ struct Caravan { // a trade train walking between two friendly villages (Navy.cp
     uint16_t from = 0, to = 0;
     float x = 0, y = 0, hp = 40, cargo = 0; // cargo = food aboard
     int8_t face = 1;
-    uint8_t pad[3] = {0, 0, 0};
+    uint8_t escort = 0;  // soldiers guarding the train
+    uint8_t disease = 0; // 1 + the sickness its people carry from the home village, 0 = none
+    uint8_t pad = 0;
 };
 
 struct World {

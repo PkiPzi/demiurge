@@ -46,6 +46,12 @@ void drawSeaLife(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
         px::ellipse(dl, {p.x, p.y + zoom * 0.3f}, {zoom * 0.7f, zoom * 0.15f}, IM_COL32(0, 0, 0, 55));
         const std::string nm = std::string("b_cart_") + (c.face > 0 ? "r_" : "l_") + std::to_string(int(time * 4.f + float(c.id)) & 1);
         pb.draw(dl, nm, {p.x, p.y + zoom * 0.45f}, zoom * 2.f, night, realm);
+        for (int g = 0; g < c.escort; ++g) { // guards walk beside the cart: a helmet and a spear
+            const float gx = p.x + (c.face > 0 ? -1.f : 1.f) * zoom * (0.9f + 0.35f * float(g)), gy = p.y + zoom * (0.25f + 0.12f * float(g));
+            px::dot(dl, gx, gy - zoom * 0.5f, px::cell, zoom * 0.22f, IM_COL32(200, 200, 214, 255));
+            px::dot(dl, gx, gy - zoom * 0.28f, px::cell, zoom * 0.22f, realm);
+            px::dot(dl, gx + zoom * 0.2f, gy - zoom * 0.7f, px::cell, zoom * 0.08f, IM_COL32(230, 230, 240, 255));
+        }
         if (zoom >= 9 && c.hp < 30.f) {
             const float bw = zoom * 0.5f, by = p.y - zoom * 0.9f;
             dl->AddRectFilled({p.x - bw, by}, {p.x + bw, by + 3}, IM_COL32(0, 0, 0, 160));

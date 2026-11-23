@@ -488,7 +488,9 @@ void World::stepHazards() {
         int x = rng.below(W), y = rng.below(H);
         if (tile[idx(x, y)] > T_WATER) power(kinds[rng.below(5)], x, y, 4 + rng.below(4));
     }
+    uint32_t hi = 0;
     for (auto& h : hazards) {
+        if (!h.seed) h.seed = uint16_t(((uint32_t(tick) * 2654435761u) ^ (++hi * 40503u)) % 65535u + 1);
         --h.life;
         if (h.type == H_VENT) {
             if (h.life % 12) continue;

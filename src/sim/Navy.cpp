@@ -529,18 +529,37 @@ void World::caravanStep() { // walk, get plundered, or arrive and trade
             to->food += c.cargo * 0.9f, from->stone += 3, to->wood += 3, from->rare += 0.1f, to->rare += 0.1f;
             shareBooks(*from, *to);
             ++tripsDone;
+            if (c.disease) // an infected traveller walks into the village
+                for (Creature& p : cr)
+                    if (!p.dead && !p.sick && p.village == to->id && isFolk(p.kind) && std::hypot(p.x - tx, p.y - ty) < 6.f) {
+                        if (infect(p, c.disease - 1)) addLog("Sickness came to " + to->name + " with a caravan from " + from->name, tx, ty);
+                        break;
+                    }
             if (rng.chance(0.25f)) addLog("A caravan from " + from->name + " reached " + to->name, tx, ty);
             caravans.erase(caravans.begin() + long(k));
             continue;
         }
-        const float sp = 0.09f;
+        const int ti = in(int(c.x), int(c.y)) ? idx(int(c.x), int(c.y)) : -1;
+        float sp = ti >= 0 && road[size_t(ti)] ? (road[size_t(ti)] == kRoadPaved ? 0.16f : 0.12f) : 0.09f; // roads are faster
+        bool storm = false;
+        for (const Hazard& h : hazards) {
+            const float hd = std::hypot(h.x - c.x, h.y - c.y);
+            if (h.type == H_RAIN && hd < float(h.r) + 1.f) sp *= 0.6f, storm = true; // mud
+            else if (h.type == H_TORNADO && hd < float(h.r) + 2.f && (tick & 15) == 0) c.hp -= 6.f;
+        }
+        (void)storm;
         c.x += dx / d * sp, c.y += dy / d * sp, c.face = dx >= 0 ? 1 : -1;
+        if (ti >= 0 && rules.roads && !bld[size_t(ti)] && tile[size_t(ti)] > T_WATER && tile[size_t(ti)] != T_MOUNTAIN && tile[size_t(ti)] != T_LAVA) { // feet wear a road
+            if (!road[size_t(ti)] && rng.chance(0.02f)) road[size_t(ti)] = kRoadDirt;
+            else if (road[size_t(ti)] == kRoadDirt && rng.chance(0.002f)) road[size_t(ti)] = kRoadPaved;
+        }
         if ((tick & 3) == 0) // raiders: monsters, outlaws and soldiers of a realm at war with the owner
             for (int i : hostile) {
-                const Creature& o = cr[size_t(i)];
+                Creature& o = cr[size_t(i)];
                 if (o.dead || std::fabs(o.x - c.x) > 3.5f || std::fabs(o.y - c.y) > 3.5f) continue;
                 if (!(isMonster(o.kind) || o.st[ST_OUTLAW] || (isFolk(o.kind) && atWar(from->kingdom, kingdomOf(o))))) continue;
-                c.hp -= 6.f;
+                c.hp -= 6.f / (1.f + 0.7f * float(c.escort));
+                if (c.escort) o.hp -= 5.f * float(c.escort); // the guards fight back
                 addFx(FX_BLAST, c.x, c.y, 0.6f);
                 break;
             }

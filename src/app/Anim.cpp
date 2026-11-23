@@ -390,7 +390,7 @@ void Anim::drawAir(ImDrawList* dl, const float* nt) {
         const float r = std::max(1.2f, p.size * zoom_);
         switch (p.kind) {
             case P_DUST: px::disc(dl, s, r * (0.5f + u), col((1.f - u) * (1.f - u))); break;
-            case P_SMOKE: PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string(int(s.x * 0.37f + s.y * 0.61f) & 3), s, std::max(6.f, r * (0.6f + 1.2f * u) * 3.4f), col(1.f - u)); break;
+            case P_SMOKE: PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string(int(std::fabs(p.vx * 9973.f + p.vy * 7919.f + p.max * 101.f)) & 3), s, std::max(6.f, r * (0.6f + 1.2f * u) * 3.4f), col(1.f - u)); break;
             case P_SPARK: {
                 const float tw = 0.6f + 0.4f * std::sin(u * 20.f + p.aux);
                 px::ngon(dl, s, r * tw * (1.f - 0.5f * u), col(1.f - u * u), 4);

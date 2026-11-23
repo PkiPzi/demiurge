@@ -1344,6 +1344,17 @@ static int selfTest() {
             std::remove(sf.c_str());
             for (int i = 0; i < 2000 && !s.caravans.empty(); ++i) s.step();
             CHECK(s.caravans.empty() && s.tripsDone >= 1);
+            int roads = 0;
+            for (uint8_t q : s.road) roads += q != 0;
+            for (int rep = 0; rep < 6; ++rep) { // more trips wear a road along the way
+                Caravan e = c;
+                e.id = s.nextCaravan++, e.x = float(a.x) + 0.5f, e.y = float(a.y) + 0.5f, e.escort = 2;
+                s.caravans.push_back(e);
+                for (int i = 0; i < 1500 && !s.caravans.empty(); ++i) s.step();
+            }
+            int roads2 = 0;
+            for (uint8_t q : s.road) roads2 += q != 0;
+            CHECK(roads2 > roads);
             (void)food;
             Caravan d = c;
             d.hp = 8.f, d.x = float(a.x) + 0.5f, d.y = float(a.y) + 0.5f;
@@ -1367,12 +1378,10 @@ static int selfTest() {
                 for (sb.id = 1000; ((s.tick + sb.id) % 45 != 5) || ((s.tick + sb.id) % 64 < 2 || (s.tick + sb.id) % 64 > 17); ++sb.id) {}
                 s.boats.push_back(sb);
                 CHECK(s.blockaded(b));
-                int ruins = 0;
-                for (uint8_t q : s.bld) ruins += q == B_RUIN;
+                auto intact = [&] { int n = 0; for (int q : b.blds) n += s.bld[size_t(q)] != 0 && s.bld[size_t(q)] != B_RUIN && s.bld[size_t(q)] != B_HALL; return n; };
+                const int before3 = intact();
                 for (int i = 0; i < 41; ++i) s.step();
-                int ruins2 = 0;
-                for (uint8_t q : s.bld) ruins2 += q == B_RUIN;
-                CHECK(ruins2 > ruins);
+                CHECK(before3 > 0 && intact() < before3); // something was battered into ruin
             }
         }
     }
