@@ -26,6 +26,7 @@
 #include "app/Audio.hpp"
 #include "app/PixelBuildings.hpp"
 #include "app/Fleet.hpp"
+#include "app/TechUi.hpp"
 #include "app/MapShader.hpp"
 #include "app/Sprites.hpp"
 #include "app/Anim.hpp"
@@ -316,7 +317,8 @@ struct App {
     std::string savePath, toast;
     double toastUntil = 0;
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
-    bool showPeople = false, showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false;
+    bool showPeople = false, showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false, showTech = false;
+    uint16_t techPick = 0;
     int faithTab = -1;
     bool showArmoury = false; ArmouryState armoury; // items, crafting and equipment (GearUi.cpp)
     bool showTraitEd = false, showStrainEd = false, wantStrainTraits = false;
@@ -547,7 +549,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, medals().open = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 3) : 0;
-    showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPeople = opt.wins.find("people") != std::string::npos, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
+    showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPeople = opt.wins.find("people") != std::string::npos, showPlots = opt.plots, showFleet = opt.fleet, showTech = opt.wins.find("tech") != std::string::npos, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     showTraitEd = opt.ctEd, showStrainEd = opt.strainEd;
     if (opt.inspect) {
         if (opt.inspectBuilding) { // --inspect-building: the building on (or nearest) the --at tile
@@ -2227,6 +2229,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_CROSSHAIRS "  Roster", &showRoster);
         ImGui::Checkbox(ICON_SITEMAP "  Plots", &showPlots);
         ImGui::Checkbox(ICON_GLOBE "  Fleet", &showFleet);
+        ImGui::Checkbox(ICON_FLASK "  Technology", &showTech);
         ImGui::Checkbox(ICON_TROPHY "  Achievements", &medals().open);
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         ImGui::Checkbox(ICON_STAR "  Faiths and cultures", &showFaiths);
@@ -2403,6 +2406,7 @@ void App::drawUi() {
         ImGui::End();
     }
     { float fx = 0, fy = 0; if (worldWindows(w, scale, selectedVillage, fx, fy)) camX = fx, camY = fy, follow = false; }
+    if (showTech) drawTechWindow(w, showTech, scale, techPick, selectedVillage && selectedVillage <= w.villages.size() ? w.villages[selectedVillage - 1].kingdom : 0);
     if (showFleet) { // every boat: where it is going, how hurt it is; click a row to fly there
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({760 * scale, 420 * scale}, ImGuiCond_Appearing);

@@ -307,6 +307,7 @@ World::UpgradeInfo World::upgradeInfo(int tile) const {
     const int L = std::min<int>(u.level, 1);
     if (u.level) u.cur = kUp[s].name[u.level - 1];
     u.name = kUp[s].name[L], u.gives = kUp[s].gives[L], u.wood = kUp[s].wood[L], u.stone = kUp[s].stone[L];
+    if (v && v->kingdom && kingdoms[v->kingdom - 1].techs >> TC_ENGINEERING & 1) u.wood = u.wood * 3 / 4, u.stone = u.stone * 3 / 4; // engineers build cheaper
     if (u.level >= 2) u.why = "Fully upgraded";
     else if (!v) u.why = "Belongs to no village";
     else if (v->tier < u.level + 1) u.why = u.level ? "Needs a city" : "Needs a town";
@@ -407,7 +408,7 @@ void World::stepVillage(Village& v) {
     const FolkDef& f = kFolk[v.kind - K_HUMAN];
     const auto sky = skyCounts(v);
     const int houseEq = v.houses + v.up[0] + 2 * sky[B_APARTMENT - B_SKY0] + 5 * sky[B_SKYSCRAPER - B_SKY0]; // a block of flats houses as many as two houses, a skyscraper five
-    const int room = 5 + houseEq * 4;
+    const int room = 5 + houseEq * (kingdoms[v.kingdom - 1].techs >> TC_MEDICINE & 1 ? 5 : 4);
     static const int capBase[] = {8, 14, 22}; // houses a village, town and city can hold: about 37, 61 and 93 people
     const uint64_t cu = kingdoms[v.kingdom - 1].customs;
     const int capN = int(100.f * std::max(0.3f, 1.f + v.fx[MOD_HOUSE])), capD = 100; // Close Quarters x1.5, Wide Hearths x0.8, ... (Traits.hpp)
@@ -517,6 +518,7 @@ void World::stepVillage(Village& v) {
         }
     }
     autoUpgrade(v);
+    techStep(v, sky[B_ACADEMY - B_SKY0]);
     v.food += 0.35f * float(v.up[1]) + 0.4f * float(v.up[2]) + 0.25f * float(v.up[5]), v.stone += 0.2f * float(v.up[5]); // upgraded farms, mills and markets
     v.loyalty = std::min(100.f, v.loyalty + 0.1f * float(v.up[6])), v.arms = std::min(60.f, v.arms + 0.05f * float(v.up[7]));
     if (v.up[4] && v.kingdom) kingdoms[v.kingdom - 1].arcPts += 0.08f * float(v.up[4]);
@@ -621,7 +623,7 @@ void World::stepVillage(Village& v) {
             if (!(isFolk(o.kind) ? atWar(v.kingdom, kingdomOf(o)) : isMonster(o.kind))) continue;
             for (int i : v.blds)
                 if (bld[i] == B_TOWER && std::hypot(o.x - i % W, o.y - i / W) < 7) {
-                    o.hp -= (8 + 4 * kingdoms[v.kingdom - 1].age) * (1.f + v.fx[MOD_TOWER] + 0.3f * float(bldLevel(i))) * (v.kind == K_ELF ? 1.5f : 1.f), --shots;
+                    o.hp -= (8 + 4 * kingdoms[v.kingdom - 1].age) * (1.f + v.fx[MOD_TOWER] + 0.3f * float(bldLevel(i)) + 0.25f * float(kingdoms[v.kingdom - 1].techs >> TC_MASONRY & 1) + 0.25f * float(kingdoms[v.kingdom - 1].techs >> TC_TACTICS & 1)) * (v.kind == K_ELF ? 1.5f : 1.f), --shots;
                     addFx(FX_BLAST, o.x, o.y, 0.7f);
                     break;
                 }
@@ -1132,7 +1134,8 @@ void World::trade() {
                 }
                 if (!rich || !poor || rich->food < 40 || rich->food < poor->food * 1.5f) continue;
                 const float mult = rich->kind == K_SANDSTRIDER || poor->kind == K_SANDSTRIDER ? 2.f : 1.f; // desert caravans carry twice as much
-                const float amount = std::min(20.f * mult, (rich->food - poor->food) * 0.3f * mult);
+                const float cmul = kingdoms[from - 1].techs >> TC_CURRENCY & 1 ? 1.5f : 1.f;
+                const float amount = std::min(20.f * mult * cmul, (rich->food - poor->food) * 0.3f * mult * cmul);
                 bool busy = false;
                 for (const Caravan& c : caravans) busy |= c.from == rich->id && c.to == poor->id;
                 if (landRoute(*rich, *poor)) { // over land: a visible caravan walks the road, and raiders can take it
@@ -1140,7 +1143,7 @@ void World::trade() {
                         rich->food -= amount;
                         Caravan c;
                         c.id = nextCaravan++, c.from = rich->id, c.to = poor->id, c.x = float(rich->x) + 0.5f, c.y = float(rich->y) + 0.5f, c.cargo = amount, c.hp = 30.f + 10.f * float(rich->gear());
-                        c.escort = uint8_t(rich->barracks ? 2 : rich->gear() ? 1 : 0); // a barracks sends two guards, an armoury one
+                        c.escort = uint8_t((rich->barracks ? 2 : rich->gear() ? 1 : 0) + (kingdoms[from - 1].techs >> TC_IRON & 1)); // a barracks sends two guards, an armoury one
                         for (const Creature& p : cr)
                             if (!p.dead && p.sick && p.village == rich->id && isFolk(p.kind)) { c.disease = uint8_t(diseaseOf(p.id) + 1); break; } // sickness rides the road
                         caravans.push_back(c);

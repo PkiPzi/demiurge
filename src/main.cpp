@@ -1284,6 +1284,15 @@ static int selfTest() {
         int made = 0;
         for (uint8_t b : s.bld) made += isSky(b);
         CHECK(made >= 8);
+        { // the tech tree: the realm has researched something, and nothing is known without its prerequisite
+            CHECK(k.techs != 0);
+            for (int t = 0; t < TECHS; ++t) CHECK(!(k.techs >> t & 1) || kTech[t].pre < 0 || (k.techs >> kTech[t].pre & 1));
+            Kingdom k2 = k;
+            k2.techs = 0;
+            CHECK(s.canResearch(k2, TC_IRRIGATION) && !s.canResearch(k2, TC_ROTATION));
+            s.learnTech(k2, TC_IRRIGATION);
+            CHECK(s.canResearch(k2, TC_ROTATION) && !s.canResearch(k2, TC_IRRIGATION));
+        }
         { // upgrades: towns upgrade by themselves; a player's upgrade costs stock and needs the tier
             int lv = 0, tile = -1;
             for (int i : v.blds) lv += s.bldLevel(i), tile = s.upgradeInfo(i).exists && s.bldLevel(i) == 0 ? i : tile;
@@ -1379,6 +1388,7 @@ static int selfTest() {
                 s.boats.push_back(sb);
                 CHECK(s.blockaded(b));
                 auto intact = [&] { int n = 0; for (int q : b.blds) n += s.bld[size_t(q)] != 0 && s.bld[size_t(q)] != B_RUIN && s.bld[size_t(q)] != B_HALL; return n; };
+                b.wood = b.stone = 0; // no new building goes up while it is shelled
                 const int before3 = intact();
                 for (int i = 0; i < 41; ++i) s.step();
                 CHECK(before3 > 0 && intact() < before3); // something was battered into ruin

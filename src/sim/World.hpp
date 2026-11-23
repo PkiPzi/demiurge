@@ -10,6 +10,7 @@
 #include "sim/Adventure.hpp"
 #include "sim/Arcane.hpp"
 #include "sim/CreatureTraits.hpp"
+#include "sim/TechTree.hpp"
 #include "sim/Extras.hpp"
 #include "sim/Gear.hpp"
 #include "sim/Skyline.hpp"
@@ -343,6 +344,9 @@ struct Kingdom {
     uint8_t tech = 0, arcana = 0; // 0..4: mastery of technology and of sorcery (they unlock new weapons and armour)
     uint8_t focus = 0;            // 0 balanced, 1 favours technology, 2 favours sorcery
     float techPts = 0, arcPts = 0; // research so far
+    uint32_t techs = 0;           // bit per TechId (TechTree.hpp): discoveries made
+    int8_t researching = -1;      // TechId being worked on, -1 = choose next
+    float sci = 0;                // research points toward it
     int64_t ritualTick = 0;        // when it last worked a great ritual
     uint8_t alien = 0;             // 0..4: mastery of salvaged alien technology (plasma pistols to disintegrators, deflector vests to phase armour)
     float alienPts = 0;            // points salvaged from crashed UFOs
@@ -564,6 +568,11 @@ struct World {
     bool allied(uint16_t a, uint16_t b) const;
     void setAlly(uint16_t a, uint16_t b, bool on);
     void trade();
+    // Technology tree (TechTree.cpp)
+    float techCost(const Kingdom& k, int t) const;
+    bool canResearch(const Kingdom& k, int t) const;
+    void learnTech(Kingdom& k, int t);
+    void techStep(Village& v, int academies);
     void caravanStep();
     bool blockaded(const Village& v) const; // an enemy fleet stands off its coast
     bool landRoute(const Village& a, const Village& b) const; // an unbroken walk of land between two villages

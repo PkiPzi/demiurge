@@ -127,7 +127,7 @@ float shipPower(World& w, const Boat& b) {
     const Village* v = w.village(b.village);
     if (!v) return 1.f;
     const Kingdom& k = w.kingdoms[v->kingdom - 1];
-    return 1.f + 0.1f * float(k.age) + 0.08f * float(k.tech);
+    return 1.f + 0.1f * float(k.age) + 0.08f * float(k.tech) + 0.15f * float(k.techs >> TC_SHIPWRIGHTS & 1);
 }
 
 // One volley from a warship: the nearest enemy boat, else a sea monster, else an enemy on the coast.
@@ -319,7 +319,7 @@ void stepBoat(World& w, Boat& b) {
             std::vector<int> mark;
             for (int i : t->blds) {
                 const uint8_t bl = w.bld[size_t(i)];
-                if (bl && bl != B_HALL && bl != B_RUIN && bl != B_SCAFFOLD && bl != B_MONOLITH && World::razable(bl) && std::hypot(float(i % w.W) - b.x, float(i / w.W) - b.y) < 12.f) mark.push_back(i);
+                if (bl && bl != B_HALL && bl != B_RUIN && bl != B_MONOLITH && (World::razable(bl) || bl == B_SCAFFOLD) && std::hypot(float(i % w.W) - b.x, float(i / w.W) - b.y) < 12.f) mark.push_back(i);
             }
             if (!mark.empty()) {
                 const int i = mark[size_t(w.rng.below(int(mark.size())))];
@@ -431,7 +431,7 @@ void dockPass(World& w) {
         float wood = 0, stone = 0;
         if (have[BT_FISH] < std::min(docks * 2 + (v.kind == K_TIDECALLER ? 1 : 0), 1 + v.pop / 12) && v.wood >= 14) want = BT_FISH, wood = 6;
         else if (!kd.wars.empty() && v.tier >= 1 && have[BT_WAR] < std::min(2, v.tier + 1) && v.wood >= 24 && v.stone >= 6) want = BT_WAR, wood = 12, stone = 4;
-        else if (!kd.wars.empty() && v.tier >= 2 && have[BT_SIEGE] < 1 && have[BT_WAR] >= 1 && v.wood >= 34 && v.stone >= 16) want = BT_SIEGE, wood = 18, stone = 8;
+        else if (!kd.wars.empty() && v.tier >= 2 && (kd.techs >> TC_ENGINEERING & 1) && have[BT_SIEGE] < 1 && have[BT_WAR] >= 1 && v.wood >= 34 && v.stone >= 16) want = BT_SIEGE, wood = 18, stone = 8;
         else if (have[BT_TRADE] < (v.tier >= 2 ? 2 : 1) && v.pop >= 12 && v.wood >= 22) want = BT_TRADE, wood = 10;
         else if (have[BT_TRANSPORT] < 1 && v.pop >= 16 && v.wood >= 26) want = BT_TRANSPORT, wood = 8;
         if (want == BT_COUNT) continue;
@@ -540,7 +540,8 @@ void World::caravanStep() { // walk, get plundered, or arrive and trade
             continue;
         }
         const int ti = in(int(c.x), int(c.y)) ? idx(int(c.x), int(c.y)) : -1;
-        float sp = ti >= 0 && road[size_t(ti)] ? (road[size_t(ti)] == kRoadPaved ? 0.16f : 0.12f) : 0.09f; // roads are faster
+        const bool paved = kingdoms[from->kingdom - 1].techs >> TC_PAVING & 1;
+        float sp = (paved ? 1.3f : 1.f) * (ti >= 0 && road[size_t(ti)] ? (road[size_t(ti)] == kRoadPaved ? 0.16f : 0.12f) : 0.09f); // roads are faster
         bool storm = false;
         for (const Hazard& h : hazards) {
             const float hd = std::hypot(h.x - c.x, h.y - c.y);
@@ -550,7 +551,7 @@ void World::caravanStep() { // walk, get plundered, or arrive and trade
         (void)storm;
         c.x += dx / d * sp, c.y += dy / d * sp, c.face = dx >= 0 ? 1 : -1;
         if (ti >= 0 && rules.roads && !bld[size_t(ti)] && tile[size_t(ti)] > T_WATER && tile[size_t(ti)] != T_MOUNTAIN && tile[size_t(ti)] != T_LAVA) { // feet wear a road
-            if (!road[size_t(ti)] && rng.chance(0.02f)) road[size_t(ti)] = kRoadDirt;
+            if (!road[size_t(ti)] && rng.chance(paved ? 0.04f : 0.02f)) road[size_t(ti)] = kRoadDirt;
             else if (road[size_t(ti)] == kRoadDirt && rng.chance(0.002f)) road[size_t(ti)] = kRoadPaved;
         }
         if ((tick & 3) == 0) // raiders: monsters, outlaws and soldiers of a realm at war with the owner
