@@ -67,7 +67,7 @@ struct KindDef {
 extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
-enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_COUNT };
+enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
 
@@ -251,7 +251,7 @@ struct Fx { // something for the screen to animate; never saved, never part of t
     float x, y, r;
     float x2 = 0, y2 = 0; // where a projectile lands
 };
-enum FxType : uint8_t { FX_BOLT, FX_BLAST, FX_SPARK, FX_RAIN, FX_ACID, FX_DUST, FX_HIT, FX_MEND, FX_WARD, FX_SIGIL, FX_FROST, FX_ARROW, FX_STONE };
+enum FxType : uint8_t { FX_BOLT, FX_BLAST, FX_SPARK, FX_RAIN, FX_ACID, FX_DUST, FX_HIT, FX_MEND, FX_WARD, FX_SIGIL, FX_FROST, FX_ARROW, FX_STONE, FX_FIREBALL, FX_BOMB, FX_CAST, FX_MISSILE, FX_METEOR };
 struct Battle { // a fight between soldiers of two realms at war; worked out every 32 ticks, never saved
     uint32_t id = 0;
     float x = 0, y = 0;           // middle of the fighting
@@ -359,6 +359,7 @@ struct Kingdom {
     uint32_t techs = 0;           // bit per TechId (TechTree.hpp): discoveries made
     int8_t researching = -1;      // TechId being worked on, -1 = choose next
     float sci = 0;                // research points toward it
+    int64_t warTick = 0;          // when it last used a realm-scale weapon (missile strike, meteor storm)
     int64_t ritualTick = 0;        // when it last worked a great ritual
     uint8_t alien = 0;             // 0..4: mastery of salvaged alien technology (plasma pistols to disintegrators, deflector vests to phase armour)
     float alienPts = 0;            // points salvaged from crashed UFOs
@@ -457,6 +458,14 @@ struct Boat {
     std::vector<int> path; // tile indices still to sail, the next one last
 };
 
+struct Strike { // a missile or a meteor on its way down: it lands at `land` and does its damage then (the screen draws the flight)
+    int64_t land = 0;
+    float x = 0, y = 0, r = 4.f, dmg = 40.f;
+    uint16_t kingdom = 0; // whose weapon it is: its friends are spared
+    uint8_t kind = 0;     // 0 missile, 1 meteor
+    uint8_t pad = 0;
+};
+
 struct Caravan { // a trade train walking between two friendly villages (Navy.cpp); raiders can plunder it
     uint32_t id = 0;
     uint16_t from = 0, to = 0;
@@ -488,6 +497,7 @@ struct World {
     std::vector<Grave> flotsam; // where ships went down; drawn for a few years, never saved
     long boatsBuilt = 0, boatsLost = 0; // not saved
     std::vector<Caravan> caravans;      // saved
+    std::vector<Strike> strikes;        // saved: weapons in flight
     uint32_t nextCaravan = 1;
     int tripsDone = 0, caravansLost = 0; // saved: caravans that arrived, and ones plundered
     Rules rules;
@@ -545,10 +555,14 @@ struct World {
     void removeStrain(int index);                           // its members return to the stock; later strains shift down
     int strainFrom(const Creature& parent, uint32_t genes, CTraits traits); // copies the parent's strain with changed genes/traits as a new strain, returns index + 1 or 0
     void addFx(FxType t, float x, float y, float r) { if (fx.size() < 64) fx.push_back({t, x, y, r}); }
-    void addShot(FxType t, float x, float y, float x2, float y2) { if (fx.size() < 64) fx.push_back({t, x, y, 0, x2, y2}); } // a projectile in flight
+    void addShot(FxType t, float x, float y, float x2, float y2, float style = 0) { if (fx.size() < 64) fx.push_back({t, x, y, style, x2, y2}); } // style (arrows): 0 arrow, 1 bullet, 2 plasma, 3 magic bolt, 4 beam // a projectile in flight
     std::vector<Battle> battles;      // live battles, biggest first (Armies.cpp); never saved
     uint32_t nextBattle = 1;
     void battleStep();
+    // Combat actions and spells (Combat.cpp): the wiki's dodge, block, deflect, dash, backstep and thrown bombs, and the casters' spells
+    void combatFlair(Creature& c, Creature& foe, float dist2, bool ranged); // before the blow: spells, bombs, dashes and backsteps
+    bool defend(Creature& att, Creature& def, float& dmg, bool projectile); // as the blow lands: true when the defender turned it aside
+    void warMachines(); // realm-scale weapons of high technology and high sorcery: missile strikes and meteor storms
     void generate(int w, int h, uint64_t seed, bool wildlife = true);
     void generateBlank(int w, int h, uint64_t seed, Tile ground); // an empty world of one ground type (sea or flat land) with nothing living on it, to build by hand
     void step();

@@ -424,9 +424,11 @@ struct App {
     void drawWorld();
     void drawUi();
     bool toolButton(const Tool& t);
+    float shake = 0.f; // screen shake from big blasts, in screen pixels; dies away by itself
     ImVec2 toScreen(float x, float y) const {
         ImVec2 d = ImGui::GetIO().DisplaySize;
-        return {d.x * 0.5f + (x - camX) * zoom, d.y * 0.5f + (y - camY) * zoom};
+        const float t = float(ImGui::GetTime()) * 60.f;
+        return {d.x * 0.5f + (x - camX) * zoom + std::sin(t * 1.7f) * shake, d.y * 0.5f + (y - camY) * zoom + std::cos(t * 2.3f) * shake};
     }
     ImVec2 toTile(ImVec2 p) const {
         ImVec2 d = ImGui::GetIO().DisplaySize;
@@ -1090,8 +1092,12 @@ void App::playFx(const Fx& f) {
     const float near = clamp01(1.25f - std::hypot(f.x - camX, f.y - camY) / reach);
     switch (f.type) {
         case FX_BOLT: audio.play(Audio::THUNDER, near); break;
-        case FX_BLAST: audio.play(Audio::BOOM, near); break;
+        case FX_BLAST: audio.play(Audio::BOOM, near); if (f.r >= 3.5f) shake = std::max(shake, 14.f * near); break; // missiles and meteors shake the screen
         case FX_ARROW: audio.play(Audio::WHOOSH, near * 0.35f); break;
+        case FX_FIREBALL: case FX_BOMB: audio.play(Audio::WHOOSH, near * 0.7f); break;
+        case FX_CAST: audio.play(Audio::CHIME, near * 0.5f); break;
+        case FX_MISSILE: audio.play(Audio::WHOOSH, near); break;
+        case FX_METEOR: audio.play(Audio::BOOM, near); break;
         case FX_STONE: audio.play(Audio::WHOOSH, near * 0.6f); break;
         case FX_SPARK: audio.play(Audio::CHIME, near * 0.4f); break;
         case FX_RAIN: case FX_ACID: audio.play(Audio::WHOOSH, near * 0.5f); break;
@@ -1110,6 +1116,7 @@ void App::drawFx(ImDrawList* dl) {
         if (fxs.size() < 256) fxs.push_back({f, now});
     }
     w.fx.clear();
+    shake *= 0.9f;
     const float z = zoom;
     for (const LiveFx& e : fxs) {
         const ImVec2 p = toScreen(e.f.x + 0.5f, e.f.y + 0.5f);
@@ -1187,6 +1194,69 @@ void App::drawFx(ImDrawList* dl) {
                 }
                 break;
             }
+            case FX_FIREBALL: case FX_BOMB: { // a fireball with a trail of embers, or a thrown grenade with a spark on the fuse
+                const bool fire = e.f.type == FX_FIREBALL;
+                const float flight = fire ? 0.5f : 0.6f, k = clamp01(a / flight);
+                const ImVec2 q = toScreen(e.f.x2 + 0.5f, e.f.y2 + 0.5f);
+                auto at = [&](float u) { return ImVec2(p.x + (q.x - p.x) * u, p.y + (q.y - p.y) * u - std::sin(u * 3.14159f) * z * 2.2f); };
+                if (k < 1.f) {
+                    const ImVec2 h = at(k);
+                    if (fire) {
+                        for (int t = 5; t >= 1; --t) px::disc(dl, at(std::max(0.f, k - 0.05f * float(t))), std::max(2.f, z * (0.28f - 0.04f * float(t))), IM_COL32(255, 120 + 20 * t, 30, int(200 - 30 * t)));
+                        px::disc(dl, h, std::max(3.f, z * 0.3f), IM_COL32(255, 150, 40, 255)), px::disc(dl, h, std::max(2.f, z * 0.15f), IM_COL32(255, 240, 160, 255));
+                    } else {
+                        px::disc(dl, h, std::max(3.f, z * 0.2f), IM_COL32(50, 52, 60, 255)), px::dot(dl, h.x + z * 0.1f, h.y - z * 0.22f, px::cell, std::max(2.f, z * 0.1f), (int(a * 30.f) & 1) ? IM_COL32(255, 220, 90, 255) : IM_COL32(255, 120, 40, 255));
+                    }
+                } else {
+                    const float u = clamp01((a - flight) / 0.3f);
+                    px::ring(dl, q, z * (0.3f + 1.4f * u), IM_COL32(255, 160, 60, int(220 * (1.f - u))), 0, std::max(2.f, z * 0.15f));
+                }
+                break;
+            }
+            case FX_MISSILE: { // a guided missile: up on a pillar of flame, over in a great arc, down on the target
+                const float flight = 1.6f, k = clamp01(a / flight);
+                const ImVec2 q = toScreen(e.f.x2 + 0.5f, e.f.y2 + 0.5f);
+                auto at = [&](float u) { return ImVec2(p.x + (q.x - p.x) * u, p.y + (q.y - p.y) * u - std::sin(u * 3.14159f) * std::max(z * 9.f, 90.f)); };
+                if (k < 1.f) {
+                    const ImVec2 h = at(k), t1 = at(std::max(0.f, k - 0.02f));
+                    for (int t = 8; t >= 1; --t) { const ImVec2 sp = at(std::max(0.f, k - 0.012f * float(t))); px::disc(dl, sp, std::max(2.f, z * (0.26f - 0.025f * float(t))), IM_COL32(255, 200 - 18 * t, 90, int(230 - 25 * t))); }
+                    px::line(dl, t1, h, IM_COL32(240, 240, 250, 255), std::max(3.f, z * 0.25f));
+                    px::disc(dl, h, std::max(2.f, z * 0.2f), IM_COL32(255, 80, 60, 255));
+                } else {
+                    const float u = clamp01((a - flight) / 0.6f);
+                    px::disc(dl, q, z * (1.f + 4.f * u), IM_COL32(255, 220, 140, int(200 * (1.f - u)))), px::ring(dl, q, z * (1.5f + 7.f * u), IM_COL32(255, 120, 50, int(230 * (1.f - u))), 0, std::max(3.f, z * 0.3f));
+                }
+                break;
+            }
+            case FX_METEOR: { // a meteor from the sky on a slant, with a burning tail, then the crater
+                const float flight = 0.9f, k = clamp01(a / flight);
+                const ImVec2 q = toScreen(e.f.x2 + 0.5f, e.f.y2 + 0.5f);
+                auto at = [&](float u) { return ImVec2(q.x - (1.f - u) * z * 9.f, q.y - (1.f - u) * std::max(z * 14.f, 140.f)); };
+                if (k < 1.f) {
+                    const ImVec2 h = at(k);
+                    for (int t = 10; t >= 1; --t) px::disc(dl, at(std::max(0.f, k - 0.03f * float(t))), std::max(2.f, z * (0.5f - 0.04f * float(t))), IM_COL32(255, 110 + 12 * t, 40, int(220 - 18 * t)));
+                    px::disc(dl, h, std::max(4.f, z * 0.55f), IM_COL32(120, 60, 40, 255)), px::disc(dl, {h.x - z * 0.1f, h.y - z * 0.1f}, std::max(2.f, z * 0.25f), IM_COL32(255, 190, 90, 255));
+                } else {
+                    const float u = clamp01((a - flight) / 0.7f);
+                    px::disc(dl, q, z * (0.8f + 3.f * u), IM_COL32(255, 200, 120, int(220 * (1.f - u)))), px::ring(dl, q, z * (1.f + 6.f * u), IM_COL32(255, 100, 40, int(240 * (1.f - u))), 0, std::max(3.f, z * 0.3f));
+                }
+                break;
+            }
+            case FX_CAST: { // the spell's name rises over the caster in its own colour
+                static const char* names[] = {"FIREBALL", "SHIELD", "CURSE", "HEAL", "LIGHTNING", "SILENCE", "TORNADO", "BLINK"};
+                static const ImU32 cols[] = {IM_COL32(255, 150, 60, 255), IM_COL32(150, 210, 255, 255), IM_COL32(190, 110, 230, 255), IM_COL32(120, 240, 150, 255), IM_COL32(255, 240, 120, 255), IM_COL32(220, 220, 235, 255), IM_COL32(170, 220, 240, 255), IM_COL32(170, 140, 255, 255)};
+                const int sp = std::clamp(int(e.f.r) - 100, 0, 7);
+                const float rise = clamp01(a / 0.8f);
+                if (z >= 4) {
+                    const ImVec2 sz = ImGui::CalcTextSize(names[sp]);
+                    const ImVec2 tp(p.x - sz.x * 0.5f, p.y - z * (1.4f + 0.9f * rise));
+                    const int al = int(255 * (1.f - rise * rise));
+                    dl->AddText({tp.x + 1, tp.y + 1}, IM_COL32(0, 0, 0, al), names[sp]);
+                    dl->AddText(tp, (cols[sp] & ~IM_COL32_A_MASK) | (ImU32(al) << IM_COL32_A_SHIFT), names[sp]);
+                }
+                px::ring(dl, p, z * (0.4f + 1.2f * rise), (cols[sp] & ~IM_COL32_A_MASK) | (ImU32(int(200 * (1.f - rise))) << IM_COL32_A_SHIFT), 0, std::max(2.f, z * 0.1f));
+                break;
+            }
             case FX_ARROW: case FX_STONE: { // a projectile arcing from shooter to target, with a trail; a stone lands in a puff of dust
                 const bool stone = e.f.type == FX_STONE;
                 const float flight = stone ? 0.7f : 0.4f, k = clamp01(a / flight);
@@ -1200,8 +1270,21 @@ void App::drawFx(ImDrawList* dl) {
                         px::disc(dl, {h.x - z * 0.05f, h.y - z * 0.05f}, std::max(1.f, z * 0.08f), IM_COL32(150, 144, 140, 255));
                         px::line(dl, t0, h, IM_COL32(200, 190, 180, 90), 2.f);
                     } else {
-                        px::line(dl, t0, h, IM_COL32(236, 228, 200, 255), 2.f);
-                        px::dot(dl, h.x, h.y, px::cell, std::max(2.f, z * 0.14f), IM_COL32(255, 255, 255, 255));
+                        const int style = int(e.f.r);
+                        if (style == 1) { // a bullet: a quick bright tracer
+                            px::line(dl, at(std::max(0.f, k - 0.3f)), h, IM_COL32(255, 230, 120, 200), 2.f), px::dot(dl, h.x, h.y, px::cell, std::max(2.f, z * 0.12f), IM_COL32(255, 255, 220, 255));
+                        } else if (style == 2) { // plasma: a glowing cyan orb
+                            px::disc(dl, h, std::max(3.f, z * 0.28f), IM_COL32(60, 220, 255, 90)), px::disc(dl, h, std::max(2.f, z * 0.15f), IM_COL32(190, 250, 255, 255));
+                        } else if (style == 3) { // a magic bolt: violet with sparks
+                            px::line(dl, t0, h, IM_COL32(190, 120, 255, 200), 3.f), px::disc(dl, h, std::max(2.f, z * 0.17f), IM_COL32(235, 200, 255, 255));
+                            px::dot(dl, h.x + std::sin(a * 40.f) * z * 0.2f, h.y + std::cos(a * 37.f) * z * 0.2f, px::cell, std::max(2.f, z * 0.08f), IM_COL32(255, 255, 255, 220));
+                        } else if (style == 4) { // a beam: the whole line at once, thin and white-hot
+                            const float fadeB = 1.f - k;
+                            px::line(dl, p, q, IM_COL32(255, 90, 90, int(140 * fadeB)), std::max(3.f, z * 0.2f)), px::line(dl, p, q, IM_COL32(255, 240, 240, int(255 * fadeB)), std::max(1.5f, z * 0.07f));
+                        } else {
+                            px::line(dl, t0, h, IM_COL32(236, 228, 200, 255), 2.f);
+                            px::dot(dl, h.x, h.y, px::cell, std::max(2.f, z * 0.14f), IM_COL32(255, 255, 255, 255));
+                        }
                     }
                 } else if (stone) {
                     const float u = clamp01((a - flight) / 0.3f);
@@ -1215,7 +1298,17 @@ void App::drawFx(ImDrawList* dl) {
                 px::line(dl, {p.x - s, p.y - s}, {p.x + s, p.y + s}, col, 2.f), px::line(dl, {p.x - s, p.y + s}, {p.x + s, p.y - s}, col, 2.f);
                 static int numbersThisFrame = 0, numbersFrame = -1;
                 if (numbersFrame != ImGui::GetFrameCount()) numbersFrame = ImGui::GetFrameCount(), numbersThisFrame = 0;
-                if (e.f.r >= 1.f && z >= 10 && ++numbersThisFrame <= 8) { // the damage (at most eight numbers at once, so a melee does not turn to soup), rising off the victim: red and bigger for heavy blows
+                if (e.f.r <= -1.f && z >= 6 && ++numbersThisFrame <= 8) { // a defensive move or a thrown bomb, in words
+                    static const char* words[] = {"", "DODGE", "BLOCK", "DEFLECT", "", "", "GRENADE"};
+                    static const ImU32 wcol[] = {0, IM_COL32(150, 220, 255, 255), IM_COL32(230, 230, 240, 255), IM_COL32(120, 255, 240, 255), 0, 0, IM_COL32(255, 170, 70, 255)};
+                    const int wi = std::clamp(int(-e.f.r), 1, 6);
+                    const float rise = clamp01(a / 0.8f);
+                    const char* wd = words[wi][0] ? words[wi] : "";
+                    const ImVec2 sz = ImGui::CalcTextSize(wd);
+                    const ImVec2 tp(p.x - sz.x * 0.5f, p.y - z * (0.9f + 0.9f * rise));
+                    dl->AddText({tp.x + 1, tp.y + 1}, IM_COL32(0, 0, 0, int(200 * (1 - rise))), wd);
+                    dl->AddText(tp, (wcol[wi] & ~IM_COL32_A_MASK) | (ImU32(int(255 * (1 - rise))) << IM_COL32_A_SHIFT), wd);
+                } else if (e.f.r >= 1.f && z >= 10 && ++numbersThisFrame <= 8) { // the damage (at most eight numbers at once, so a melee does not turn to soup), rising off the victim: red and bigger for heavy blows
                     char num[16];
                     std::snprintf(num, sizeof num, "%.0f", e.f.r);
                     const float rise = clamp01(a / 0.8f), big = e.f.r >= 15.f ? 1.f : 0.f;
@@ -1237,19 +1330,19 @@ void App::drawFx(ImDrawList* dl) {
             }
         }
     }
-    std::erase_if(fxs, [&](const LiveFx& e) { return now - e.t0 > 0.8; });
+    std::erase_if(fxs, [&](const LiveFx& e) { return now - e.t0 > (e.f.type == FX_MISSILE ? 2.6 : e.f.type == FX_METEOR ? 1.8 : 0.8); });
 }
 
 // Little marks over a creature's head for each status it carries.
 static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature& c, float time) {
     int n = 0;
-    for (int i = 0; i < ST_COUNT; ++i) n += c.st[i] > 0;
+    for (int i = 0; i < ST_COUNT; ++i) n += c.st[i] > 0 && i != ST_SPELLREC && i != ST_ACTREC;
     if (!n) return;
     const float r = std::max(3.2f, rad * 0.32f), gap = r * 2.3f;
     float x = p.x - gap * float(n - 1) * 0.5f;
     const float y = p.y - rad * 2.55f;
     for (int i = 0; i < ST_COUNT; ++i) {
-        if (!c.st[i]) continue;
+        if (!c.st[i] || i == ST_SPELLREC || i == ST_ACTREC) continue;
         const float fade = c.st[i] < 40 ? float(c.st[i]) / 40.f : 1.f;
         const int a = int(255 * fade);
         switch (i) {
@@ -1264,6 +1357,8 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_ENCHANT: { const ImVec2 pxq_[4] = {{x, y - r}, {x + r * 0.7f, y}, {x, y + r}, {x - r * 0.7f, y}}; px::poly(dl, pxq_, 4, IM_COL32(120, 240, 220, a)); }; break;
             case ST_CURSE: px::disc(dl, {x, y}, r, IM_COL32(120, 60, 160, a)), px::ring(dl, {x, y}, r, IM_COL32(40, 20, 60, a), 0, 1.5f); break;
             case ST_SLEEP: dl->AddText(ImGui::GetFont(), r * 2.2f, {x - r * 0.6f, y - r * 1.2f - std::sin(time * 2.f) * r * 0.3f}, IM_COL32(200, 220, 255, a), "z"); break;
+            case ST_SILENCE: px::disc(dl, {x, y}, r, IM_COL32(210, 210, 224, a)), px::line(dl, {x - r, y + r}, {x + r, y - r}, IM_COL32(220, 60, 60, a), std::max(1.5f, r * 0.3f)); break;
+            case ST_SPELLREC: case ST_ACTREC: break; // timers only: no mark over the head
             case ST_STUN:
                 for (int k = 0; k < 3; ++k) px::disc(dl, {x + std::cos(time * 6.f + float(k) * 2.1f) * r, y + std::sin(time * 6.f + float(k) * 2.1f) * r * 0.45f}, r * 0.3f, IM_COL32(255, 230, 90, a));
                 break;

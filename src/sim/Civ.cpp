@@ -967,15 +967,20 @@ void World::thinkFolk(Creature& c) {
         const float rangeT = weaponRange(c.weapon);
         const bool shoot = bd < std::max(2.25f, rangeT * rangeT);
         c.follow = 0;
+        combatFlair(c, *foe, bd, rangeT > 2.f); // spells, grenades, dashes and backsteps
         if (shoot && rangeT > 2.f && bd < rangeT * rangeT * 0.45f) c.tx = c.x, c.ty = c.y; // gunners and casters hold their ground
         else c.tx = foe->x, c.ty = foe->y;
         if (shoot) {
-            if (rangeT > 2.f) addShot(FX_ARROW, c.x, c.y - 0.3f, foe->x, foe->y); // archers and gunners: a visible shot
+            if (rangeT > 2.f) { // archers, gunners, sorcerers and plasma troopers: a visible shot in the weapon's own style
+                const int wd = c.weapon ? itemDoctrine(c.weapon) : 0, wt = c.weapon ? itemTier(c.weapon) : 0;
+                addShot(FX_ARROW, c.x, c.y - 0.3f, foe->x, foe->y, wd == DO_TECH ? 1.f : wd == DO_ALIEN ? (wt >= 2 ? 4.f : 2.f) : wd == DO_ARCANE ? 3.f : 0.f);
+            }
             const bool alien = c.weapon && itemDoctrine(c.weapon) == DO_ALIEN;
             const float guard = (isFolk(foe->kind) ? guardOf(*foe) : 0.f) * (alien && itemTier(c.weapon) == 3 ? 0.5f : 1.f); // disintegrators eat through armour
-            const float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * defMul(*foe) * dmgMul(c) * k.attack * atkMul(c) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
+            float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * defMul(*foe) * dmgMul(c) * k.attack * atkMul(c) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
                               (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * condMul(c, SL_WEAPON) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (rng.chance(gearMod(c, GF_CRIT)) ? 2.f : 1.f);
             float dealt = dmg;
+            if (defend(c, *foe, dealt, rangeT > 2.f)) dmg = 0; // dodged, blocked or deflected: nothing lands
             if (mounted(c)) { // horsemen hit harder, and the opening charge on an unhurt enemy hits harder still
                 dealt *= 1.3f;
                 if (foe->hp >= maxHp(*foe) * 0.9f) dealt *= 1.5f, addFx(FX_DUST, foe->x, foe->y, 1.2f);

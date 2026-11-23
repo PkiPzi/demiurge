@@ -163,6 +163,8 @@ void runScript(World& w, const std::string& script) {
             std::printf("soldiers %d, mounted %d, barracks %d\n", soldiers, n, barracks);
         } else if (verb == "siege") { // siege N: the second village is N/30 of the way to being captured by the first one's realm (a test aid)
             if (w.villages.size() >= 2) w.villages[1].captor = w.villages[0].kingdom, w.villages[1].capture = std::clamp(x, 1, 29), w.setWar(w.villages[0].kingdom, w.villages[1].kingdom, true, WT_SPITE);
+        } else if (verb == "chronicle") { // chronicle N: print the last N log lines (a test aid)
+            for (size_t i = w.log.size() > size_t(std::max(1, x)) ? w.log.size() - size_t(x) : 0; i < w.log.size(); ++i) std::printf("  %s\n", w.log[i].text.c_str());
         } else if (verb == "caravan") { // caravan: sends a trade train from the first village to the second (a test aid)
             if (w.villages.size() >= 2) {
                 Caravan c;
@@ -1441,6 +1443,36 @@ static int selfTest() {
                     for (const Creature& c : s.cr) if (!c.dead && c.job == J_SOLDIER && c.village == a.id) ++soldiers, riders += s.mounted(c);
                     CHECK(soldiers > 0 && riders > 0 && riders < soldiers);
                     s.kingdoms[a.kingdom - 1].techs &= ~(1u << TC_HORSEMANSHIP);
+                    { // spells and strikes: a sorcerer casts (and a silenced one cannot); a missile or meteor hurts the enemy where it lands
+                        Creature *mage = nullptr, *victim = nullptr;
+                        for (Creature& c : s.cr) {
+                            if (c.dead || !isFolk(c.kind)) continue;
+                            if (!mage && c.village == a.id) mage = &c;
+                            if (!victim && c.village == b.id) victim = &c;
+                        }
+                        CHECK(mage && victim);
+                        if (mage && victim) {
+                            mage->weapon = 1 + DO_ARCANE * 4 + 3, mage->age = 30.f, mage->st[ST_SILENCE] = 0, mage->st[ST_SPELLREC] = 0;
+                            mage->x = mage->tx = victim->x - 3.f, mage->y = mage->ty = victim->y;
+                            bool cast = false;
+                            for (int i = 0; i < 80 && !cast; ++i) mage->st[ST_SPELLREC] = 0, s.combatFlair(*mage, *victim, 9.f, true), cast = mage->st[ST_SPELLREC] > 0;
+                            CHECK(cast);
+                            mage->st[ST_SILENCE] = 5000, mage->st[ST_SPELLREC] = 0;
+                            bool leaked = false;
+                            for (int i = 0; i < 120; ++i) s.combatFlair(*mage, *victim, 9.f, true), leaked |= mage->st[ST_SPELLREC] > 0;
+                            CHECK(!leaked);
+                            victim->hp = s.maxHp(*victim), mage->x = 1.f, mage->y = 1.f;
+                            Strike t;
+                            t.land = s.tick + 2, t.x = victim->x, t.y = victim->y, t.r = 4.f, t.dmg = 20.f, t.kingdom = a.kingdom;
+                            s.strikes.push_back(t);
+                            const float before = victim->hp;
+                            const uint32_t vid = victim->id;
+                            for (int i = 0; i < 4; ++i) s.step();
+                            bool hurt = false;
+                            for (const Creature& c : s.cr) if (c.id == vid) hurt = c.dead || c.hp < before;
+                            CHECK(s.strikes.empty() && hurt);
+                        }
+                    }
                     for (const Creature& c : s.cr) CHECK(!s.mounted(c) || c.village != a.id);
                 }
             }
