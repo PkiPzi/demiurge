@@ -160,7 +160,7 @@ void World::traitStep(Creature& c, float mh) {
     if (t & TR_HEXPROOF) c.st[ST_CURSE] = 0;
     if (t & (TR_PYRO | TR_LAVAWALK)) c.st[ST_BURN] = 0;
     if ((t & TR_TROLLBLOOD) && c.hp > 0 && c.hp < mh) c.hp = std::min(mh, c.hp + mh / 120);
-    if ((t & TR_PYRO) && rng.chance(0.004f)) ignite(int(c.x), int(c.y)); // cannot help itself
+    if ((t & TR_PYRO) && rng.chance(0.00006f)) ignite(int(c.x), int(c.y)); // cannot help itself
     if ((t & TR_CLUMSY) && rng.chance(0.0006f)) c.st[ST_STUN] = std::max<uint16_t>(c.st[ST_STUN], 30), addFx(FX_DUST, c.x, c.y, 1.f);
     const uint32_t g = genesOf(c);
     const bool winter = (t & (TR_FROSTHARDY | TR_COLDBLOOD)) || (g & GN_COLDRES) ? season() > 0.75f : false;
