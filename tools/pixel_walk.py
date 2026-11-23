@@ -208,7 +208,7 @@ WALK = {
     'ostrich': ('quad', {}), 'chicken': ('quad', {}), 'penguin': ('waddle', {}), 'crab': ('scuttle', {}), 'ant': ('quad', {}), 'antsoldier': ('quad', {}),
     'undead': ('biped', {}), 'turtle': ('quad', {}),
 }
-PEOPLE_NAMES = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider']
+PEOPLE_NAMES = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider', 'elf', 'dwarf', 'orc', 'magi']
 for _n in PEOPLE_NAMES:
     WALK[_n] = ('biped', {'arms': ((1, 2), (11, 12), 15, 17)})
     for _s in (1, 2): WALK['%s_s%d' % (_n, _s)] = ('biped', {'arms': ((1, 2), (11, 12), 15, 17)})

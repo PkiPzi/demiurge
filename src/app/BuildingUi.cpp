@@ -97,8 +97,7 @@ BuildingInfo describeBuilding(const World& w, int tile) {
     const uint16_t vid = w.own[size_t(tile)];
     const Village* v = vid && vid <= w.villages.size() && w.villages[vid - 1].alive ? &w.villages[vid - 1] : nullptr;
     const Kingdom* k = v && v->kingdom ? &w.kingdoms[v->kingdom - 1] : nullptr;
-    static const char* people[] = {"human", "mossborn", "cinderfolk", "deepwright", "dawnkin", "tidecaller", "frostborn", "sandstrider"};
-    const int pk = v ? std::clamp(int(v->kind) - K_HUMAN, 0, 7) : 0;
+    const std::string pkey = peopleKey(v ? v->kind : K_HUMAN);
     if (isSky(b)) {
         const SkyDef& d = kSky[b - B_SKY0];
         bi.name = d.name, bi.sprite = std::string("b_sky_") + d.sprite, bi.what = d.blurb;
@@ -152,7 +151,7 @@ BuildingInfo describeBuilding(const World& w, int tile) {
         bi.what = b == B_NEST ? "A dragon's nest: eggs hatch into drakes that grow into dragons." : "A colony of ants. It grows through three stages and sends workers and soldiers out.";
     } else if (const Row* r = rowFor(b)) {
         bi.name = r->name, bi.sprite = r->sprite, bi.what = r->what;
-        if (b == B_HOUSE || b == B_HALL) bi.sprite = std::string(b == B_HOUSE ? "b_house_" : "b_hall_") + people[pk];
+        if (b == B_HOUSE || b == B_HALL) bi.sprite = std::string(b == B_HOUSE ? "b_house_" : "b_hall_") + pkey;
         if (v) {
             switch (b) {
                 case B_HOUSE: bi.facts.push_back(fmt("Village has %d houses for %d people (room for %d)", v->houses, v->pop, 5 + v->houses * 4)); break;

@@ -11,7 +11,7 @@
 #include "sim/World.hpp"
 
 namespace dm {
-#define BIT64(k) (1ull << (k))
+#define BIT64(k) (KMask(1) << (k))
 
 // "paint forest 100 80 6; fire 100 80 3; spawn wolf 90 90" - used by tests and screenshots.
 void runScript(World& w, const std::string& script) {
@@ -89,7 +89,7 @@ void runScript(World& w, const std::string& script) {
             w.removeWalls();
             continue;
         }
-        if (verb == "paint" || verb == "spawn" || verb == "trait" || verb == "law") s >> what;
+        if (verb == "paint" || verb == "spawn" || verb == "trait" || verb == "law" || verb == "blank" || verb == "build") s >> what;
         s >> x >> y >> r;
         auto lower = [](std::string v) { for (auto& ch : v) ch = char(tolower(ch)); return v; };
         if (verb == "paint") {
@@ -754,7 +754,7 @@ static int selfTest() {
         for (auto& c : r.cr) same |= c.id == rc->id && c.rune == RU_FROST && c.arune == RU_VAMP && c.calling == CL_WARDEN && c.cd[2] == 7, boundBack |= c.bound == realm.id;
         CHECK(same && boundBack && r.kingdoms[0].ritualTick == realm.ritualTick);
         std::remove(f2.c_str());
-        CHECK(K_COUNT <= 64);
+        CHECK(K_COUNT <= 128);
     }
 
     { // world laws: each one changes an outcome you can measure
@@ -1210,6 +1210,14 @@ static int selfTest() {
         m.generate(96, 64, 22, true);
         runScript(m, "fuzz 40 3");
         for (auto& c : m.cr) CHECK(c.x >= 0 && c.y >= 0 && c.x < float(m.W) && c.y < float(m.H));
+    }
+    { // the peoples can found strains too; four more peoples exist and carry their perks
+        World pw;
+        pw.generate(64, 48, 91, false);
+        Creature* h = pw.spawn(K_HUMAN, 30.5f, 24.5f);
+        CHECK(h && pw.newStrain(*h, "Test line") > 0 && h->sub == 1 && pw.subspecies[0].name == "Test line");
+        CHECK(K_COUNT >= K_MAGI + 1 && std::string(peopleKey(K_ELF)) == "elf" && std::string(peopleKey(K_MAGI)) == "magi" && isFolk(K_MAGI));
+        CHECK(World::oreValue(3, K_DWARF) > World::oreValue(3, K_HUMAN));
     }
     { // chromosome: matching side colours make golden genes, a harmful neighbour weakens, the bonus follows
         int g1 = -1, g2 = -1, bad = -1;

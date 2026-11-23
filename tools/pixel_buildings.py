@@ -390,7 +390,7 @@ eehhhhhhhhhhhhhe..
 """
 
 # who lives in what: house shape and wall colour per people (index follows PEOPLE: human, mossborn, cinderfolk, deepwright, dawnkin, tidecaller, frostborn, sandstrider)
-HOUSE_SHAPE = ['b_house', 'b_house_hut', 'b_house', 'b_house', 'b_house', 'b_house', 'b_house_igloo', 'b_house_tent']
+HOUSE_SHAPE = ['b_house', 'b_house_hut', 'b_house', 'b_house', 'b_house', 'b_house', 'b_house_igloo', 'b_house_tent', 'b_house_hut', 'b_house', 'b_house_tent', 'b_house']
 WALLS = {  # w (wall), x (wall shade), plus door/window left alone
     'human': {}, 'mossborn': {'b': (120, 150, 84), 'c': (84, 112, 60), 't': (150, 196, 96), 'u': (100, 150, 70)},
     'cinderfolk': {'w': (122, 104, 100), 'x': (84, 70, 68), 'g': (110, 96, 94), 'h': (72, 60, 58), 'j': (150, 132, 126)},
@@ -399,8 +399,12 @@ WALLS = {  # w (wall), x (wall shade), plus door/window left alone
     'tidecaller': {'w': (190, 226, 232), 'x': (140, 190, 204), 'g': (170, 210, 220), 'h': (110, 160, 182), 'j': (208, 236, 242)},
     'frostborn': {'i': (190, 224, 246)},
     'sandstrider': {},
+    'elf': {'b': (150, 176, 104), 'c': (96, 128, 70), 't': (190, 224, 130), 'u': (128, 168, 96), 'w': (232, 240, 214), 'x': (190, 210, 168)},
+    'dwarf': {'w': (170, 140, 112), 'x': (126, 100, 80), 'g': (150, 130, 112), 'h': (96, 80, 70), 'j': (190, 166, 140), 'b': (140, 100, 70), 'c': (96, 66, 46)},
+    'orc': {'b': (110, 90, 60), 'c': (70, 56, 40), 't': (140, 120, 70), 'u': (100, 86, 52), 'w': (120, 130, 90), 'x': (88, 96, 66)},
+    'magi': {'w': (214, 196, 238), 'x': (170, 148, 210), 'g': (186, 170, 220), 'h': (120, 100, 170), 'j': (232, 220, 250), 'b': (120, 80, 180), 'c': (80, 50, 130)},
 }
-PEOPLE_ORDER = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider']
+PEOPLE_ORDER = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider', 'elf', 'dwarf', 'orc', 'magi']
 
 
 def register(ART, PAL):

@@ -61,7 +61,15 @@ inline const Rgb* skinSets(int kind) {
     static const Rgb tide[] = {{112, 198, 216}, {90, 170, 210}, {130, 210, 200}, {80, 150, 190}, {150, 220, 230}, {100, 190, 180}};
     static const Rgb frost[] = {{150, 200, 236}, {170, 214, 240}, {130, 180, 224}, {190, 226, 244}, {150, 190, 216}, {176, 210, 230}};
     static const Rgb sand[] = {{224, 180, 122}, {206, 152, 100}, {236, 196, 140}, {190, 130, 84}, {240, 210, 160}, {214, 166, 112}};
+    static const Rgb elf[] = {{240, 218, 190}, {226, 200, 170}, {250, 232, 208}, {214, 196, 170}, {236, 210, 196}, {222, 208, 184}};
+    static const Rgb dwarf[] = {{226, 172, 130}, {200, 146, 106}, {240, 190, 150}, {176, 124, 90}, {214, 160, 120}, {232, 180, 140}};
+    static const Rgb orc[] = {{118, 170, 86}, {96, 148, 70}, {140, 190, 100}, {82, 126, 64}, {126, 160, 110}, {104, 156, 92}};
+    static const Rgb magi[] = {{232, 206, 190}, {216, 190, 214}, {240, 220, 230}, {200, 184, 220}, {226, 214, 240}, {212, 196, 200}};
     switch (kind) {
+        case K_ELF: return elf;
+        case K_DWARF: return dwarf;
+        case K_ORC: return orc;
+        case K_MAGI: return magi;
         case K_HUMAN: return human;
         case K_MOSSBORN: return moss;
         case K_CINDERFOLK: return cinder;

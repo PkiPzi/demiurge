@@ -27,7 +27,7 @@ const TileDef kTiles[T_COUNT] = {
     {"Great wall", 66, 62, 74, 250, 0.f},
 };
 
-#define BIT(k) (1ull << (k))
+#define BIT(k) (KMask(1) << (k))
 const KindDef kKinds[K_COUNT] = {
     // name      colour          size  speed  hp  maxAge adult atk diet        aquatic sight metab      cool crowd prey meat
     {"Rabbit", 226, 214, 196, 0.28f, 0.10f, 10, 6, 0.4f, 0, D_GRAZER, false, 5, 1.f / 700, 350, 4, 0, 0.35f},
@@ -117,6 +117,10 @@ const KindDef kKinds[K_COUNT] = {
     {"Tidecaller", 112, 198, 216, 0.36f, 0.12f, 32, 50, 5, 5, D_FOLK, false, 7, 1.f / 900, 0, 0, 0, 0.6f},
     {"Frostborn", 150, 200, 236, 0.37f, 0.10f, 46, 60, 6, 6, D_FOLK, false, 6, 1.f / 950, 0, 0, 0, 0.6f},
     {"Sandstrider", 224, 180, 122, 0.36f, 0.14f, 30, 55, 5, 5, D_FOLK, false, 8, 1.f / 900, 0, 0, 0, 0.6f},
+    {"Elf", 190, 226, 156, 0.35f, 0.13f, 34, 120, 8, 7, D_FOLK, false, 10, 1.f / 1200, 0, 0, 0, 0.6f},
+    {"Dwarf", 198, 150, 108, 0.32f, 0.09f, 64, 95, 6, 8, D_FOLK, false, 5, 1.f / 1000, 0, 0, 0, 0.6f},
+    {"Orc", 118, 172, 88, 0.42f, 0.12f, 54, 38, 4, 10, D_FOLK, false, 6, 1.f / 760, 0, 0, 0, 0.6f},
+    {"Magus", 156, 124, 232, 0.36f, 0.11f, 28, 75, 6, 4, D_FOLK, false, 8, 1.f / 1100, 0, 0, 0, 0.6f},
 };
 
 const FolkDef kFolk[K_COUNT - K_HUMAN] = {
@@ -128,6 +132,10 @@ const FolkDef kFolk[K_COUNT - K_HUMAN] = {
     {0.04f, 270, 0.3f, T_SAND, "%s Tides", "Shore dwellers. Their docks bring triple the fish."},
     {0.03f, 300, 0.25f, T_TUNDRA, "%s Rime", "Hardy northerners. Their stores swell through the winter."},
     {0.04f, 270, 0.3f, T_DESERT, "%s Caravan", "Desert nomads. Their caravans carry twice the goods."},
+    {0.015f, 340, 0.05f, T_FOREST, "%s Sylvan", "Graceful archers of the deep woods: long-lived, far-sighted, gifted at sorcery. Their towers shoot half again as hard."},
+    {0.04f, 300, 0.2f, T_HILL, "%s Delve", "Miners and smiths of the hills. Their mines yield double and their armouries are the best."},
+    {0.12f, 230, 0.7f, T_SWAMP, "%s Warband", "Tough warbands that breed fast and fight first. Short-lived and quick to anger."},
+    {0.02f, 330, 0.1f, T_GRASS, "%s Conclave", "Born to sorcery: robed scholars whose realms master the arcane arts early and raise sorcerers in numbers."},
 };
 
 void World::resetGenes() {
@@ -336,7 +344,7 @@ void World::generateBox(int w, int h, uint64_t s, Kind west, Kind east, int wall
 float World::oreValue(int type, int people) {
     static const float base[5] = {0.f, 1.f, 1.5f, 3.f, 6.f};
     const float b = base[std::clamp(type, 0, 4)];
-    const bool loved = (type == 2 && people == K_MOSSBORN) || (type == 3 && people == K_DEEPWRIGHT) || (type == 1 && (people == K_DAWNKIN || people == K_HUMAN)) || (type == 4 && people == K_CINDERFOLK);
+    const bool loved = (type == 2 && people == K_MOSSBORN) || (type == 3 && people == K_DEEPWRIGHT) || (type == 1 && (people == K_DAWNKIN || people == K_HUMAN)) || (type == 4 && people == K_CINDERFOLK) || (people == K_DWARF && type >= 3) || (people == K_ELF && type == 2) || (people == K_MAGI && type == 3);
     return loved ? b * 2.f : b;
 }
 
@@ -851,7 +859,7 @@ void World::step() {
     if (tick % YEAR == 0) // a strain nobody belongs to any more is forgotten, so the list (and the 200 cap) holds living strains
         for (int i = int(subspecies.size()) - 1; i >= 0; --i)
             if (size_t(i) < subCount.size() && subCount[size_t(i)] == 0) removeStrain(i);
-    for (int k = 0; k < K_COUNT; ++k) seenKinds |= uint64_t(pop[k] > 0) << k;
+    for (int k = 0; k < K_COUNT; ++k) seenKinds |= KMask(pop[k] > 0) << k;
     stepTiles();
     stepCiv();
     stepHazards();

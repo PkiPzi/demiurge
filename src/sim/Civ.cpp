@@ -20,6 +20,10 @@ const char* kSyllables[K_COUNT - K_HUMAN][10] = {
     {"Mar", "ina", "kel", "oro", "nai", "sul", "tal", "vey", "bri", "ula"},
     {"Skar", "jor", "hild", "frost", "ulf", "bryn", "vald", "rimm", "tor", "ask"},
     {"Zah", "ira", "mal", "qas", "dun", "sar", "fey", "kal", "abu", "nir"},
+    {"Ael", "thas", "lin", "vor", "ia", "sil", "ndra", "eth", "wyn", "ael"},
+    {"Bor", "gin", "thrum", "dok", "ar", "moll", "gan", "brak", "helm", "ri"},
+    {"Gash", "nak", "ur", "zug", "rok", "mog", "bol", "krag", "dush", "grim"},
+    {"Ar", "cane", "myr", "zel", "ix", "ven", "thal", "os", "quil", "nox"},
 };
 
 std::string World::makeName(int kind, uint16_t culture) {
@@ -46,7 +50,7 @@ const char* const kCallingHelp[CL_COUNT] = {"", "Mends everyone nearby, of any p
                                             "Wakes the land: grass thickens and meadows grow into forest around them.", "Adds to the realm's learning.",
                                             "Calls lightning down on the realm's foes, in chains.", "Shields the realm's fighters and sends monsters away."};
 const char* const kAgeNames[4] = {"Stone Age", "Bronze Age", "Iron Age", "Steel Age"};
-static const char* kTitles[] = {"King", "Elder", "Warlord", "Thane", "Luminary", "Captain", "Jarl", "Emir"};
+static const char* kTitles[] = {"King", "Elder", "Warlord", "Thane", "Luminary", "Captain", "Jarl", "Emir", "Warden", "Forgelord", "Warchief", "Archmage"};
 
 void World::crown(Creature& c) {
     Kingdom* k = kingdom(kingdomOf(c));
@@ -190,6 +194,7 @@ Village* World::foundVillage(Kind kind, int x, int y, uint16_t kid, bool planned
         const uint8_t* col = kRealmColors[kingdoms.size() % 12];
         k.r = col[0], k.g = col[1], k.b = col[2];
         k.founded = tick, k.creed = uint8_t(rng.below(CREEDS)), k.faith = newReligion(k.creed), k.customs = rollCustoms(), k.plan = uint8_t(rng.below(PLANS)), k.focus = uint8_t(rng.below(10) < 4 ? 0 : rng.below(10) < 5 ? 1 : 2);
+        if (kind == K_MAGI) k.arcana = 1, k.focus = 2; // a conclave of sorcerers starts with the first arts
         kingdoms.push_back(k);
         kid = k.id;
     }
@@ -480,6 +485,9 @@ void World::stepVillage(Village& v) {
                 break;
             }
     }
+    if (v.kind == K_DWARF) v.stone += 0.15f * float(v.mines), v.arms = std::min(60.f, v.arms + 0.08f * float(v.mines + v.tier)); // dwarves: mines yield double and their smiths never rest
+    if (v.kind == K_ELF && realm.arcana < 4) realm.arcPts += 0.03f * float(v.pop);                                                        // elves: a gift for the arcane
+    if (v.kind == K_MAGI) realm.arcPts += 0.06f * float(v.pop) + 0.3f * float(v.libraries);                                              // the Magi live by study
     if (v.kind == K_FROSTBORN && season() > 0.6f) v.food += 0.35f * float(1 + v.houses / 3); // in winter their stores swell: preserved meat and ice cellars
     // Sorcerers: a library town may produce one (two in a city). Each practises its art on whatever is near.
     if (v.libraries && rng.chance(0.03f * (realm.focus == 2 ? 2.f : realm.focus == 1 ? 0.5f : 1.f))) {
@@ -491,7 +499,7 @@ void World::stepVillage(Village& v) {
                 have += o.calling != CL_NONE;
                 if (!o.calling && o.age >= kinds[o.kind].adultAge && o.job != J_SOLDIER && rng.below(++seen) == 0) pick = &o;
             }
-        if (pick && have < 1 + v.tier + (realm.arcana >= 2 ? 1 : 0)) {
+        if (pick && have < 1 + v.tier + (realm.arcana >= 2 ? 1 : 0) + (v.kind == K_MAGI ? 2 + v.tier : 0)) {
             pick->calling = uint8_t(1 + rng.below(CL_COUNT - 1));
             addLog(nameOf(*pick) + " of " + v.name + " took up the way of the " + kCallingNames[pick->calling], pick->x, pick->y);
         }
@@ -544,7 +552,7 @@ void World::stepVillage(Village& v) {
             if (!(isFolk(o.kind) ? atWar(v.kingdom, kingdomOf(o)) : isMonster(o.kind))) continue;
             for (int i : v.blds)
                 if (bld[i] == B_TOWER && std::hypot(o.x - i % W, o.y - i / W) < 7) {
-                    o.hp -= (8 + 4 * kingdoms[v.kingdom - 1].age) * (1.f + v.fx[MOD_TOWER]), --shots;
+                    o.hp -= (8 + 4 * kingdoms[v.kingdom - 1].age) * (1.f + v.fx[MOD_TOWER]) * (v.kind == K_ELF ? 1.5f : 1.f), --shots;
                     addFx(FX_BLAST, o.x, o.y, 0.7f);
                     break;
                 }

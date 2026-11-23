@@ -666,18 +666,27 @@ ART['dawnkin'] = person('dawnkin', hrow(-3, '   YYYYYY   ') + hrow(-2, '  Y     
 ART['tidecaller'] = person('tidecaller', hrow(-3, '     CC     ') + hrow(-2, '    CCCC    ') + hrow(-1, ' C  HHHH  C ') + hrow(1, 'C          C'))
 ART['frostborn'] = person('frostborn', hrow(-1, '   WWWWWW   ') + hrow(0, '  WWWWWWWW  ') + hrow(1, '  WWSSSSWW  ') + hrow(2, '  WSSSSSSW  ') + hrow(3, '  WSSSSSSW  ') + hrow(5, '   WWWWWW   ') + hrow(6, '    WWWW    '))
 ART['sandstrider'] = person('sandstrider', hrow(-2, '    WWWW    ') + hrow(-1, '   WWWWWW   ') + hrow(0, '  WWWWWWWW  ') + hrow(1, '  WRRRRRRW  ') + hrow(2, '  WSSSSSSW  '))
-PEOPLE = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider']
+# elves: pointed ears and long pale hair, the tunic of the realm; dwarves: a grey helm and a full braided beard; orcs: green skin, a black crest, tusks; the Magi: a tall pointed hat, a short white beard
+ART['elf'] = person('elf', hrow(-1, '    HHHH    ') + [(8, 1, 'S'), (9, 2, 'S'), (8, 12, 'S'), (9, 11, 'S'), (9, 3, 'H'), (9, 10, 'H'), (10, 3, 'H'), (10, 10, 'H'), (11, 3, 'H'), (11, 10, 'H')])
+ART['dwarf'] = person('dwarf', hrow(-1, '    GGGG    ') + hrow(0, '   GGGGGGGG ', 0) + [(8, 3, 'G'), (8, 4, 'G'), (8, 9, 'G'), (8, 10, 'G'), (7, 6, 'F'), (7, 7, 'F')]
+                      + [(11, x, 'H') for x in range(4, 10)] + [(12, x, 'H') for x in range(4, 10)] + [(13, x, 'H') for x in range(5, 9)] + [(14, x, 'H') for x in (6, 7)])
+ART['orc'] = person('orc', [(6, 4, '.'), (6, 5, '.'), (6, 8, '.'), (6, 9, '.'), (5, 6, 'H'), (5, 7, 'H'), (4, 6, 'H'), (4, 7, 'H'), (3, 6, 'H'), (3, 7, 'H'), (7, 3, 'S'), (7, 10, 'S'), (8, 3, 'S'), (8, 10, 'S'),
+                          (11, 5, 'W'), (11, 8, 'W'), (10, 4, 'H'), (10, 9, 'H')])
+ART['magi'] = person('magi', hrow(-1, '    PPPP    ') + hrow(-2, '     PPPP   ') + hrow(-3, '      PP    ') + hrow(-4, '      PP    ') + [(7, x, 'P') for x in range(1, 13)] + [(6, x, 'P') for x in range(3, 11)]
+                      + [(9, 5, 'Y')] + [(11, x, 'W') for x in range(5, 9)] + [(12, x, 'W') for x in (6, 7)])
+PEOPLE = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider', 'elf', 'dwarf', 'orc', 'magi']
 SKIN = {'human': (244, 206, 170), 'mossborn': (150, 210, 140), 'cinderfolk': (214, 96, 70), 'deepwright': (190, 172, 190), 'dawnkin': (248, 220, 130),
-        'tidecaller': (112, 198, 216), 'frostborn': (160, 206, 238), 'sandstrider': (224, 180, 122)}
+        'tidecaller': (112, 198, 216), 'frostborn': (160, 206, 238), 'sandstrider': (224, 180, 122), 'elf': (240, 218, 190), 'dwarf': (226, 172, 130), 'orc': (118, 170, 86), 'magi': (232, 206, 190)}
 HAIR = {'human': (104, 70, 42), 'mossborn': (70, 140, 70), 'cinderfolk': (60, 30, 30), 'deepwright': (190, 90, 50), 'dawnkin': (252, 236, 160),
-        'tidecaller': (60, 110, 190), 'frostborn': (214, 222, 236), 'sandstrider': (60, 40, 30)}
+        'tidecaller': (60, 110, 190), 'frostborn': (214, 222, 236), 'sandstrider': (60, 40, 30), 'elf': (232, 230, 190), 'dwarf': (184, 96, 50), 'orc': (30, 30, 34), 'magi': (214, 214, 232)}
 for n in PEOPLE:
     PAL[n] = {'S': SKIN[n], 'H': HAIR[n], 'E': (30, 24, 30), 'U': (96, 72, 54), 'V': (70, 52, 42), 'M': (214, 214, 220), 'm': (160, 160, 170), 'n': (240, 240, 246),
               'A': (96, 170, 70), 'R': (232, 90, 60), 'F': (250, 200, 70), 'Y': (255, 224, 90), 'C': (96, 214, 230), 'G': (150, 154, 168), 'W': (236, 240, 248)}
+PAL['magi'].update({'P': (120, 70, 200), 'p': (170, 130, 240)}); PAL['dwarf'].update({'G': (150, 154, 168), 'F': (250, 200, 70)}); PAL['orc'].update({'W': (240, 240, 226)}); PAL['elf'].update({})
 PAL['dawnkin'].update({'R': (232, 90, 60)}); PAL['sandstrider'].update({'R': (214, 124, 70), 'W': (240, 226, 190)}); PAL['frostborn'].update({'W': (236, 240, 248)})
 
 # ---- hairstyles: two alternative heads per people, same grid so the tunic layer is shared. Variants 0..5 pick style v % 3 ----------------
-HOODED = ('deepwright', 'frostborn', 'sandstrider')
+HOODED = ('deepwright', 'frostborn', 'sandstrider', 'dwarf')
 def restyle(name, style):
     rows = [list(r) for r in ART[name].strip('\n').split('\n')]
     def put(y, x, ch, only='.'):  # y counted from the head top, like hrow

@@ -156,6 +156,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_TIDECALLER, "Tidecallers", 0, "Shore dwellers on stilts. Docks sooner and each brings triple the fish."},
      {TL_SPAWN, K_FROSTBORN, "Frostborn", 0, "Hardy northerners in fur hoods. Their food stores swell through the winter."},
      {TL_SPAWN, K_SANDSTRIDER, "Sandstriders", 0, "Desert nomads in turbans. Their caravans carry twice the goods."},
+     {TL_SPAWN, K_ELF, "Elves", 0, "Graceful, long-lived archers of the woods. Gifted at sorcery; their towers shoot half again as hard."},
+     {TL_SPAWN, K_DWARF, "Dwarves", 0, "Bearded miners and smiths of the hills. Their mines yield double and they prize mythril and adamantine."},
+     {TL_SPAWN, K_ORC, "Orcs", 0, "Green-skinned warbands. Breed fast, hit hard, start wars, and do not live long."},
+     {TL_SPAWN, K_MAGI, "Magi", 0, "A people of sorcerers in pointed hats. Their realms start with the first arcane arts and raise sorcerers in numbers."},
      {TL_POWER, P_DISCORD, "Discord", ICON_FLAG, "Click a realm: it goes to war with its nearest neighbour."},
      {TL_POWER, P_HARMONY, "Harmony", ICON_CHECK, "Click a realm: it makes peace with everyone."},
      {TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
@@ -908,14 +912,14 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                 }
                 if (pixelArt) { // hand-drawn pixel buildings: the sprite's foot sits on the bottom edge of the tile
                     const Village* pv = w.own[i] ? &w.villages[w.own[i] - 1] : nullptr;
-                    static const char* people[] = {"human", "mossborn", "cinderfolk", "deepwright", "dawnkin", "tidecaller", "frostborn", "sandstrider"};
-                    const int pk = pv ? std::clamp(int(pv->kind) - K_HUMAN, 0, 7) : 0;
+                    const char* const* people = nullptr; (void)people;
+                    const std::string pkey = peopleKey(pv ? pv->kind : K_HUMAN);
                     std::string nm;
                     switch (b) {
                         case B_HOUSE: // a young village lives in tents, a city in townhouses; the town between has the people's own house
-                            nm = pv && pv->tier == 0 && pv->pop < 14 && n < 0.5f ? "b_sky_tent" : pv && pv->tier == 2 && n < 0.6f ? std::string("b_sky_townhouse_") + people[pk] : std::string("b_house_") + people[pk];
+                            nm = pv && pv->tier == 0 && pv->pop < 14 && n < 0.5f ? "b_sky_tent" : pv && pv->tier == 2 && n < 0.6f ? std::string("b_sky_townhouse_") + pkey : std::string("b_house_") + pkey;
                             break;
-                        case B_HALL: nm = std::string("b_hall_") + people[pk]; break;
+                        case B_HALL: nm = std::string("b_hall_") + pkey; break;
                         case B_MILL: nm = (int(time * 3.f + n * 7.f) & 1) ? "b_mill_1" : "b_mill"; break;
                         case B_TOWER: nm = "b_tower"; break;
                         case B_DOCK: nm = "b_dock"; break;

@@ -367,7 +367,8 @@ put('tent', c)
 
 TOWN_PAL = {'human': dict(x=(214, 184, 140), w=(236, 218, 180)), 'mossborn': dict(x=(150, 170, 110), w=(190, 205, 150)), 'cinderfolk': dict(x=(170, 110, 96), w=(210, 150, 130)),
             'deepwright': dict(x=(120, 134, 160), w=(170, 184, 206)), 'dawnkin': dict(x=(236, 210, 130), w=(252, 236, 180)), 'tidecaller': dict(x=(130, 170, 190), w=(180, 214, 226)),
-            'frostborn': dict(x=(190, 210, 226), w=(232, 242, 250)), 'sandstrider': dict(x=(220, 186, 120), w=(244, 220, 160))}
+            'frostborn': dict(x=(190, 210, 226), w=(232, 242, 250)), 'sandstrider': dict(x=(220, 186, 120), w=(244, 220, 160)),
+            'elf': dict(x=(170, 200, 140), w=(222, 238, 196)), 'dwarf': dict(x=(160, 128, 100), w=(196, 168, 140)), 'orc': dict(x=(110, 128, 84), w=(150, 168, 112)), 'magi': dict(x=(170, 146, 214), w=(210, 190, 240))}
 for nm, pal in TOWN_PAL.items():
     c = Cv(16, 26)
     c.rect(1, 15, 14, 25, 'g'); c.rect(1, 15, 1, 25, 'j'); c.rect(14, 15, 14, 25, 'h')               # stone ground floor

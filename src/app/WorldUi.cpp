@@ -283,9 +283,8 @@ void cityWindow(World& w, float scale, uint16_t sel) {
     ImGui::Separator();
     std::map<int, int> counts;
     for (int i : v->blds) ++counts[w.bld[size_t(i)]];
-    static const char* people[] = {"human", "mossborn", "cinderfolk", "deepwright", "dawnkin", "tidecaller", "frostborn", "sandstrider"};
     struct Row { int b; const char* sprite; const char* name; };
-    const std::string house = std::string("b_house_") + people[std::clamp(int(v->kind) - K_HUMAN, 0, 7)];
+    const std::string house = std::string("b_house_") + peopleKey(v->kind);
     const Row rows[] = {{B_HOUSE, house.c_str(), "Houses"}, {B_FARM, "b_mill", "Farms"}, {B_MILL, "b_mill", "Mills"}, {B_TOWER, "b_tower", "Towers"}, {B_DOCK, "b_dock", "Docks"}, {B_MINE, "b_mine", "Mines"},
                         {B_LIBRARY, "b_library", "Libraries"}, {B_TEMPLE, "b_temple", "Temples"}, {B_MARKET, "b_market", "Markets"}, {B_WELL, "b_well", "Wells"}, {B_BARRACKS, "b_barracks", "Barracks"},
                         {B_INFIRM, "b_infirmary", "Infirmaries"}, {B_CWALL, "b_cwall_5", "Wall segments"}, {B_GATE, "b_gate_h_open", "Gates"}, {B_STATUE, "b_statue", "Statues"}};

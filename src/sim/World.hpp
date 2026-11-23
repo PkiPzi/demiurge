@@ -30,8 +30,15 @@ extern const TileDef kTiles[T_COUNT];
 
 enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_ANT, K_ANTSOLDIER, K_BROODMASS, K_MUTANT, K_ACIDBLOB, K_DRAGONEGG, K_DRAKE, K_LEVIATHAN, K_APE, K_BANDITLORD, K_FIREEL, K_STORMEL, K_SPECTRE,
     K_MIMIC, K_DUNEWYRM, K_NIMBUS, K_LODESTONE, K_FROSTWYRM, K_ROOTWALKER, K_BLASTBEETLE, K_LEECH, // the menagerie (Menagerie.cpp); at most 8 kinds fit under 64
-    K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_COUNT };
-constexpr uint64_t FOLK_MASK = ((1ull << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
+    K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_ELF, K_DWARF, K_ORC, K_MAGI, K_COUNT };
+// The key of each people, lower-case: sprite and building names (b_house_<key>) are built from it.
+inline const char* peopleKey(int kind) {
+    static const char* const keys[] = {"human", "mossborn", "cinderfolk", "deepwright", "dawnkin", "tidecaller", "frostborn", "sandstrider", "elf", "dwarf", "orc", "magi"};
+    const int i = kind - K_HUMAN;
+    return keys[i < 0 ? 0 : i > 11 ? 11 : i];
+}
+using KMask = unsigned __int128; // one bit per Kind: 128 bits, so there is room for more than 64 kinds
+constexpr KMask FOLK_MASK = ((KMask(1) << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
 enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK, B_CIRCLE, B_FORGE, B_ARCHIVE, B_SHRINE, B_SCAFFOLD, B_COUNT };
 enum BldWild : uint8_t { B_MOUND1 = 40, B_MOUND2, B_MOUND3, B_NEST }; // ant mound in three stages, and a dragon's nest (Beasts.cpp); a separate block so other building ids can keep appending above
@@ -52,7 +59,7 @@ struct KindDef {
     float metab;     // food lost per tick (food is 0..1)
     int breedCool;   // ticks between litters
     int crowd;       // stops breeding when this many of its kind are near
-    uint64_t prey;   // bit per Kind it hunts (64 bits: there are more than 32 kinds)
+    KMask prey;      // bit per Kind it hunts
     float meat;      // food a hunter gets from eating it
     bool flying = false; // crosses any terrain
 };
@@ -462,7 +469,7 @@ struct World {
     uint32_t nextId = 1;
     int pop[K_COUNT] = {};
     std::vector<int> subCount; // living members of each strain, recounted every tick
-    uint64_t seenKinds = 0; // bestiary: a bit per Kind that has ever lived in this world
+    KMask seenKinds = 0; // bestiary: a bit per Kind that has ever lived in this world
     long births[K_COUNT] = {}, deaths[K_COUNT] = {};
 
     World() { resetGenes(); }

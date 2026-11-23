@@ -504,7 +504,7 @@ static void questPass(World& w) {
             float hd = 80.f * 80.f;
             for (Creature& c : w.cr) {
                 static const uint64_t bosses = (1ull << K_TROLL) | (1ull << K_DRAGON) | (1ull << K_APE) | (1ull << K_BANDITLORD) | (1ull << K_FROSTWYRM) | (1ull << K_DUNEWYRM) | (1ull << K_DRAKE) | (1ull << K_NECROMANCER) | (1ull << K_EVILMAGE) | (1ull << K_LEECH);
-                if (c.dead || !(bosses >> c.kind & 1) || c.bound || targeted(A, -1, c.id)) continue;
+                if (c.dead || !(c.kind < 64 && (bosses >> c.kind & 1)) || c.bound || targeted(A, -1, c.id)) continue;
                 const float d = sq(c.x, c.y, bx, by_);
                 if (d < hd && base && walkable(*base, int(c.x), int(c.y))) hd = d, beast = &c;
             }

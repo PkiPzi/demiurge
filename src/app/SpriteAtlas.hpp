@@ -32,7 +32,7 @@ class SpriteAtlas {
 public:
     // Cells per kind and variant: 0 idle, 1 blink, 2-5 the four steps of a walk cycle. Kinds with a sprite sheet (tools/pixel_walk.py) or a vector
     // drawing have all six; other painted kinds have just the idle cell and are bent at run time instead.
-    static constexpr int CELL = 128, VARIANTS = 6, FRAMES = 6, COLS = 16, F_IDLE = 0, F_BLINK = 1, F_WALK = 2, MAXK = 64;
+    static constexpr int CELL = 128, VARIANTS = 6, FRAMES = 6, COLS = 16, F_IDLE = 0, F_BLINK = 1, F_WALK = 2, MAXK = 80;
     static SpriteAtlas& instance();
 
     void bake();                // render, filter and upload everything; needs a GL context and an ImGui context
