@@ -120,7 +120,7 @@ bool traitIconRow(const World&, CTraits traits, float scale) {
     return any;
 }
 
-void drawTraitEditor(World& w, bool& open, float scale, uint32_t selectedId, CTraits& brush, int target, int tab) {
+void drawCreatureTraitEditor(World& w, bool& open, float scale, uint32_t selectedId, CTraits& brush, int target, int tab) {
     static int mode = 0, cat = 0, kindPick = -1, strainPick = 0;
     static char search[40] = "";
     static bool applyMembers = true;
@@ -356,8 +356,7 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
             for (auto& c : w.cr)
                 if (c.sub == cur + 1) c.traits = addTraits(c.traits, sp.traits);
         }
-        ImGui::SameLine();
-        if (ImGui::Button(ICON_RANDOM "  Mutate")) sp.genes |= randomGene(w.rng, sp.genes);
+        if (ImGui::Button(ICON_RANDOM "  Mutate")) sp.genes = addGenes(sp.genes, randomGene(w.rng, sp.genes));
         ImGui::SetItemTooltip("Adds one random gene, like a mutation at breeding.");
         ImGui::SameLine();
         if (dissolveArm == cur) {
@@ -385,7 +384,7 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
                 if (kGenes[g].cat != c) continue;
                 if (n++ % cols) ImGui::SameLine(0, 6 * scale);
                 char nm[64];
-                if (card(kGenes[g].name, geneIconName(g, nm, sizeof nm), kGenes[g].name, kGenes[g].rarity, kGenes[g].good, (sp.genes >> g & 1) ? 2 : 0, cw, scale)) sp.genes ^= 1u << g;
+                if (card(kGenes[g].name, geneIconName(g, nm, sizeof nm), kGenes[g].name, kGenes[g].rarity, kGenes[g].good, (sp.genes >> g & 1) ? 2 : 0, cw, scale)) sp.genes = (sp.genes >> g & 1) ? (sp.genes & ~(1u << g)) : addGenes(sp.genes, 1u << g);
                 if (ImGui::IsItemHovered()) geneTip(g);
             }
             ImGui::Spacing();

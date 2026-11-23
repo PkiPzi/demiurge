@@ -11,3 +11,4 @@ All 26 creatures and peoples are hand-drawn pixel art (20 to 34 px, a few flat t
 - To add a creature: draw a grid and a palette in `pixel_art.py`, list it in `NAMES`, and map its kind in `spriteFile()` in `src/app/SpriteAtlas.cpp`.
 
 Older attempts are kept for reference: `assets/painted_old/` (AI-generated) and `tools/pixel_art_shapes.py` (shape-primitive pixel art).
+- `tools/pixel_menagerie.py` draws the eight menagerie creatures with a small shape canvas (ellipses, polygons, lines) plus hand touch-ups, and registers four power icons; the painted atlas uses one pose per kind, so a walk frame is left to the animation work.

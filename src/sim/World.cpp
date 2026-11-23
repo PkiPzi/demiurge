@@ -13,7 +13,7 @@ const char* const kStatusHelp[ST_COUNT] = {"Takes fire damage and spreads flames
 
 void World::hurt(Creature& v, float damage) {
     damage *= defMul(v);
-    v.hp -= v.st[ST_SHIELD] ? damage * 0.35f : damage;
+    v.hp -= (v.st[ST_SHIELD] ? damage * 0.35f : damage) * std::max(0.2f, 1.f - traitMod(v, MOD_DEF));
     v.st[ST_SLEEP] = 0;
 }
 
@@ -96,6 +96,18 @@ const KindDef kKinds[K_COUNT] = {
     {"Fire elemental", 255, 130, 40, 0.6f, 0.13f, 150, 300, 0, 16, D_NONE, false, 12, 0.f, 0, 0, 0, 0.f},
     {"Storm elemental", 150, 190, 255, 0.7f, 0.17f, 120, 300, 0, 14, D_NONE, false, 14, 0.f, 0, 0, 0, 0.f, true},
     {"Spectre", 170, 220, 230, 0.4f, 0.15f, 55, 1.4f, 0, 10, D_NONE, false, 10, 0.f, 0, 0, 0, 0.f},
+    // The menagerie (Menagerie.cpp): a mimic passes for a treasure chest until someone comes near; a dune wyrm burrows and erupts under its prey; a cloud spirit waters the dry land;
+    // a lodestone is a golem that eats ore; a frost wyrm freezes what it breathes on; a rootwalker plants forests; blast beetles explode; a mind leech rides its host and drives it mad.
+    {"Mimic", 150, 100, 56, 0.40f, 0.11f, 120, 200, 0, 24, D_PREDATOR, false, 6, 0.f, 0, 0, FOLK_MASK, 1.f},
+    {"Dune wyrm", 214, 174, 104, 0.8f, 0.14f, 520, 300, 8, 28, D_PREDATOR, false, 14, 0.f, 0, 0, FOLK_MASK | BIT(K_DEER) | BIT(K_BOAR) | BIT(K_SHEEP) | BIT(K_OSTRICH) | BIT(K_HYENA), 2.f},
+    {"Cloud spirit", 214, 226, 246, 0.34f, 0.07f, 40, 40, 1, 12, D_PREDATOR, false, 7, 0.f, 0, 0, 0, 0.f, true},
+    {"Lodestone", 120, 116, 130, 0.72f, 0.06f, 380, 600, 10, 20, D_PREDATOR, false, 12, 0.f, 0, 0,
+     BIT(K_DRAGON) | BIT(K_UNDEAD) | BIT(K_TROLL) | BIT(K_SERPENT) | BIT(K_DUNEWYRM) | BIT(K_FROSTWYRM) | BIT(K_MIMIC) | BIT(K_CRABZILLA) | BIT(K_BROODMASS) | BIT(K_MUTANT) | BIT(K_ACIDBLOB), 0.f},
+    {"Frost wyrm", 150, 210, 250, 0.85f, 0.17f, 360, 300, 10, 26, D_PREDATOR, false, 16, 0.f, 0, 0,
+     BIT(K_DEER) | BIT(K_BOAR) | BIT(K_WOLF) | BIT(K_BEAR) | BIT(K_SEAL) | BIT(K_PENGUIN) | BIT(K_SHEEP) | FOLK_MASK, 1.5f, true},
+    {"Rootwalker", 96, 140, 70, 0.75f, 0.05f, 520, 800, 20, 14, D_PREDATOR, false, 9, 0.f, 0, 0, 0, 0.f},
+    {"Blast beetle", 70, 76, 90, 0.2f, 0.13f, 14, 8, 1, 4, D_PREDATOR, false, 6, 0.f, 1500, 5, FOLK_MASK, 0.f},
+    {"Mind leech", 220, 120, 150, 0.14f, 0.12f, 12, 6, 1, 0, D_PREDATOR, false, 7, 0.f, 0, 0, FOLK_MASK, 0.f, true},
     // Peoples: fed from their village's stores, born in villages (cool/crowd unused).
     {"Human", 236, 196, 160, 0.36f, 0.11f, 30, 45, 5, 5, D_FOLK, false, 6, 1.f / 900, 0, 0, 0, 0.6f},
     {"Mossborn", 150, 210, 140, 0.34f, 0.12f, 32, 80, 7, 6, D_FOLK, false, 7, 1.f / 1100, 0, 0, 0, 0.6f},
@@ -228,7 +240,7 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
             x = bx, y = by;
         }
     }
-    if (wildlife) seedWildlife(), seedBeasts();
+    if (wildlife) seedWildlife(), seedBeasts(), seedMenagerie();
     for (auto& c : cr) ++pop[c.kind];
 }
 
@@ -362,7 +374,7 @@ void World::buildHash() {
     hostile.clear();
     for (size_t i = 0; i < cr.size(); ++i) {
         cellItems[fill[cell(cr[i])]++] = int(i);
-        if ((kinds[cr[i].kind].prey & FOLK_MASK) || cr[i].st[ST_OUTLAW]) hostile.push_back(int(i));
+        if (((kinds[cr[i].kind].prey & FOLK_MASK) && !disguised(cr[i])) || cr[i].st[ST_OUTLAW]) hostile.push_back(int(i));
     }
 }
 
@@ -452,7 +464,7 @@ void World::think(Creature& c) {
         float bd = k.sight * k.sight;
         forNear(c.x, c.y, k.sight, [&](Creature& o) {
             float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
-            if (o.dead || &o == &c) return;
+            if (o.dead || &o == &c || o.kind == K_LEECH) return; // a host never turns on its own parasite
             if (c.sick && d < 6 && !o.sick && !o.immune && (folk ? isFolk(o.kind) : o.kind == c.kind) && rng.chance(0.25f)) o.sick = 600;
             if (d < bd) bd = d, victim = &o;
         });
@@ -481,6 +493,7 @@ void World::think(Creature& c) {
         return;
     }
     if (isBeast(c.kind) && beastThink(c)) return;
+    if (isMenagerie(c.kind) && menagerieThink(c)) return;
     if (k.diet == D_GRAZER) {
         Creature* threat = nullptr;
         float bd = k.sight * k.sight;
@@ -687,8 +700,9 @@ void World::step() {
         if (c.st[ST_CURSE]) c.food -= k.metab * 0.5f; // the cursed starve faster and do not mend
         if (((tick + c.id) & 31) == 0) { // mood
             float target = 55.f + (c.food > 0.7f ? 12.f : c.food < 0.3f ? -22.f : 0.f) + (c.sick ? -18.f : 0.f) + (c.st[ST_BURN] ? -12.f : 0.f) + (c.st[ST_CURSE] ? -14.f : 0.f) +
-                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + joyMod(c) + (isFolk(c.kind) && kingdomOf(c) && (kingdoms[kingdomOf(c) - 1].customs & CU_FESTIVE) ? 10.f : 0.f);
+                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + joyMod(c) + traitMod(c, MOD_JOY); // realm, culture, faith and clan moods
             c.joy = uint8_t(std::clamp(float(c.joy) + (std::clamp(target, 0.f, 100.f) - float(c.joy)) * 0.15f, 0.f, 100.f));
+            traitCreatureStep(c);
         }
         if (tile[ti] == T_LAVA && !(c.traits & TR_LAVAWALK)) c.hp -= 25;
         if (tile[ti] == T_GLOW && c.hp < mh) c.hp += mh / 400;
@@ -783,12 +797,14 @@ void World::step() {
                 }
         }
         if (isBeast(c.kind)) beastStep(c);
+        if (isMenagerie(c.kind)) menagerieStep(c);
         if (((tick + c.id) & 7) == 0) think(c);
         if (k.diet != D_NONE || ((tick + c.id) & 1)) move(c); // fish are background life: half the steps
     }
     for (auto& c : cr) {
         deaths[c.kind] += c.dead;
         if (c.dead && c.kind == K_UFO && c.hp <= 0) crashUfo(c.x, c.y); // shot down: it leaves a wreck to salvage
+        if (c.dead && isMenagerie(c.kind)) menagerieDeath(c);
         if (c.dead && isFolk(c.kind)) {
             graves.push_back({c.x, c.y, tick});
             for (int slot = 0; slot < 2; ++slot) { // a great weapon or armour is kept for the next worthy owner

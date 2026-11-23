@@ -11,15 +11,6 @@
 
 namespace dm {
 
-const char* const kCultureTraitNames[CTRAITS] = {"Hearth-keepers", "Seafarers", "Lorekeepers", "Spear-proud", "Stone-singers", "Pilgrims", "Hospitable", "Feast-lovers", "Herb-wise", "Proud"};
-const char* const kCultureTraitHelp[CTRAITS] = {"Villages are a little more loyal; the bonfire is the heart of the home.", "Docks bring in more fish.", "Libraries write books faster and the realm learns.",
-                                                "Smiths forge better arms and the young take to the spear.", "Mines bring up more stone.", "Their temples and bonfires carry the faith and the culture further.",
-                                                "Strangers settle in easily: friction in a mixed realm is halved and newcomers assimilate quickly.", "Festivals are nearly twice as rich.",
-                                                "Healers among them cure sickness around the village.", "Slow to take up other ways, and a little more loyal for it."};
-const char* const kFaithTraitNames[FTRAITS] = {"Blessing of the Harvest", "Rain Prayer", "Martyrdom", "Healing Hands", "Sacred Texts", "Holy Ward"};
-const char* const kFaithTraitHelp[FTRAITS] = {"On the holy day fields yield a feast; farms give a little more all year.", "On the holy day a rain cloud is called over every village of the faith.",
-                                              "Followers fight without fear: war-weariness fades, and on the holy day the soldiers rage.", "Temples and shrines mend those who live near them; the holy day heals everyone.",
-                                              "The faith's scholars write faster and the realm learns; the holy day brings a revelation.", "Monsters near its temples and shrines are burned; the holy day shields the faithful."};
 const char* const kSeasonNames[4] = {"spring", "summer", "autumn", "winter"};
 const char* const kFestivalNames[4] = {"Seedtide", "Summer Games", "Harvest Home", "Lantern Night"};
 const char* const kBookTopicNames[BKT_COUNT] = {"Husbandry", "Warcraft", "Medicine", "Seafaring", "Mechanics", "Sorcery", "History", "Theology"};
@@ -53,8 +44,9 @@ uint16_t World::newCulture(uint8_t kind, uint16_t parent) {
         t = pc.eras.back();
         shiftOne(t, rng, -1);
         c.traits = pc.traits;
-        const uint16_t bit = uint16_t(1u << rng.below(CTRAITS));
-        c.traits = uint16_t(c.traits & bit && __builtin_popcount(c.traits) > 2 ? c.traits & ~bit : __builtin_popcount(c.traits) < 4 ? c.traits | bit : c.traits);
+        const uint64_t bit = 1ull << rng.below(CTRAITS);
+        if (c.traits & bit && __builtin_popcountll(c.traits) > 2) c.traits &= ~bit;
+        else if (__builtin_popcountll(c.traits) < 4) c.traits = rollTraits(TS_CULTURE, 1, c.traits);
         c.festSeason = rng.chance(0.5f) ? pc.festSeason : c.festSeason;
     } else {
         for (int i = 0; i < 10; ++i) {
@@ -62,7 +54,7 @@ uint16_t World::newCulture(uint8_t kind, uint16_t parent) {
             for (char* ch = t.syl[i]; *ch; ++ch) *ch = char(tolower(static_cast<unsigned char>(*ch)));
         }
         shiftOne(t, rng, -1), shiftOne(t, rng, -1);
-        for (int n = 2 + rng.below(3); n > 0 && __builtin_popcount(c.traits) < n;) c.traits |= uint16_t(1u << rng.below(CTRAITS));
+        c.traits = rollTraits(TS_CULTURE, 2 + rng.below(3));
     }
     c.eras.push_back(t), c.eraFrom.push_back(0);
     static const char* suffix[] = {"ish", "ic", "an", "ene", "ar", "ite"};
@@ -261,20 +253,16 @@ void World::cultureVillageStep(Village& v) {
     Kingdom& realm = kingdoms[v.kingdom - 1];
     const Culture* cu = v.culture && v.culture <= cultures.size() ? &cultures[v.culture - 1] : nullptr;
     const Religion* fa = v.faith && v.faith <= religions.size() ? &religions[v.faith - 1] : nullptr;
-    const uint16_t ct = cu ? cu->traits : 0;
-    const uint8_t ft = fa ? fa->traits : 0;
+    const uint64_t ct = cu ? cu->traits : 0;
+    const uint32_t ft = fa ? fa->traits : 0;
+    traitVillageStep(v); // the numeric effects of every trait of the realm, culture, faith and clans here
     if (v.festival) { // everyone is merrier while the festival lasts
         v.festival = uint16_t(v.festival > 32 ? v.festival - 32 : 0);
         v.loyalty = std::min(100.f, v.loyalty + 1.f);
         forNear(float(v.x), float(v.y), 9.f, [&](Creature& o) { if (!o.dead && o.village == v.id) o.joy = uint8_t(std::min(100, o.joy + 3)); });
     }
     // culture traits
-    if (ct & CT_HEARTH) v.loyalty = std::min(100.f, v.loyalty + 0.25f);
-    if (ct & CT_PROUD) v.loyalty = std::min(100.f, v.loyalty + 0.15f);
-    if (ct & CT_SEAFARERS) v.food += 0.2f * float(v.docks);
-    if (ct & CT_LOREKEEPERS) realm.lore += 0.3f;
-    if (ct & CT_MARTIAL) v.arms = std::min(60.f, v.arms + 0.1f);
-    if (ct & CT_CRAFT) v.stone += 0.08f * float(1 + v.mines);
+    // culture traits with numbers (loyalty, fish, learning, arms, stone) are applied by traitVillageStep
     if (ct & CT_HERBWISE) forNear(float(v.x), float(v.y), 6.f, [&](Creature& o) { if (!o.dead && o.village == v.id) o.sick = uint16_t(std::max(0, int(o.sick) - 40)); });
     // friction: a village whose people differ from the realm's main culture chafes
     if (const uint16_t main = realmCulture(v.kingdom); main && cu && v.culture != main) {
@@ -307,6 +295,7 @@ void World::cultureVillageStep(Village& v) {
 // ---- the quarter days -------------------------------------------------------------------------------------------------------------------------------
 
 void World::cultureStep() {
+    if (tick % 32 == 0) refreshMods(); // the realms' cached trait effects
     if (tick % 64 == 0) // anyone who has settled but never been given a culture takes their village's
         for (Creature& c : cr)
             if (!c.cult && c.village && isFolk(c.kind) && !c.dead)
@@ -352,7 +341,7 @@ void World::cultureStep() {
             if (v.alive && !v.planned && v.faith == fid) pop += v.pop, holyDayFor(v, religions[ri]);
         int first = 0;
         while (first < FTRAITS && !(religions[ri].traits >> first & 1)) ++first;
-        if (pop >= 20 && rng.chance(0.25f)) addLog("Followers of the " + religions[ri].name + " kept the " + (first < FTRAITS ? kFaithTraitNames[first] : "holy day") + (count > 1 ? " in " + std::to_string(count) + " villages" : " in " + big->name), float(big->x), float(big->y));
+        if (pop >= 20 && rng.chance(0.25f)) addLog("Followers of the " + religions[ri].name + " kept the " + (first < FTRAITS ? traitInfo(TS_FAITH, first).name : "holy day") + (count > 1 ? " in " + std::to_string(count) + " villages" : " in " + big->name), float(big->x), float(big->y));
     }
     // spread: twice a year, culture and faith pass between neighbouring villages of the same people (faith crosses peoples)
     if (q == 1 || q == 3) {
@@ -366,7 +355,7 @@ void World::cultureStep() {
             const Village& v = villages[i];
             if (!v.alive || v.planned) continue;
             const int fire = buildingsOf(v, B_BONFIRE) > 0, temple = buildingsOf(v, B_TEMPLE) > 0, shrine = buildingsOf(v, B_SHRINE) > 0, lib = buildingsOf(v, B_LIBRARY) > 0;
-            const uint16_t ct = v.culture && v.culture <= cultures.size() ? cultures[v.culture - 1].traits : 0;
+            const uint64_t ct = v.culture && v.culture <= cultures.size() ? cultures[v.culture - 1].traits : 0;
             const float pilgrim = ct & CT_PILGRIMS ? 1.4f : 1.f;
             weight[i] = std::sqrt(float(v.pop + 1)) * (1.f + 0.8f * float(fire) + 1.2f * float(temple) + 0.6f * float(shrine) + 0.4f * float(lib)) * pilgrim;
             faithWeight[i] = std::sqrt(float(v.pop + 1)) * (temple ? 3.f : shrine ? 1.2f : 0.25f) * pilgrim * (1.f + 0.15f * float(v.faith && v.faith < bookCount.size() ? std::min(bookCount[v.faith], 6) : 0));
@@ -376,7 +365,7 @@ void World::cultureStep() {
         for (size_t i = 0; i < V; ++i) {
             const Village& v = villages[i];
             if (!v.alive || v.planned) continue;
-            const uint16_t ct = v.culture && v.culture <= cultures.size() ? cultures[v.culture - 1].traits : 0;
+            const uint64_t ct = v.culture && v.culture <= cultures.size() ? cultures[v.culture - 1].traits : 0;
             std::vector<std::pair<uint16_t, float>> cs, fs; // culture and faith -> the pull on this village
             auto add = [](std::vector<std::pair<uint16_t, float>>& m, uint16_t key, float w) {
                 for (auto& e : m)

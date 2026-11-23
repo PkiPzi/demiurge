@@ -80,7 +80,7 @@ void World::maybeBranch(Creature& kid, const Creature& parent) {
             for (int i = 0; i < GENES; ++i)
                 if (g >> i & 1) bits[n++] = i;
             g &= ~(1u << bits[rng.below(n)]);
-        } else g |= randomGene(rng, g);
+        } else g = addGenes(g, randomGene(rng, g));
         if (g == ps.genes) return;
         const int i = strainFrom(parent, g, ps.traits);
         if (!i) return;

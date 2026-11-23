@@ -124,6 +124,14 @@ uint64_t impliedTraits(uint32_t genes) {
     return t;
 }
 
+uint32_t addGenes(uint32_t have, uint32_t add) {
+    static const uint32_t pairs[][2] = {{GN_FECUND, GN_LOWFERT}, {GN_LONG, GN_SHORT}, {GN_HERB, GN_CARN}, {GN_HERB, GN_OMNI}, {GN_CARN, GN_OMNI}, {GN_AGGRO, GN_DOCILE}, {GN_HERD, GN_SOLITARY}};
+    uint32_t g = have | add;
+    for (auto& p : pairs)
+        if ((g & p[0]) && (g & p[1])) g &= ~((add & p[0]) ? p[1] : (add & p[1]) ? p[0] : p[1]);
+    return g;
+}
+
 CTraits addTraits(CTraits have, CTraits add) {
     // Contradictions: where both are present the newly added one wins (or, if neither is new, the second of the pair goes).
     static const CTraits pairs[][2] = {

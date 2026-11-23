@@ -40,36 +40,18 @@ std::string World::makeName(int kind, uint16_t culture) {
 const char* const kCreedNames[CREEDS] = {"Harvest Rites", "War Cult", "Tide Faith", "Scholars' Way", "Mercy"};
 const char* const kCreedHelp[CREEDS] = {"Farms bring in a fifth more food.", "Fighters hit a fifth harder.", "Docks bring in half again as much fish.",
                                         "The realm learns a third faster.", "The realm is far slower to start wars."};
-const char* const kCustomNames[CUSTOMS] = {"Close Quarters", "Wide Hearths", "Tower Lovers", "Diplomat's Seat", "Elder's Seat", "Young Blood", "Expansionists", "Attentive Readers", "Iron Discipline", "Stonewrights", "Serenity", "Festive Spirit", "Statue Lovers"};
-const char* const kCustomHelp[CUSTOMS] = {"Half as many houses again fit in each settlement.", "Settlements hold a fifth fewer houses, but their people live well: extra food.",
-                                          "Two more watch towers per settlement.", "The most gifted talker among the adults is crowned.", "The oldest adult is crowned.",
-                                          "The youngest adult is crowned.", "Settlers go out twice as often.", "The realm learns half again as fast.",
-                                          "More of the people take up arms in a war.", "Mines bring up half again as much stone.",
-                                          "The realm rarely starts wars.", "Everyone in the realm is a little happier.", "Kings are honoured with statues when they die, and statues are worth double."};
 const char* const kPlanNames[PLANS] = {"Free-growing", "Grid", "Rows", "Rings", "Cross", "Diagonals"};
 const char* const kCallingNames[CL_COUNT] = {"", "Lightweaver", "Emberist", "Wildkeeper", "Seer", "Stormcaller", "Warden"};
 const char* const kCallingHelp[CL_COUNT] = {"", "Mends everyone nearby, of any people, and cures sickness.", "Burns monsters that come near with fire.",
                                             "Wakes the land: grass thickens and meadows grow into forest around them.", "Adds to the realm's learning.",
                                             "Calls lightning down on the realm's foes, in chains.", "Shields the realm's fighters and sends monsters away."};
-uint16_t World::rollCustoms(uint16_t inherited) {
-    uint16_t m = inherited;
-    if (m) { // a breakaway realm keeps its parent's ways, now and then swapping one
-        if (rng.chance(0.25f)) m = uint16_t(m ^ (1u << rng.below(CUSTOMS)));
-        return m;
-    }
-    for (int n = 1 + rng.below(2); n > 0; --n) {
-        const uint16_t bit = uint16_t(1u << rng.below(CUSTOMS));
-        if (!(bit & CU_SUCCESSION && m & CU_SUCCESSION)) m |= bit;
-    }
-    return m;
-}
 const char* const kAgeNames[4] = {"Stone Age", "Bronze Age", "Iron Age", "Steel Age"};
 static const char* kTitles[] = {"King", "Elder", "Warlord", "Thane", "Luminary", "Captain", "Jarl", "Emir"};
 
 void World::crown(Creature& c) {
     Kingdom* k = kingdom(kingdomOf(c));
     if (!k || !isFolk(c.kind)) return;
-    k->king = c.id, k->kingName = std::string(kTitles[c.kind - K_HUMAN]) + " " + nameOf(c), k->dip = c.dip;
+    k->king = c.id, k->royal = c.fam, k->kingName = std::string(kTitles[c.kind - K_HUMAN]) + " " + nameOf(c), k->dip = c.dip;
 }
 
 Kingdom* World::secede(Village& rebel, int radius) {
@@ -83,7 +65,7 @@ Kingdom* World::secede(Village& rebel, int radius) {
     nk.id = uint16_t(kingdoms.size() + 1), nk.kind = rebel.kind, nk.founded = tick;
     nk.creed = rng.chance(0.3f) ? uint8_t(rng.below(CREEDS)) : k.creed; // a schism now and then
     nk.faith = nk.creed == k.creed ? k.faith : newReligion(nk.creed);
-    nk.customs = rollCustoms(k.customs ? k.customs : uint16_t(CU_CLOSE)), nk.plan = rng.chance(0.2f) ? uint8_t(rng.below(PLANS)) : k.plan, nk.focus = k.focus, nk.tech = k.tech, nk.arcana = k.arcana, nk.alien = k.alien, nk.techPts = k.techPts * 0.5f, nk.arcPts = k.arcPts * 0.5f;
+    nk.customs = rollCustoms(k.customs ? k.customs : uint64_t(CU_CLOSE)), nk.plan = rng.chance(0.2f) ? uint8_t(rng.below(PLANS)) : k.plan, nk.focus = k.focus, nk.tech = k.tech, nk.arcana = k.arcana, nk.alien = k.alien, nk.techPts = k.techPts * 0.5f, nk.arcPts = k.arcPts * 0.5f;
     nk.age = k.age, nk.lore = k.lore * 0.5f; // rebels keep what their old realm had learned
     const uint8_t* col = kRealmColors[kingdoms.size() % 12];
     nk.r = col[0], nk.g = col[1], nk.b = col[2];
@@ -263,7 +245,7 @@ bool World::place(Village& v, Bld b) {
         int i = idx(x, y);
         Tile t = Tile(tile[i]);
         if (bld[i] || fire[i] || (own[i] && own[i] != v.id) || v.d(x, y) == 0xFFFF) continue;
-        if (n < 26 && b != B_FARM && b != B_DOCK && b != B_MINE && !fitsPlan(kingdoms[v.kingdom - 1].plan, x - v.x, y - v.y)) continue; // the last tries ignore the plan, so a cramped town still grows
+        if (n < 26 && b != B_FARM && b != B_DOCK && b != B_MINE && !fitsPlan(planOf(kingdoms[v.kingdom - 1]), x - v.x, y - v.y)) continue; // the last tries ignore the plan, so a cramped town still grows
         if (b == B_FARM ? t != T_GRASS : b == B_MINE ? t != T_HILL : (t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN || t == T_WALL)) continue;
         if (b == B_DOCK) { // a dock stands on the shore
             bool shore = false;
@@ -304,8 +286,8 @@ void World::stepVillage(Village& v) {
     const FolkDef& f = kFolk[v.kind - K_HUMAN];
     const int room = 5 + v.houses * 4;
     static const int capBase[] = {8, 14, 22}; // houses a village, town and city can hold: about 37, 61 and 93 people
-    const uint16_t cu = kingdoms[v.kingdom - 1].customs;
-    const int capN = cu & CU_CLOSE ? 3 : cu & CU_SPACIOUS ? 4 : 1, capD = cu & CU_CLOSE ? 2 : cu & CU_SPACIOUS ? 5 : 1; // x1.5, x0.8 or x1
+    const uint64_t cu = kingdoms[v.kingdom - 1].customs;
+    const int capN = int(100.f * std::max(0.3f, 1.f + v.fx[MOD_HOUSE])), capD = 100; // Close Quarters x1.5, Wide Hearths x0.8, ... (Traits.hpp)
     const int civic = 2 * v.temples + 3 * std::min(1, v.wells) + 3 * std::min(2, v.statues) + std::min(3, v.dummies); // wiki: temples, wells, statues and dummies all make room for more houses
     const int cap[] = {capBase[0] * capN / capD + civic, capBase[1] * capN / capD + civic, capBase[2] * capN / capD + civic};
     if (v.tier < 2 && v.houses >= cap[v.tier] && v.stone >= (v.tier ? 80 : 30)) { // quarried stone turns a village into a town
@@ -410,7 +392,7 @@ void World::stepVillage(Village& v) {
         }
     }
     v.food += 0.25f * float(v.markets) + (v.stockpiles ? 0.02f * float(v.pop) : 0.f); // traders bring goods; a stockpile wastes less
-    if (v.libraries && v.pop >= 6 && rng.chance(0.02f * (v.culture && (cultures[v.culture - 1].traits & CT_LOREKEEPERS) ? 1.7f : 1.f) * (v.faith && (religions[v.faith - 1].traits & FT_TEXTS) ? 1.3f : 1.f))) writeBook(v); // a scholar finishes a book
+    if (v.libraries && v.pop >= 6 && rng.chance(0.02f * std::max(0.2f, 1.f + v.fx[MOD_BOOK]))) writeBook(v); // a scholar finishes a book
     if (!v.libraries && v.books > 0) loseBooks(v, true); // the library is gone, and the books with it
     realm.lore += 0.04f * float(v.books); // learning accumulates
     for (int i : v.blds)
@@ -426,8 +408,7 @@ void World::stepVillage(Village& v) {
     // Armoury: smiths turn spare stone and wood into arms; a village at war wears them out.
     if ((v.mines || v.tier) && v.stone > 25 && v.wood > 20) v.stone -= 0.6f, v.wood -= 0.6f, v.arms = std::min(60.f, v.arms + 0.4f * float(v.mines + v.tier));
     if (v.attack) v.arms = std::max(0.f, v.arms - 0.5f);
-    if (cu & CU_SPACIOUS) v.food += 0.05f * float(v.pop);
-    v.food += (tides ? 0.75f : 0.25f) * (kingdoms[v.kingdom - 1].creed == 2 ? 1.5f : 1.f) * v.docks, v.stone += 0.15f * v.mines * (cu & CU_MASONS ? 1.5f : 1.f);
+    v.food += (tides ? 0.75f : 0.25f) * (kingdoms[v.kingdom - 1].creed == 2 ? 1.5f : 1.f) * v.docks, v.stone += 0.15f * v.mines;
     // Livestock: farms draw sheep and chickens to graze nearby, and the flock adds to the stores.
     int sheep = 0, hens = 0;
     for (auto& o : cr)
@@ -506,14 +487,14 @@ void World::stepVillage(Village& v) {
             if (!(isFolk(o.kind) ? atWar(v.kingdom, kingdomOf(o)) : isMonster(o.kind))) continue;
             for (int i : v.blds)
                 if (bld[i] == B_TOWER && std::hypot(o.x - i % W, o.y - i / W) < 7) {
-                    o.hp -= 8 + 4 * kingdoms[v.kingdom - 1].age, --shots;
+                    o.hp -= (8 + 4 * kingdoms[v.kingdom - 1].age) * (1.f + v.fx[MOD_TOWER]), --shots;
                     addFx(FX_BLAST, o.x, o.y, 0.7f);
                     break;
                 }
         }
     }
     if (rules.civBabies && roomForPeople() && v.pop < room && v.adults >= 2 && v.food > v.pop * 1.2f + 3 &&
-        tick - v.lastBirth >= f.birthEvery * 2 / std::max(1, v.adults / 8)) {
+        tick - v.lastBirth >= int64_t(float(f.birthEvery * 2 / std::max(1, v.adults / 8)) / std::max(0.3f, 1.f + v.fx[MOD_GROW]))) {
         if (Creature* c = spawn(Kind(v.kind), v.x + 0.5f, v.y + 0.5f, false)) {
             c->village = v.id, c->cult = v.culture, v.food -= 3, v.lastBirth = tick, ++births[v.kind];
             uint16_t pa = 0, pb = 0, fa = 0; // two villagers picked at random are the parents
@@ -528,11 +509,11 @@ void World::stepVillage(Village& v) {
             }
             if (ia) lineage.push_back({c->id, ia, ib, v.culture});
             c->traits = addTraits(inherit(pa, pb), kindTraits[c->kind]), c->hp = maxHp(*c);
-            if (fa) c->fam = fa;
+            if (fa) c->fam = fa, clanBirth(*c);
         }
     }
 
-    if (rules.settling && v.pop >= 28 && v.adults >= 14 && tick - v.lastSettle > (kingdoms[v.kingdom - 1].customs & CU_EXPAND ? 5 * YEAR / 2 : 5 * YEAR)) {
+    if (rules.settling && v.pop >= 28 && v.adults >= 14 && tick - v.lastSettle > int(float(5 * YEAR) / std::max(0.3f, 1.f + v.fx[MOD_SETTLE]))) {
         v.lastSettle = tick;
         int sx = -1, sy = -1;
         for (int n = 0; n < 60; ++n) {
@@ -603,20 +584,17 @@ void World::diplomacy() {
         uint16_t kid = isFolk(c.kind) ? kingdomOf(c) : 0;
         if (!kid || c.age < kinds[c.kind].adultAge) continue;
         if (c.id == kingdoms[kid - 1].king) reigning[kid] = true;
-        const uint16_t cu = kingdoms[kid - 1].customs;
-        auto better = [&](const Creature& a, const Creature& b) { // is a a better ruler than b under this realm's customs?
-            if (cu & CU_DIPLOMAT) return a.dip != b.dip ? a.dip > b.dip : a.id < b.id;
-            if (cu & CU_ELDER) return a.age != b.age ? a.age > b.age : a.id < b.id;
-            if (cu & CU_YOUTH) return a.age != b.age ? a.age < b.age : a.id < b.id;
-            return a.kills != b.kills ? a.kills > b.kills : a.age > b.age;
-        };
-        if (!best[kid] || better(c, *best[kid])) best[kid] = &c;
+        if (!best[kid] || betterRuler(kingdoms[kid - 1].customs, c, *best[kid], kingdoms[kid - 1].royal)) best[kid] = &c; // by the realm's succession custom; a royal clan's adults come first
     }
     for (auto& k : kingdoms) {
         if (!k.alive || reigning[k.id] || !best[k.id]) continue;
         std::string heir = std::string(kTitles[best[k.id]->kind - K_HUMAN]) + " " + nameOf(*best[k.id]);
         if (k.king) addLog(k.kingName + " of " + k.name + " died; " + heir + " now rules", 0, 0);
         k.king = best[k.id]->id, k.kingName = heir, k.dip = best[k.id]->dip;
+        if (const uint16_t fam = best[k.id]->fam; fam && fam <= families.size() && k.royal != fam) { // a new house takes the crown
+            if (k.royal) addLog("House " + families[fam - 1].name + " now holds the crown of " + k.name, 0, 0);
+            k.royal = fam;
+        }
     }
     auto reachable = [](const Village& from, const Village& to) { return to.d(from.x, from.y) != 0xFFFF; };
     for (size_t ki = 0, kn = kingdoms.size(); ki < kn; ++ki) { // by index: a rebellion adds a kingdom
@@ -641,7 +619,7 @@ void World::diplomacy() {
                 }
             }
         }
-        k.lore += k.pop * 0.5f * (k.creed == 3 ? 1.35f : 1.f) * (k.customs & CU_READERS ? 1.5f : 1.f);
+        k.lore += k.pop * 0.5f * (k.creed == 3 ? 1.35f : 1.f);
         static const float need[] = {400, 2000, 6000};
         if (k.age < 3 && k.lore >= need[k.age]) ++k.age, addLog(k.name + " entered the " + kAgeNames[k.age], 0, 0);
         for (size_t i = k.allies.size(); i-- > 0;) { // alliances end in a quarrel, or quietly
@@ -708,7 +686,7 @@ void World::diplomacy() {
                     }
             }
         }
-        if (!rules.war || !k.wars.empty() || k.pop < 12 || !rng.chance(aggression[k.kind - K_HUMAN] * (k.creed == 4 ? 0.4f : 1.f) * (k.customs & CU_SERENE ? 0.25f : 1.f) * (1.4f - float(k.dip) / 100.f))) continue;
+        if (!rules.war || !k.wars.empty() || k.pop < 12 || !rng.chance(aggression[k.kind - K_HUMAN] * (k.creed == 4 ? 0.4f : 1.f) * std::max(0.05f, 1.f + k.fx[MOD_WAR]) * (1.4f - float(k.dip) / 100.f))) continue;
         if (const Village* target = neighbour([&](uint16_t o) { return !allied(k.id, o) && k.overlord != o && kingdoms[o - 1].overlord != k.id; })) {
             const uint16_t foe = target->kingdom;
             if (rules.diplomacy && rules.plots) { // war is plotted first
@@ -971,7 +949,7 @@ void World::thinkFolk(Creature& c) {
         c.job = J_HOME;
         return;
     }
-    if (rules.armies && v->attack && (c.id % 5 < (kingdoms[v->kingdom - 1].customs & CU_DRILL ? 3u : 2u) + (v->barracks ? 1u : 0u) || (c.traits & TR_FIERCE)) && !has(c, TR_GENTLE | TR_PEACEFUL | TR_PACIFIST) && v->pop >= 6) {
+    if (rules.armies && v->attack && (c.id % 100 < unsigned(100.f * std::clamp(0.4f + (v->barracks ? 0.2f : 0.f) + v->fx[MOD_ARMY], 0.1f, 1.f)) || (c.traits & TR_FIERCE)) && !has(c, TR_GENTLE | TR_PEACEFUL | TR_PACIFIST) && v->pop >= 6) {
         c.job = J_SOLDIER;
         return;
     }
@@ -1026,19 +1004,20 @@ uint16_t World::newReligion(uint8_t creed, uint16_t parent) {
         {"Rite of the ", "Golden ", "Green ", "Ripening "}, {"Cult of the ", "Red ", "Iron ", "Crowned "},
         {"Faith of the ", "Salt ", "Deep ", "Grey "}, {"Way of the ", "Open ", "Silver ", "Quiet "}, {"Vigil of the ", "Gentle ", "Pale ", "Healing "}};
     static const char* noun[CREEDS][3] = {{"Sheaf", "Field", "Furrow"}, {"Blade", "Banner", "Wolf"}, {"Tide", "Wave", "Gull"}, {"Book", "Lamp", "Mind"}, {"Hand", "Dove", "Lantern"}};
-    static const uint8_t favoured[CREEDS] = {FT_HARVEST, FT_MARTYR, FT_RAIN, FT_TEXTS, FT_HEALING}; // what each creed's faiths tend to bless
+    static const uint32_t favoured[CREEDS] = {FT_HARVEST, FT_MARTYR, FT_RAIN, FT_TEXTS, FT_HEALING}; // what each creed's faiths tend to bless
     const int c = creed % CREEDS;
     Religion r;
     r.creed = uint8_t(c), r.parent = parent;
     r.name = std::string(pat[c][0]) + pat[c][1 + rng.below(3)] + noun[c][rng.below(3)];
     if (parent && parent <= religions.size()) { // a schism keeps its parent's blessings, with one swapped
         r.traits = religions[parent - 1].traits;
-        const uint8_t bit = uint8_t(1u << rng.below(FTRAITS));
-        r.traits = uint8_t(r.traits & bit && (r.traits & ~bit) ? r.traits & ~bit : r.traits | bit);
+        const uint32_t bit = 1u << rng.below(FTRAITS);
+        if (r.traits & bit && (r.traits & ~bit)) r.traits &= ~bit;
+        else r.traits = uint32_t(rollTraits(TS_FAITH, 1, r.traits));
         r.name = (rng.chance(0.5f) ? "New " : "Reformed ") + r.name;
     } else {
-        r.traits = rng.chance(0.6f) ? favoured[c] : uint8_t(1u << rng.below(FTRAITS));
-        if (rng.chance(0.35f)) r.traits |= uint8_t(1u << rng.below(FTRAITS));
+        r.traits = rng.chance(0.6f) ? favoured[c] : uint32_t(1u << rng.below(FTRAITS));
+        if (rng.chance(0.35f)) r.traits = uint32_t(rollTraits(TS_FAITH, 1, r.traits));
     }
     r.holy = uint8_t(rng.below(4));
     if (religions.size() >= 300) return uint16_t(religions.size()); // too many faiths: reuse the newest
@@ -1063,10 +1042,17 @@ void World::yearlyRecords() {
     for (auto& f : families) {
         const bool was = f.clan;
         f.clan = f.members >= (was ? 6 : 10);
-        if (f.clan && !was) addLog("House " + f.name + " has grown into a clan of " + std::to_string(f.members), 0, 0);
+        if (f.clan && !was) {
+            if (!f.traits) f.traits = uint32_t(rollTraits(TS_CLAN, rng.chance(0.3f) ? 2 : 1)); // a clan is known for something
+            std::string known;
+            for (int t = 0; t < KTRAITS; ++t)
+                if (f.traits >> t & 1) known += (known.empty() ? " (" : " and ") + std::string(traitInfo(TS_CLAN, t).name);
+            addLog("House " + f.name + " has grown into a clan of " + std::to_string(f.members) + (known.empty() ? "" : known + ")"), 0, 0);
+        }
     }
     for (auto& k : kingdoms)
         if (k.alive && k.faith && k.faith <= religions.size()) religions[k.faith - 1].followers += k.pop;
+    clanElections();
 }
 
 } // namespace dm

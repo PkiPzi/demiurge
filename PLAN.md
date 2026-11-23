@@ -46,6 +46,7 @@ Goal: the WorldBox genre's depth, done better, with original names, art and crea
 - [x] Scenery atlas: trees, peaks, cacti baked with the same painterly filter
 - [x] Procedural sound, terrain undo, Flood disaster, royal marriages, achievements
 - [x] Buildings painted the same way; inspector portrait; Frostborn and Sandstriders (8 peoples, save v9)
+- [x] Menagerie (`src/sim/Menagerie.cpp`, `tools/pixel_menagerie.py`): 8 new kinds `K_MIMIC..K_LEECH` (K_COUNT 63, the 64-bit masks leave room for one more) with their own behaviours (sleeping chest, burrowing worm, watering cloud, ore-eating golem, frost-breathing flyer, forest-planting tree, chain-exploding beetle, host-riding parasite), wildlife seeding, pixel art and four creature powers (Tame, Spawn horde, Evolution, Egg storm) with icons; save v39
 - [ ] Next: sound polish after a listen; tribute; quests; paint mills, towers, docks, mines
 
 ## Wiki-inspired pass (2026-11-22)
@@ -89,3 +90,5 @@ Source of ideas: the public Worldbox wiki index (statuses, happiness, economy, e
 - [x] Colonies, bosses and ecology (`Beasts.cpp`, `pixel_beasts.py`): ant mounds (3 stages) with workers and swarming soldiers, brood mass + mutants, acid blob, dragon nest/egg/drake/dragon life cycle, leviathan, giant ape, bandit lord; `B_MOUND1..B_NEST` in their own enum block; seeded in new worlds; save v34
 - [ ] Next: more wiki ideas (creature discovery, plots, subspecies traits, more culture traits)
 - [x] Sorcery doctrine (`src/sim/Arcane.cpp`, `Arcane.hpp`; art in `tools/pixel_arcane.py`): callings Stormcaller and Warden; 15 spells with cooldowns and FX (`sorcerersAct`); runes on kit (`Creature::rune/arune`, `runeStrike`); forge, summoning circle, arcane archive buildings (`arcaneBuild`); bound Fire/Storm elementals and Spectres (`Creature::bound`, `thinkBound`); great rituals (`greatRitual`, `Kingdom::ritualTick`); Rune storm and Summon circle powers; save v34
+- [x] Trait editor: ~107 traits in four sets (realm customs uint64, culture uint64, clan and faith uint32) in one X-macro catalogue with category, rarity, exclusive groups and `Mods` effects; clan traits, chiefs, royal houses, heirs; Trait editor window; Whisper realm/culture/clan/faith powers; icons generated from the catalogue; save v40
+- [x] Gene editing pass: 64 creature traits (`CreatureTraits.cpp`; rarity and category; specials in `GeneFx.cpp`), 31 strain genes with real effects (diet, habitat, body, life, metamorphosis), strain drift at breeding, `World::newStrain/strainFrom/removeStrain`, species-wide trait edits (`kindTraits`), Creature trait editor and Subspecies editor (`GeneUi.cpp`), five gene powers with icons, procedural trait and gene icons in `tools/pixel_icons.py` (read from the tables), selftest coverage; save v41

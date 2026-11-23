@@ -83,6 +83,8 @@ CTraits addTraits(CTraits have, CTraits add);
 CTraits randomTrait(Rng& rng, int mode = 0);
 uint32_t randomGene(Rng& rng, uint32_t notHave = 0);
 uint64_t impliedTraits(uint32_t genes);
+// Add genes; contradictory ones (long and short lifespan, herbivore and carnivore...) are resolved in favour of the new one.
+uint32_t addGenes(uint32_t have, uint32_t add);
 inline int traitIndex(CTraits bit) { return __builtin_ctzll(bit); }
 // "+25% health, -10% speed": what a trait or gene's multipliers amount to, for tooltips.
 const char* describeMods(const CrMods& m, char* buf, int n);
