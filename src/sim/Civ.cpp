@@ -759,6 +759,7 @@ void World::thinkFolk(Creature& c) {
         else roam(8);
         return;
     }
+    if (!adv.pmap.empty() && adventureThink(c)) return; // on an expedition (or a wandering merchant): steered by Adventure.cpp
     if (!v) c.sail = false; // the colony it sailed for is gone
     if (!c.sail && !passable(k, c.x, c.y)) {
         c.hp -= maxHp(c) * 0.05f, c.follow = 0;

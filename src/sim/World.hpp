@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/Random.hpp"
+#include "sim/Adventure.hpp"
 #include "sim/Arcane.hpp"
 #include "sim/Extras.hpp"
 #include "sim/Traits.hpp"
@@ -318,7 +319,8 @@ enum Power : uint8_t {
     P_LIGHTNING, P_FIRE, P_RAIN, P_BLESS, P_PLAGUE, P_MADNESS, P_SMITE,
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
     P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_CRASH, P_RUNESTORM, P_CIRCLE, P_SHIPWRECK, P_WHIRLPOOL, P_PROPHET, P_FESTIVAL, P_TOME, P_BABEL, P_TAME, P_HORDE, P_EVOLVE, P_EGGSTORM,
-    P_WHISPER_REALM, P_WHISPER_CULTURE, P_WHISPER_CLAN, P_WHISPER_FAITH, P_COUNT
+    P_WHISPER_REALM, P_WHISPER_CULTURE, P_WHISPER_CLAN, P_WHISPER_FAITH,
+    P_RAISERUIN, P_PLANTTREASURE, P_WANDERHERO, P_CURSESITE, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
 extern const char* const kAgeNames[4];
@@ -370,6 +372,7 @@ struct Rules {
     int gaia = 1;      // Gaia's covenant: 0 spares the land from explosions, fire and disasters, 1 normal, 2 amplified
     // World and civilisation (Extras.hpp)
     bool weather = true, hardWinters = true, wildPlagues = true, roads = true, cityWalls = true, refugees = true, marriage = true;
+    bool mysteries = true; // adventure layer (Adventure.cpp): strange events that open ruins and send merchants
 };
 
 struct LawDef { // one switch in the world-laws window
@@ -577,6 +580,16 @@ struct World {
     void menageriePower(Power p, int cx, int cy, int r); // tame, horde, evolution, egg storm
     bool disguised(const Creature& c) const { return c.kind == K_MIMIC && c.cool == 0; } // a sleeping mimic passes for a chest: villagers do not hunt it
     void spawnWildAnimal(), invade(), ratKing(), raiseMonolith(), monolithsAct(), riseDead(), metamorphose(), mintOutlaws(), sorcerersAct();
+    // Adventure layer (Adventure.cpp): ruins and dungeons, hero parties and quest boards, the Hall of Heroes, mysteries
+    Adventure adv;
+    void adventureStep();                          // called each tick right after the spatial hash is built
+    bool adventureThink(Creature& c);              // party members and merchants steer here (from thinkFolk); false = behave as usual
+    void seedAdventure();                          // a few ruins and dungeons for a new world
+    int makeSite(int type, int tile, int danger, int flags = 0); // raises a site and its guardians; -1 if it cannot
+    Site* siteAt(int tile);
+    void mystery(int which, float x = -1, float y = -1);        // one of the MY_* events, at a random wild spot or at (x, y)
+    void adventurePower(Power p, int cx, int cy, int r);
+    bool advValid() const;
     // Sorcery (Arcane.cpp)
     void runeStrike(Creature& att, Creature& def, float dmg); // weapon runes of the striker, armour runes of the struck
     void arcaneBuild(Village& v, Kingdom& realm);             // forges, summoning circles and archives: placed and put to work

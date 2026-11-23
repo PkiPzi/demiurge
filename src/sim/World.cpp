@@ -309,7 +309,7 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
             x = bx, y = by;
         }
     }
-    if (wildlife) seedWildlife(), seedBeasts(), seedMenagerie();
+    if (wildlife) seedWildlife(), seedBeasts(), seedMenagerie(), seedAdventure();
     for (auto& c : cr) ++pop[c.kind];
 }
 
@@ -703,6 +703,7 @@ void World::step() {
     ++tick;
     buildHash();
     lawsStep();
+    adventureStep(); // the hash is fresh: ruins, parties, quests, mysteries
     boatsStep(); // before the creature pass: it uses the spatial hash built above and may wound creatures
     for (auto& v : villages) v.pop = v.adults = 0, v.joySum = 0;
     for (size_t n = 0; n < cr.size(); ++n) {

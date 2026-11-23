@@ -26,6 +26,7 @@
 #include "imgui.h"
 #include "app/CultureUi.hpp"
 #include "app/WorldUi.hpp"
+#include "app/AdventureUi.hpp"
 #include "app/TraitUi.hpp"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
@@ -162,6 +163,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_PROPHET, "Prophet", ICON_STAR, "A prophet rises in the village under the brush and founds a new faith (a schism of its old one); neighbours of the old faith follow."},
      {TL_POWER, P_FESTIVAL, "Festival", ICON_GIFT, "The villages under the brush hold their culture's festival now: a feast, games or lanterns, and merrier, more loyal people."},
      {TL_POWER, P_TOME, "Tome", ICON_LIST, "A rare book falls from the heavens into the nearest library: a topic of knowledge and a burst of learning."},
+     {TL_POWER, P_RAISERUIN, "Raise ruin", ICON_CUBES, "Raises an ancient ruin or dungeon (temple, barrow, vault, wizard tower, cursed shrine) with guardians, a trap and treasure. A bigger brush makes a deadlier place. Heroes will post quests for it."},
+     {TL_POWER, P_PLANTTREASURE, "Plant treasure", ICON_GIFT, "Hides treasure in the ruin under the brush: rare metal, a book, stores. A looted ruin is filled again; with none near, a new mound is buried."},
+     {TL_POWER, P_WANDERHERO, "Summon wandering hero", ICON_STAR, "A legendary hero with a named relic and the best kit appears and joins the nearest village, ready to take quests."},
+     {TL_POWER, P_CURSESITE, "Curse a site", ICON_SKULL, "Curses the ruin under the brush: deadlier, a new guardian, a curse trap, and a cursed relic inside. Blight creeps round it."},
      {TL_POWER, P_WHISPER_REALM, "Whisper realm", ICON_MAGIC, "Whispers a random trait (a custom: succession, town plan, warfare, learning, fate...) into the realm under the brush. Common ones are likelier; a full realm forgets one first."},
      {TL_POWER, P_WHISPER_CULTURE, "Whisper culture", ICON_MAGIC, "Whispers a random culture trait into the culture of the village under the brush."},
      {TL_POWER, P_WHISPER_CLAN, "Whisper clan", ICON_MAGIC, "Whispers a random clan trait into the family of the nearest person under the brush: warrior, merchant, scholar, healer, giant-blooded..."},
@@ -276,6 +281,7 @@ struct App {
     bool showTree = false, wantTree = false; uint32_t treeId = 0;
     bool showBestiary = false, showRoster = false, showPlots = false, showFleet = false, showFaiths = false;
     int faithTab = -1;
+    bool showAdv = false; // Quests and heroes window (AdventureUi.cpp)
     bool showTraits = false; TraitEditorState traitEd; uint16_t lastSelK = 0, lastSelV = 0; uint32_t lastSelC = 0; // Trait editor (TraitUi.cpp) and the selection it last followed
     int rosterRealm = 0;
     bool showRecords = false, spectate = false, wantShot = false, gliding = false;
@@ -502,7 +508,7 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, showAch = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 2) : 0;
-    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
+    wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPlots = opt.plots, showFleet = opt.fleet, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     if (opt.inspect)
         if (Creature* c = w.nearest(opt.atX, opt.atY, 40)) selected = c->id;
     return true;
@@ -823,7 +829,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_MOUND2: nm = "b_mound2"; break;
                         case B_MOUND3: nm = "b_mound3"; break;
                         case B_NEST: nm = "b_nest"; break;
-                        default: if (b >= B_CWALL && b < B_BLD_END) nm = worldBuildingSprite(w, i); break; // walls, gates, infirmary (WorldUi.cpp)
+                        default: if (b >= B_ADV0 && b < B_ADV_END) nm = advBuildingSprite(w, i); else if (b >= B_CWALL && b < B_BLD_END) nm = worldBuildingSprite(w, i); break; // walls, gates, infirmary (WorldUi.cpp)
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {
                         const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
@@ -1379,6 +1385,7 @@ void App::drawWorld() {
     }
     drawFx(dl);
     drawWorldFx(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, disp, time, nt, nightAmt); // weather, cataclysms, lovers, captains
+    drawAdventureFx(dl, w, [&](float x, float y) { return toScreen(x, y); }, zoom, disp, time, nt, nightAmt); // ruin auras, lights, merchants, party pennants
     if (hover && zoom >= 5 && !ImGui::GetIO().WantCaptureMouse) {
         const KindDef& hk = w.kinds[hover->kind];
         ImVec2 p = toScreen(hover->x, hover->y);
@@ -1431,7 +1438,7 @@ void App::drawWorld() {
 }
 
 // A realm's banner: a pixel-art pennant made from its colour and a pattern and emblem chosen by its id, so every realm is recognisable.
-static void drawBanner(ImDrawList* dl, ImVec2 p, float cell, const Kingdom& k) {
+void drawBanner(ImDrawList* dl, ImVec2 p, float cell, const Kingdom& k) {
     constexpr int BW = 10, BH = 14;
     const uint32_t h = (uint32_t(k.id) * 2654435761u) ^ (uint32_t(k.kind) * 40503u);
     const int pattern = int((h >> 4) % 6), sym = int((h >> 9) % 4);
@@ -2136,6 +2143,7 @@ void App::drawUi() {
         ImGui::Checkbox(ICON_FLAG "  Wars, clans, faiths", &showAffairs);
         ImGui::Checkbox(ICON_STAR "  Faiths and cultures", &showFaiths);
         ImGui::Checkbox(ICON_MAGIC "  Trait editor", &showTraits);
+        ImGui::Checkbox(ICON_FLAG "  Quests and heroes", &showAdv);
         if (showStats) {
             auto plot = [&](const char* label, const std::vector<float>& h, ImU32 col) {
                 ImGui::PushStyleColor(ImGuiCol_PlotLines, col);
@@ -2538,6 +2546,7 @@ void App::drawUi() {
             if (c.id == selected && c.fam) traitEd.sel[TS_CLAN] = c.fam;
     }
     if (float fx, fy; drawTraitEditor(w, showTraits, scale, traitEd, fx, fy)) camX = fx, camY = fy, follow = gliding = false;
+    if (float fx, fy; drawAdventureWindow(w, showAdv, scale, fx, fy)) camX = fx, camY = fy, follow = gliding = false;
 }
 
 // Who is at war or allied with whom, as a ring of realms joined by red (war) and green (alliance) lines.
@@ -2834,7 +2843,8 @@ void App::drawEvents() {
         const char* icon = nullptr;
         ImU32 col = kAccent;
         bool major = false;
-        if (has("declared war") || has("driven to war")) icon = ICON_BOMB, col = IM_COL32(240, 100, 90, 255), major = true;
+        if (advToast(e.text, icon, col, major)) {}
+        else if (has("declared war") || has("driven to war")) icon = ICON_BOMB, col = IM_COL32(240, 100, 90, 255), major = true;
         else if (has("broke away")) icon = ICON_FLAG, col = IM_COL32(240, 150, 70, 255), major = true;
         else if (has("grew into a city")) icon = ICON_STAR, col = IM_COL32(252, 208, 62, 255), major = true;
         else if (has("grew into")) icon = ICON_STAR, col = IM_COL32(252, 208, 62, 255);

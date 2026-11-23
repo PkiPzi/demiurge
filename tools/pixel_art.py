@@ -714,6 +714,8 @@ NAMES = NAMES[:-len(PEOPLE)] + pixel_beasts.register(ART, PAL) + PEOPLE   # colo
 BNAMES += pixel_beasts.BUILDINGS
 import pixel_world   # world and civilisation: walls, gates, infirmary, hearts and the icons for weather, plague, roads and cataclysms
 BNAMES += pixel_world.register(ART, PAL)
+import pixel_adventure   # ruins and dungeons, merchant, wagon, pennant and the quest, rank and mystery icons
+BNAMES += pixel_adventure.register(ART, PAL)
 import pixel_walk
 import pixel_menagerie
 NAMES = NAMES[:-len(PEOPLE)] + pixel_menagerie.register(ART, PAL) + PEOPLE   # mimic, wyrms, spirit, lodestone, rootwalker, beetle, leech (pixel_menagerie.py)

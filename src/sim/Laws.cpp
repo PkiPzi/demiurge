@@ -30,6 +30,7 @@ const LawDef kLaws[] = {
     {"citywalls", "Civilisation", "City walls", "Towns in danger and every city ring themselves with stone walls and gates, which sieges can breach.", &Rules::cityWalls},
     {"refugees", "Civilisation", "Refugees", "People flee famine, siege, plague and unrest to a safer village.", &Rules::refugees},
     {"marriage", "Civilisation", "Marriage", "Villagers pair off; couples have the children and are seen together.", &Rules::marriage},
+    {"mysteries", "Civilisation", "Mysteries", "Now and then something strange happens: lights over the hills, a fallen star, a wandering merchant, a haunted hill, a buried dungeon. Heroes ride out to meet them.", &Rules::mysteries},
     // Civilisation
     {"noosphere", "Civilisation", "Glitched noosphere", "Religions, names and cultures drift off the rails with random changes.", &Rules::noosphere},
     {"terramorph", "Civilisation", "Terramorphing", "Villages slowly turn the land around them into their people's natural biome.", &Rules::terramorph},

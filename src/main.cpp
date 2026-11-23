@@ -37,6 +37,23 @@ void runScript(World& w, const std::string& script) {
             for (auto& b : w.boats) std::printf("  boat %u %s of village %u: %s at %.1f,%.1f hp %.0f\n", unsigned(b.id), kBoatNames[b.type], unsigned(b.village), kBoatTasks[b.task], double(b.x), double(b.y), double(b.hp));
             continue;
         }
+        if (verb == "adv") { // print the adventure layer: sites, quests, parties and the Hall of Heroes (a test aid)
+            for (auto& st : w.adv.sites) std::printf("  site %s at %d,%d danger %d state %d loot %d guards %u/%u/%u\n", siteTitle(st).c_str(), st.tile % w.W, st.tile / w.W, int(st.danger), int(st.state), int(st.loot), st.guard[0], st.guard[1], st.guard[2]);
+            for (auto& q : w.adv.quests) std::printf("  quest %u realm %u %s rank %d state %d: %s\n", q.id, unsigned(q.kingdom), kQuestNames[q.type], int(q.rank), int(q.state), questText(w, q).c_str());
+            for (auto& p : w.adv.parties) {
+                const Creature* l = nullptr;
+                for (auto& c : w.cr) if (c.id == p.member[0]) l = &c;
+                std::printf("  party %u quest %u state %d n %d goal %.0f,%.0f leader %s detours %d\n", unsigned(p.id), p.quest, int(p.state), int(p.n), double(p.tx), double(p.ty), l ? (std::to_string(int(l->x)) + "," + std::to_string(int(l->y))).c_str() : "gone", int(p.detours));
+            }
+            for (auto& h : w.adv.heroes) std::printf("  hero %s rank %s fame %d quests %d %s\n", w.nameFor(h.id, h.kind, h.cult).c_str(), kRankNames[h.rank], int(h.fame), int(h.quests), h.fallen ? "fallen" : "alive");
+            continue;
+        }
+        if (verb == "mystery") { // mystery <0-4> [x y]: stage one of the events
+            int which = 0, mx = -1, my = -1;
+            s >> which >> mx >> my;
+            w.mystery(which, float(mx), float(my));
+            continue;
+        }
         if (verb == "breach") { // tear down every wall
             w.removeWalls();
             continue;
@@ -198,7 +215,7 @@ static int selfTest() {
     // Peoples: a few humans on open grass found a village, build, and multiply.
     World c;
     c.generate(96, 96, 3, false);
-    c.rules.storms = false;
+    c.rules.storms = false, c.rules.mysteries = false; // (the statue count below must not meet relics from ruins)
     c.paint(48, 48, 40, T_GRASS);
     c.paint(60, 48, 8, T_FOREST);
     for (int i = 0; i < 8; ++i) CHECK(c.spawn(K_HUMAN, 46.f + i % 3, 47.f + i / 3));
@@ -817,6 +834,48 @@ static int selfTest() {
         CHECK(e.save(f));
         World r;
         CHECK(r.load(f) && r.hash() == e.hash());
+    }
+    { // adventure layer: a raised ruin has keepers, their fall clears it, a villager takes the treasure, heroes ride out, and it all saves and loads
+        World a;
+        a.generate(96, 64, 21, false);
+        a.rules.storms = false;
+        a.paint(48, 32, 30, T_GRASS);
+        for (int i = 0; i < 10; ++i) CHECK(a.spawn(K_HUMAN, 46.f + i % 3, 31.f + i / 3));
+        for (int i = 0; i < 10 * YEAR; ++i) a.step();
+        CHECK(!a.villages.empty());
+        for (auto& c : a.cr) if (isFolk(c.kind)) c.warfare = 90;
+        a.power(P_RAISERUIN, 60, 36, 3);
+        CHECK(a.adv.sites.size() == 1 && a.adv.sites[0].state == SS_GUARDED && a.adv.sites[0].danger == 2 && a.bld[a.adv.sites[0].tile] >= B_ADV0 && a.bld[a.adv.sites[0].tile] < B_ADV_END);
+        const int tile = a.adv.sites[0].tile;
+        for (uint32_t g : a.adv.sites[0].guard) for (auto& c : a.cr) if (c.id == g) c.dead = true;
+        for (int i = 0; i < 40; ++i) a.step();
+        CHECK(a.adv.sites[0].state == SS_CLEARED);
+        Creature* h = a.spawn(K_HUMAN, float(tile % a.W) + 0.5f, float(tile / a.W) + 0.5f);
+        CHECK(h);
+        h->village = 1, h->hp = 1000, h->intel = 100;
+        a.adv.sites[0].trap = TP_NONE;
+        for (int i = 0; i < 40; ++i) a.step();
+        CHECK(a.adv.sites[0].state == SS_LOOTED);
+        a.mystery(MY_MERCHANT), a.mystery(MY_STAR);
+        CHECK(!a.adv.sites.empty() && a.adv.sites.size() >= 2);
+        for (int i = 0; i < 12 * YEAR; ++i) a.step(); // heroes need quests: the new star and the merchant's road
+        CHECK(a.advValid());
+        const std::string af = "/tmp/demiurge-selftest-adv.dmg";
+        CHECK(a.save(af));
+        World b;
+        CHECK(b.load(af) && b.hash() == a.hash() && b.adv.sites.size() == a.adv.sites.size() && b.adv.heroes.size() == a.adv.heroes.size() && b.adv.quests.size() == a.adv.quests.size());
+        a.paint(a.adv.sites.back().tile % a.W, a.adv.sites.back().tile / a.W, 3, T_DEEP); // painted into the sea: the site is forgotten
+        const size_t n0 = a.adv.sites.size();
+        for (int i = 0; i < 70; ++i) a.step();
+        CHECK(a.adv.sites.size() < n0);
+        std::remove(af.c_str());
+        World p; // wandering hero power: a villager with a relic who lands in the Hall
+        p.generate(96, 64, 22, false);
+        p.paint(48, 32, 30, T_GRASS);
+        for (int i = 0; i < 8; ++i) p.spawn(K_HUMAN, 46.f + i % 3, 31.f + i / 3);
+        for (int i = 0; i < 4 * YEAR; ++i) p.step();
+        p.power(P_WANDERHERO, 50, 33, 3);
+        CHECK(p.adv.heroes.size() == 1 && p.adv.heroes[0].rank == 2 && !p.relics.empty());
     }
     std::puts("selftest ok");
     return 0;

@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 41; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 42; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -81,6 +81,7 @@ static bool archive(World& w, Archive& a) {
     a.each(w.relics, [&](std::string& n) { a.str(n); });
     a.each(w.log, [&](LogEntry& e) { a.pod(e.tick), a.str(e.text), a.pod(e.x), a.pod(e.y); });
     archiveExtras(a, w.ex); // Extras.hpp
+    archiveAdventure(a, w.adv); // Adventure.hpp
     return a.ok;
 }
 
@@ -110,7 +111,7 @@ bool World::load(const std::string& path) {
     for (uint8_t t : w.tile) ok &= t < T_COUNT;
     if (!ok) std::fprintf(stderr, "save check: bad tile\n");
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
-    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END); // building ids, then the wild block (mounds and nests)
+    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
     for (int i : w.burning) ok &= i >= 0 && size_t(i) < n;
     for (auto& c : w.cr) {
         const bool good = c.kind < K_COUNT && c.rune < RU_COUNT && c.arune < RU_COUNT && c.calling < CL_COUNT && c.bound <= w.kingdoms.size() && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
@@ -145,7 +146,7 @@ bool World::load(const std::string& path) {
     for (const Heirloom& h : w.heirlooms) ok &= h.item <= DO_COUNT * 4;
     for (const Wreck& wr : w.wrecks) ok &= wr.tile >= 0 && size_t(wr.tile) < n;
     for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;
-    ok &= w.extrasValid();
+    ok &= w.extrasValid() && w.advValid();
     if (!ok) { std::fprintf(stderr, "save check: village or realm table is out of range\n"); return false; }
     w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
     w.cellStart.assign(size_t(w.gw) * w.gh + 1, 0);
