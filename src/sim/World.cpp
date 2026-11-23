@@ -22,7 +22,7 @@ const TileDef kTiles[T_COUNT] = {
     {"Grassland", 116, 172, 82, 135, 0.3f}, {"Forest", 46, 110, 58, 150, 0.85f}, {"Hills", 146, 134, 104, 180, 0.f},
     {"Mountain", 108, 106, 112, 205, 0.f}, {"Snow peak", 236, 240, 246, 230, 0.f}, {"Lava", 242, 98, 24, 170, 0.f},
     {"Ash", 74, 68, 64, 133, 0.f},      {"Tundra", 196, 206, 200, 140, 0.f},  {"Swamp", 84, 112, 72, 122, 0.1f},
-    {"Desert", 228, 190, 118, 126, 0.f},  {"Glowwood", 64, 150, 150, 148, 0.3f}, {"Blight", 92, 60, 104, 134, 0.f},
+    {"Desert", 228, 190, 118, 126, 0.f},  {"Glowwood", 34, 98, 118, 148, 0.3f}, {"Blight", 92, 60, 104, 134, 0.f},
     {"Mycelium", 168, 108, 154, 128, 0.4f},
     {"Great wall", 66, 62, 74, 250, 0.f},
 };
@@ -279,6 +279,23 @@ int World::removeWalls() {
 }
 
 // An arena for experiments: the same flat land on both sides (the west half mirrored east), a great wall down the middle, and one people each side.
+void World::generateBlank(int w, int h, uint64_t s, Tile ground) {
+    generate(w, h, s, false);
+    cr.clear(), hazards.clear(), burning.clear(), villages.clear(), kingdoms.clear();
+    std::fill(tile.begin(), tile.end(), uint8_t(ground));
+    std::fill(elev.begin(), elev.end(), uint8_t(kTiles[ground].elev));
+    std::fill(veg.begin(), veg.end(), uint8_t(ground == T_GRASS ? 140 : 0));
+    std::fill(fire.begin(), fire.end(), uint8_t(0));
+    std::fill(bld.begin(), bld.end(), uint8_t(B_NONE));
+    std::fill(own.begin(), own.end(), uint16_t(0));
+    std::fill(road.begin(), road.end(), uint8_t(0));
+    std::fill(biome.begin(), biome.end(), uint8_t(0));
+    std::fill(ore.begin(), ore.end(), uint8_t(0));
+    std::fill(pop, pop + K_COUNT, 0);
+    adv = Adventure{};
+    log.clear();
+}
+
 void World::generateBox(int w, int h, uint64_t s, Kind west, Kind east, int wallWidth) {
     generate(w, h, s, false);
     const int mid = W / 2, half = std::max(1, wallWidth / 2);

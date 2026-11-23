@@ -751,7 +751,7 @@ def build(name, rows=None):
             px[(x + 1, y + 1)] = pal[ch]
             if ch in 'Mmn' and (name.split('_')[0] in PEOPLE or name.startswith('b_')) and not name.startswith('i_'): tint.add((x + 1, y + 1))
     base = dict(px)
-    for (x, y), c in px.items():
+    for (x, y), c in (px.items() if not name.startswith('b_puff') else ()): # cloud puffs have no outline: stacked, their edges would read as folds
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             q = (x + dx, y + dy)
             if q not in px and q not in base: base[q] = edge(c)

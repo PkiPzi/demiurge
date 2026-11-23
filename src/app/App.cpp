@@ -401,6 +401,7 @@ struct App {
 
     bool init(const Options& o);
     void newWorld(int ww, int hh, uint64_t seed);
+    void newBlank(int ww, int hh, uint64_t seed, Tile ground);
     void fit();
     void frame(float dt);
     void input();
@@ -566,6 +567,12 @@ void App::newWorld(int ww, int hh, uint64_t seed) {
     scenarioStop();
     medals().noteWorld(w.gen.shape);
     w.generate(ww, hh, seed, opt.wildlife);
+    worldChanged();
+}
+
+void App::newBlank(int ww, int hh, uint64_t seed, Tile ground) {
+    scenarioStop();
+    w.generateBlank(ww, hh, seed, ground);
     worldChanged();
 }
 
@@ -967,11 +974,20 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                 const float sway = anim.on && z >= 9.f ? (std::sin(time * 1.5f + float(x) * 0.35f + float(y) * 0.2f) * 0.6f + std::sin(time * 3.1f + n * 20.f) * 0.25f) * z * 0.035f * sz : 0.f;
                 if (n2 < 0.45f || t == T_TUNDRA) sc.draw(dl, SceneAtlas::CONIFER, snow > 0.35f ? 1 : 0, var, c, z, sz, tc, sway * 0.7f);
                 else sc.draw(dl, SceneAtlas::BROAD, winter > 0.45f ? 2 : autumn * (0.4f + n) > 0.35f ? 1 : 0, var, c, z, sz, tc, sway);
-            } else if (t == T_GLOW) { // glowwood: pale trunks, shining crowns that ignore the night
-                const float pulse = 0.5f + 0.5f * std::sin(time * 1.5f + n * TAU), h = z * (0.8f + n * 0.5f);
-                const int bright = int(228 + 27 * pulse);
-                sc.draw(dl, n2 > 0.6f ? SceneAtlas::GLOW_PINK : SceneAtlas::GLOW_TEAL, 0, var, c, z, 1.f, IM_COL32(bright, bright, bright, 255));
-                if (nightAmt > 0.3f) px::disc(dl, {c.x, c.y - h * 0.45f}, h * 0.8f, IM_COL32(140, 255, 240, int(40 * nightAmt)));
+            } else if (t == T_GLOW) { // glowwood: twisted trees that shine from within, with fireflies drifting between them
+                const float pulse = 0.5f + 0.5f * std::sin(time * 1.5f + n * TAU);
+                if (n < 0.5f) { // not every tile: the grove has clearings of glowing moss
+                    const float sz = 0.8f + 0.5f * n2;
+                    const int bright = int(222 + 33 * pulse);
+                    sc.draw(dl, n2 > 0.55f ? SceneAtlas::GLOW_PINK : SceneAtlas::GLOW_TEAL, 0, var, c, z, sz, IM_COL32(bright, bright, bright, 255), anim.on && z >= 9.f ? std::sin(time * 1.1f + n * 9.f) * z * 0.05f : 0.f);
+                    if (nightAmt > 0.3f) px::disc(dl, {c.x, c.y - z * 0.9f * sz}, z * 1.1f * sz, IM_COL32(140, 255, 240, int(34 * nightAmt)));
+                }
+                if (z >= 7 && n2 < 0.5f) // fireflies
+                    for (int f = 0; f < 2; ++f) {
+                        const float ph = time * (0.35f + 0.2f * float(f)) + n * 13.f + float(f) * 3.1f;
+                        const float tw = 0.5f + 0.5f * std::sin(ph * 5.f);
+                        px::dot(dl, c.x + std::sin(ph) * z * 0.9f, c.y - z * (0.4f + 0.5f * (0.5f + 0.5f * std::sin(ph * 0.7f))), px::cell, px::cell, IM_COL32(255, 240, 140, int(70 + 170 * tw * (0.6f + 0.4f * nightAmt))));
+                    }
             } else if (t == T_BLIGHT && n < 0.45f) { // dead trees
                 sc.draw(dl, SceneAtlas::DEAD, 0, int(n / 0.45f * 4.f) & 3, c, z, 1.f, tint);
             } else if (t == T_FUNGUS && n < 0.5f) { // giant toadstools
@@ -1315,11 +1331,13 @@ void App::drawWorld() {
                     px::ellipseRing(dl, q, {zoom * 0.14f * sp + 1.f, zoom * 0.06f * sp + 0.5f}, (dc & ~IM_COL32_A_MASK) | (ImU32(int(150.f * (1.f - sp) * fade)) << IM_COL32_A_SHIFT), 0, 0, 1.f);
                 }
             }
-        for (int s = 0; s < 9; ++s) {
-            const float a = s * 0.7f, rr = R * (0.25f + 0.5f * tileNoise(s, 21));
-            const ImVec2 pc(p.x + std::cos(a) * rr + std::sin(time * 0.3f + s) * 4, p.y + std::sin(a) * rr * 0.6f - R * 0.2f);
-            const float pw = R * (0.38f + 0.2f * tileNoise(s, 31)) * 3.2f;
-            PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string(s & 3), pc, pw, IM_COL32(int(puff[kindIdx][0] * nt[0]), int(puff[kindIdx][1] * nt[1]), int(puff[kindIdx][2] * nt[2]), int(170 * fade))); // a hand-drawn cloud puff, tinted by the cloud's colour
+        const int style = int(std::fabs(h.x * 7.f + h.y * 13.f)) % 3; // each cloud is smooth, lumpy or fluffy: 5, 9 or 13 puffs
+        const int nPuff = style == 0 ? 5 : style == 1 ? 9 : 13;
+        for (int s = 0; s < nPuff; ++s) {
+            const float a = s * 0.7f, rr = R * (0.2f + 0.55f * tileNoise(s, 21)) * (style == 0 ? 0.8f : 1.f);
+            const ImVec2 pc(p.x + std::cos(a) * rr + std::sin(time * 0.3f + s) * 4, p.y + std::sin(a) * rr * (style == 0 ? 0.35f : 0.6f) - R * 0.2f);
+            const float pw = R * (style == 0 ? 0.9f : style == 1 ? 0.55f + 0.2f * tileNoise(s, 31) : 0.4f + 0.2f * tileNoise(s, 31)) * 3.2f;
+            PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string(style * 2 + (s & 1)), pc, pw, IM_COL32(int(puff[kindIdx][0] * nt[0]), int(puff[kindIdx][1] * nt[1]), int(puff[kindIdx][2] * nt[2]), int((style == 2 ? 130 : 150) * fade))); // hand-drawn puffs, tinted by the cloud's colour
         }
     }
     for (const Hazard& h : w.hazards) { // geysers: a pixel plume bubbling up from a stone vent
@@ -1581,6 +1599,17 @@ void App::drawMenu() {
         }
         unaccent(true);
         ImGui::Dummy({0, 6 * scale});
+        ImGui::TextDisabled("Or start from nothing and shape it yourself (size from above):");
+        for (int i = 0; i < 2; ++i) {
+            if (i) ImGui::SameLine();
+            if (ImGui::Button(i ? ICON_LEAF "   Blank land" : ICON_TINT "   Blank sea", {panelW * 0.48f - 4 * scale, 36 * scale})) {
+                newBlank(dims[newSize][0], dims[newSize][1], uint64_t(newSeed > 0 ? newSeed : 1), i ? T_GRASS : T_DEEP);
+                tool = kInspect;
+                startGame();
+            }
+            ImGui::SetItemTooltip(i ? "A flat grassland with nothing on it: no animals, no peoples, no mountains. Paint, raise and place everything yourself." : "An empty ocean with nothing on it: raise land, plant forests, drop creatures and peoples where you want them.");
+        }
+        ImGui::Dummy({0, 6 * scale});
         ImGui::Separator();
         if (ImGui::Button(ICON_FLAG "   Scenarios and the daily world (the Arena lives there)", big)) menuPage = 3;
         if (ImGui::Button("Back", {-FLT_MIN, 34 * scale}) || esc) menuPage = 0;
@@ -1841,6 +1870,10 @@ void App::drawUi() {
         if (ImGui::Button(ICON_RANDOM "  Random seed")) newSeed = int(SDL_GetTicksNS() % 1000000);
         ImGui::SameLine();
         if (ImGui::Button(ICON_GLOBE "  Create world")) newWorld(dims[newSize][0], dims[newSize][1], uint64_t(std::max(1, newSeed)));
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_TINT "  Blank sea")) newBlank(dims[newSize][0], dims[newSize][1], uint64_t(std::max(1, newSeed)), T_DEEP);
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_LEAF "  Blank land")) newBlank(dims[newSize][0], dims[newSize][1], uint64_t(std::max(1, newSeed)), T_GRASS);
         static const char* shapes[] = {"Continents", "Islands", "One great land", "Lakeland"};
         ImGui::SetNextItemWidth(150 * scale);
         ImGui::Combo("Shape", &w.gen.shape, shapes, 4);

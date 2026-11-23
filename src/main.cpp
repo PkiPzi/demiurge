@@ -109,6 +109,28 @@ void runScript(World& w, const std::string& script) {
             const auto& list = placeables();
             for (size_t k = 0; k < list.size(); ++k)
                 if (auto n = lower(list[k].name); std::erase(n, ' '), std::erase(n, '\''), n == what) w.power(Power(PW_BUILD0 + int(k)), x, y, 0);
+        } else if (verb == "traitfuzz") { // traitfuzz [ticks]: every creature trait given, one at a time, to every kind, then the world runs (a QA aid: looks for NaN positions and wild values)
+            const int ticks = x > 0 ? x : 150;
+            for (int t = 0; t < TR_COUNT; ++t) {
+                w.brushTraits = 1ull << t;
+                std::vector<uint32_t> ids;
+                for (int k = 0; k < K_COUNT; ++k)
+                    for (int tries = 0; tries < 30; ++tries) {
+                        Creature* c = w.spawn(Kind(k), w.rng.range(4.f, float(w.W) - 4.f), w.rng.range(4.f, float(w.H) - 4.f));
+                        if (!c) continue;
+                        ids.push_back(c->id);
+                        w.power(P_GIFT, int(c->x), int(c->y), 0);
+                        break;
+                    }
+                for (int n = 0; n < ticks; ++n) w.step();
+                for (auto& c : w.cr)
+                    if (!std::isfinite(c.x) || !std::isfinite(c.y) || !std::isfinite(c.hp) || !std::isfinite(c.food) || c.x < -1.f || c.y < -1.f || c.x > float(w.W) + 1.f || c.y > float(w.H) + 1.f)
+                        std::printf("TRAITFUZZ trait %s kind %s: bad state x=%g y=%g hp=%g food=%g\n", kTraits[t].name, kKinds[c.kind].name, double(c.x), double(c.y), double(c.hp), double(c.food));
+                w.cr.erase(std::remove_if(w.cr.begin(), w.cr.end(), [&](const Creature& c) { return std::find(ids.begin(), ids.end(), c.id) != ids.end(); }), w.cr.end());
+            }
+            std::printf("TRAITFUZZ done\n");
+        } else if (verb == "blank") { // blank [sea|land]: an empty world of one ground to build by hand
+            w.generateBlank(w.W, w.H, w.seed, what == "land" ? T_GRASS : T_DEEP);
         } else if (verb == "develop") { // develop N: every realm masters technology and sorcery to level N, and every village becomes a rich city (a test aid)
             for (auto& k : w.kingdoms) k.tech = k.arcana = uint8_t(std::clamp(x, 0, 4));
             for (auto& v : w.villages) v.tier = 2, v.stone = std::max(v.stone, 6000.f), v.wood = std::max(v.wood, 2500.f);

@@ -478,6 +478,7 @@ struct World {
     int strainFrom(const Creature& parent, uint32_t genes, CTraits traits); // copies the parent's strain with changed genes/traits as a new strain, returns index + 1 or 0
     void addFx(FxType t, float x, float y, float r) { if (fx.size() < 64) fx.push_back({t, x, y, r}); }
     void generate(int w, int h, uint64_t seed, bool wildlife = true);
+    void generateBlank(int w, int h, uint64_t seed, Tile ground); // an empty world of one ground type (sea or flat land) with nothing living on it, to build by hand
     void step();
 
     bool in(int x, int y) const { return x >= 0 && y >= 0 && x < W && y < H; }

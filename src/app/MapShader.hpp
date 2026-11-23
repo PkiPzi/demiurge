@@ -74,7 +74,7 @@ vec4 ground(ivec2 t, vec2 wp) {
         }
         if (tile == 4) c.rg = mix(c.rg, vec2(170, 104), uAutumn * n * vec2(0.7, 0.4));
         if (tile == 11 && n > 0.78) c = vec3(52, 86, 92);
-        if (tile == 13) { c = mix(c, vec3(120, 230, 210), 0.25 + 0.25 * sin(uTime * 1.5 + n * 6.28)); glow = 0.55; } // glowwood shines at night
+        if (tile == 13) { c = mix(c, vec3(110, 235, 205), 0.10 + 0.22 * smoothstep(0.55, 0.9, n) * (0.6 + 0.4 * sin(uTime * 1.5 + n * 12.56))); glow = 0.35; } // glowwood shines at night
         if (biome == 1) c = mix(c, vec3(214, 184, 92) * (0.92 + 0.16 * vn(wp * 2.0)), 0.82);            // savanna: dry golden grass
         else if (biome == 2) c = mix(c, vec3(30, 130, 54) * (0.85 + 0.3 * vn(wp * 1.6 + n)), 0.85);     // jungle: deep, wet green
         else if (biome == 3) c = mix(c, vec3(150, 200, 232) + 40.0 * step(0.9, vn(wp * 3.0)), 0.85);    // crystal: pale blue with glints

@@ -78,20 +78,36 @@ BROAD_PAL = {0: dict(a=(118, 182, 74), b=(74, 140, 60), c=(46, 100, 50), d=(160,
 for v in range(4):
     for p in range(3): put('b_scn_broad_%d_%d' % (p, v), broad(v, p), **BROAD_PAL[p])
 
-# --- glowwood: pale trunks and crowns that shine (pink and teal) ----------------------------------------------------------------------------------
+# --- glowwood: twisted, dark-barked trees under layered crowns that shine from the rim, hung with glowing fruit and vines (teal and violet) -----------
 def glow(var, teal):
     rng = random.Random(300 + var + (50 if teal else 0))
-    w, h = 20, 30
+    w, h = 24, 32
     c = Cv(w, h)
     cx = w // 2
-    c.rect(cx - 1, h - 14, cx, h - 1, 'W'); c.rect(cx, h - 14, cx, h - 1, 'i'); c.line(cx, h - 11, cx - 4, h - 16, 'W'); c.line(cx, h - 9, cx + 4, h - 15, 'i')
-    for (bx, by, r) in ((cx, 8, 7), (cx - 5, 11, 4), (cx + 5, 11, 4), (cx, 4, 4)): c.disc(bx, by + rng.randint(-1, 1), r, 'b')
-    for (bx, by, r) in ((cx, 8, 7), (cx - 5, 11, 4), (cx + 5, 11, 4), (cx, 4, 4)): c.disc(bx - 1, by - 1, r - 1.6, 'a')
-    for _ in range(9): c.p(rng.randint(3, w - 4), rng.randint(2, 13), 'd')
+    # twisted trunk with two root flares and a fork
+    for y in range(h - 15, h):
+        x = cx + round(math.sin(y * 0.45 + var) * 1.1)
+        c.rect(x - 1, y, x + 1, y, 'o' if (y + var) % 4 else 'c'); c.p(x - 1, y, 'p'); c.p(x + 1, y, 'k')
+    c.line(cx - 1, h - 3, cx - 5, h - 1, 'c'); c.line(cx + 1, h - 3, cx + 5, h - 1, 'c')
+    c.line(cx, h - 14, cx - 6, h - 19, 'o'); c.line(cx, h - 14, cx + 6, h - 20, 'c')
+    # three layers of foliage, widest at the bottom
+    layers = [(cx, 6, 5), (cx - 3, 11, 6), (cx + 4, 12, 6), (cx, 16, 7), (cx - 7, 17, 4), (cx + 8, 18, 4)]
+    for (bx, by, r) in layers: c.disc(bx + rng.randint(-1, 1), by + rng.randint(-1, 1), r, 'c')
+    for (bx, by, r) in layers: c.disc(bx, by - 1, r - 1.2, 'b')
+    for (bx, by, r) in layers: c.disc(bx - 1, by - 2, r - 2.6, 'a')
+    # luminous rim and drifting lights
+    for y in range(h):
+        for x in range(w):
+            if c.g[y][x] == 'a' and (x + y * 2 + var) % 7 == 0: c.p(x, y, 'd')
+    for _ in range(5):
+        x, y = rng.randint(4, w - 5), rng.randint(14, 24)
+        if c.g[y][x] in 'cb': c.p(x, y, 'F'); c.p(x, y + 1, 'y')
+    for x in (cx - 6, cx - 2, cx + 3, cx + 7):  # hanging vines under the lower crown
+        for k in range(rng.randint(2, 5)): c.p(x, 22 + k, 'b' if k % 2 == 0 else 'c')
     return c
 for v in range(4):
-    put('b_scn_glow_pink_%d' % v, glow(v, False), a=(255, 170, 210), b=(236, 110, 170), c=(180, 70, 130), d=(255, 240, 250))
-    put('b_scn_glow_teal_%d' % v, glow(v, True), a=(150, 255, 240), b=(70, 200, 210), c=(40, 140, 160), d=(240, 255, 255))
+    put('b_scn_glow_pink_0_%d' % v, glow(v, False), a=(236, 170, 255), b=(150, 84, 210), c=(70, 38, 130), d=(255, 232, 255), o=(76, 52, 92), p=(120, 90, 150))
+    put('b_scn_glow_teal_0_%d' % v, glow(v, True), a=(130, 250, 226), b=(44, 156, 170), c=(24, 74, 112), d=(236, 255, 250), o=(46, 62, 92), p=(88, 120, 150))
 
 # --- dead wood: a twisted bare trunk with grasping branches ----------------------------------------------------------------------------------------
 def dead(var):
@@ -172,19 +188,29 @@ for v in range(4):
     put('b_scn_shroom_0_%d' % v, shroom(v, 0), a=(238, 98, 92), b=(180, 56, 70), c=(120, 38, 56))
     put('b_scn_shroom_1_%d' % v, shroom(v, 1), a=(140, 150, 250), b=(96, 100, 200), c=(60, 64, 140))
 
-# --- cloud puffs: soft grey lumps (white top, grey belly); the game tints them by the cloud's own colour ------------------------------------------------
+# --- cloud puffs: no outline (stacked puffs must melt into one mass); three styles each in two shapes: 0-1 smooth (one broad swell), 2-3 lumpy, 4-5 fluffy
+# (many small lumps with a ragged top). White crown, grey belly; the game tints them by the cloud's own colour. ----------------------------------------
 def puff(var):
     rng = random.Random(800 + var)
-    c = Cv(28, 16)
-    discs = [(7, 9, 5), (13, 7, 6), (19, 9, 5), (23, 10, 3), (4, 11, 3)] if var % 2 == 0 else [(6, 10, 4), (11, 8, 5), (16, 6, 5), (21, 9, 5), (14, 11, 4)]
-    for x, y, r in discs: c.disc(x + rng.randint(-1, 1), y, r, 'g')
-    for x, y, r in discs: c.disc(x, y - 1, r - 1.2, 'j')
-    for x, y, r in discs: c.disc(x - 1, y - 2, r - 2.4, 'W')
-    for y in range(16):
-        for x in range(28):
-            if c.g[y][x] != '.' and (c.g[y + 1][x] == '.' if y < 15 else True): c.p(x, y, 'h')
+    c = Cv(32, 18)
+    style = var // 2
+    if style == 0:    # smooth: one long swell, flat belly
+        discs = [(9, 11, 6), (16, 9, 8), (23, 11, 6)] if var % 2 == 0 else [(10, 11, 5), (17, 10, 7), (24, 12, 5)]
+    elif style == 1:  # lumpy
+        discs = [(6, 12, 4), (11, 9, 5), (17, 7, 6), (23, 10, 5), (27, 12, 3), (15, 12, 5)] if var % 2 == 0 else [(7, 11, 4), (13, 8, 5), (19, 8, 5), (25, 11, 4), (16, 12, 5)]
+    else:             # fluffy: lots of little lumps
+        discs = [(4, 12, 3), (8, 9, 3), (12, 7, 4), (17, 6, 4), (22, 8, 4), (26, 10, 3), (29, 12, 2), (10, 13, 4), (18, 12, 5), (24, 13, 3)] if var % 2 == 0 else \
+                [(5, 12, 3), (9, 10, 4), (14, 7, 3), (19, 7, 4), (24, 9, 4), (28, 12, 3), (12, 13, 4), (21, 13, 4), (16, 10, 4)]
+    for x, y, r in discs: c.disc(x + rng.randint(-1, 1), y, r, 'j')
+    for x, y, r in discs: c.disc(x, y - 1, max(1, r - 1.2), 'j')
+    for x, y, r in discs: c.disc(x - 1, y - 2, max(1, r - 2.2), 'W')
+    for y in range(18):   # a soft grey belly instead of a dark outline
+        for x in range(32):
+            if c.g[y][x] != '.' and (y == 17 or c.g[y + 1][x] == '.'): c.p(x, y, 'g')
+            elif c.g[y][x] == 'j' and y >= 14 and (x + y) % 2 == 0: c.p(x, y, 'g')
+    if style == 0: c.rect(2, 15, 29, 15, '.') if False else None
     return c
-for v in range(4): put('b_puff_%d' % v, puff(v))
+for v in range(6): put('b_puff_%d' % v, puff(v))
 
 # --- tornado: a funnel of stacked, offset arcs of grey cloud; four frames spin -------------------------------------------------------------------------
 def tornado(frame):
