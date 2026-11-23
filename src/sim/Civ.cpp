@@ -963,12 +963,13 @@ void World::thinkFolk(Creature& c) {
         if (shoot && rangeT > 2.f && bd < rangeT * rangeT * 0.45f) c.tx = c.x, c.ty = c.y; // gunners and casters hold their ground
         else c.tx = foe->x, c.ty = foe->y;
         if (shoot) {
-            addFx(FX_HIT, foe->x, foe->y, 0);
+            if (rangeT > 2.f) addShot(FX_ARROW, c.x, c.y - 0.3f, foe->x, foe->y); // archers and gunners: a visible shot
             const bool alien = c.weapon && itemDoctrine(c.weapon) == DO_ALIEN;
             const float guard = (isFolk(foe->kind) ? guardOf(*foe) : 0.f) * (alien && itemTier(c.weapon) == 3 ? 0.5f : 1.f); // disintegrators eat through armour
             const float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * defMul(*foe) * dmgMul(c) * k.attack * atkMul(c) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
                               (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * condMul(c, SL_WEAPON) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (rng.chance(gearMod(c, GF_CRIT)) ? 2.f : 1.f);
             foe->hp -= dmg;
+            addFx(FX_HIT, foe->x, foe->y, dmg); // r carries the damage, for the floating number
             onHit(c, *foe, dmg);
             if (c.rune || (isFolk(foe->kind) && foe->arune)) runeStrike(c, *foe, dmg);
             if (rng.chance(0.01f)) c.warfare = uint8_t(std::min(100, c.warfare + 1)); // practice

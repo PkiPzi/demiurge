@@ -1213,6 +1213,15 @@ void App::drawFx(ImDrawList* dl) {
                 const float k = clamp01(a / 0.25f), s = std::max(4.f, z * 0.5f) * (0.5f + k);
                 const ImU32 col = IM_COL32(255, 240, 220, int(255 * (1 - k)));
                 px::line(dl, {p.x - s, p.y - s}, {p.x + s, p.y + s}, col, 2.f), px::line(dl, {p.x - s, p.y + s}, {p.x + s, p.y - s}, col, 2.f);
+                if (e.f.r >= 1.f && z >= 10) { // the damage, rising off the victim: red and bigger for heavy blows
+                    char num[16];
+                    std::snprintf(num, sizeof num, "%.0f", e.f.r);
+                    const float rise = clamp01(a / 0.8f), big = e.f.r >= 15.f ? 1.f : 0.f;
+                    const ImVec2 tp(p.x - 6.f, p.y - z * (0.9f + 1.1f * rise));
+                    const ImU32 tc = big ? IM_COL32(255, 90, 70, int(255 * (1 - rise))) : IM_COL32(255, 240, 200, int(230 * (1 - rise)));
+                    dl->AddText(nullptr, ImGui::GetFontSize() * (1.f + 0.3f * big), {tp.x + 1, tp.y + 1}, IM_COL32(0, 0, 0, int(200 * (1 - rise))), num);
+                    dl->AddText(nullptr, ImGui::GetFontSize() * (1.f + 0.3f * big), tp, tc, num);
+                }
                 break;
             }
             default: { // rain and acid rain: slanted streaks

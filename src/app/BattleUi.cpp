@@ -48,6 +48,16 @@ void drawBattleMarkers(ImDrawList* dl, const World& w, const std::function<ImVec
         dl->AddRectFilled({m.x - ts.x * 0.5f - 8, m.y - s - 4}, {m.x - 2, m.y - s}, realmCol(w, b.ka));
         dl->AddRectFilled({m.x + 2, m.y - s - 4}, {m.x + ts.x * 0.5f + 8, m.y - s}, realmCol(w, b.kb));
         swords(dl, {m.x, m.y}, s * 0.7f, IM_COL32(240, 240, 250, 255));
+        const bool opening = w.tick - b.start < 150, breaking = std::min(b.na, b.nb) * 4 < std::max(b.peakA, b.peakB) && std::max(b.peakA, b.peakB) >= 8; // a war cry as the lines meet, and when one side buckles
+        if (opening || breaking) {
+            const char* cry = opening ? "CHARGE!" : "THE LINE BREAKS!";
+            const float k = 1.f + 0.12f * std::sin(time * 12.f);
+            const ImVec2 cs = ImGui::CalcTextSize(cry);
+            const float fs = ImGui::GetFontSize() * 1.35f * k;
+            const ImVec2 cp(m.x - cs.x * 0.5f * 1.35f * k, m.y - s - 12.f - fs);
+            dl->AddText(nullptr, fs, {cp.x + 1.5f, cp.y + 1.5f}, IM_COL32(0, 0, 0, 220), cry);
+            dl->AddText(nullptr, fs, cp, opening ? IM_COL32(255, 220, 100, 255) : IM_COL32(255, 100, 80, 255), cry);
+        }
         dl->AddText({m.x - ts.x * 0.5f, m.y + s * 0.9f}, IM_COL32(255, 255, 255, 255), txt);
     }
 }
