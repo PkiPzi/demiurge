@@ -7,6 +7,12 @@
 namespace dm {
 
 void World::bigPower(Power p, int cx, int cy, int r) {
+    if (isQPower(p)) { // the parallel workers' blocks
+        const int w = (int(p) - PQ_FIRST) / 5;
+        if (w == 0) powersW1(p, cx, cy, r); else if (w == 1) powersW2(p, cx, cy, r); else if (w == 2) powersW3(p, cx, cy, r);
+        else if (w == 3) powersW4(p, cx, cy, r); else if (w == 4) powersW5(p, cx, cy, r); else powersW6(p, cx, cy, r);
+        return;
+    }
     const bool spare = rules.gaia == 0;
     auto disc = [&](int rad, auto&& f) {
         for (int y = std::max(0, cy - rad); y <= std::min(H - 1, cy + rad); ++y)

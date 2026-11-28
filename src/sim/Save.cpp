@@ -121,7 +121,7 @@ bool World::load(const std::string& path) {
     if (!ok) std::fprintf(stderr, "save check: bad tile\n");
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
     for (const Scaffold& s : w.scaffolds) ok &= s.tile >= 0 && size_t(s.tile) < n && s.type < 255;
-    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || b == B_WORKSHOP || isSky(b) || isSpawner(b) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
+    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || b == B_WORKSHOP || isSky(b) || isSpawner(b) || isXBuilding(b) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
     for (const Caravan& c : w.caravans) ok &= c.from >= 1 && c.from <= w.villages.size() && c.to >= 1 && c.to <= w.villages.size() && c.x >= 0 && c.y >= 0 && c.x < float(w.W) && c.y < float(w.H);
     for (const Engine& e : w.engines) ok &= e.from >= 1 && e.from <= w.villages.size() && e.to >= 1 && e.to <= w.villages.size() && e.type < EN_COUNT && e.x >= 0 && e.y >= 0 && e.x < float(w.W) && e.y < float(w.H);
     for (const Strike& t : w.strikes) ok &= t.x >= 0 && t.y >= 0 && t.x < float(w.W) && t.y < float(w.H) && t.kingdom <= w.kingdoms.size();

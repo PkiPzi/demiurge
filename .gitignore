@@ -6,3 +6,4 @@ compile_commands.json
 assets/painted_old/
 .claude/
 __pycache__/
+graphify-out/

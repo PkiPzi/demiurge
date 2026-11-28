@@ -955,6 +955,7 @@ static float buildingScale(uint8_t b, const std::string& nm) {
         default: break;
     }
     if (isSpawner(b)) return 1.7f;
+    if (isXBuilding(b)) return 1.7f;
     if (isSky(b)) return (b == B_SKYSCRAPER || b == B_LAUNCHPAD || b == B_CATHEDRAL) ? 2.2f : 1.8f;
     if (b >= B_ADV0 && b < B_ADV_END) return 1.6f;
     return 1.f; // walls, gates, scaffolds, mounds, nests, infirmaries
@@ -1046,7 +1047,8 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_MOUND3: nm = "b_mound3"; break;
                         case B_NEST: nm = "b_nest"; break;
                         default:
-                            if (isSpawner(b)) nm = std::string("b_sp_") + kSpawners[b - B_SP0].sprite; // spawner and desire buildings (Spawners.cpp)
+                            if (isXBuilding(b)) nm = "b_x" + std::to_string(int(b)); // a parallel worker's building: its sprite is b_x<id>
+                            else if (isSpawner(b)) nm = std::string("b_sp_") + kSpawners[b - B_SP0].sprite; // spawner and desire buildings (Spawners.cpp)
                             else if (isSky(b)) { // skyline works (Skyline.cpp): a second frame flips for smoke, flame, beams and blinking lights
                                 const SkyDef& sd = kSky[b - B_SKY0];
                                 nm = std::string("b_sky_") + sd.sprite;

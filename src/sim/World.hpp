@@ -67,7 +67,9 @@ struct KindDef {
 extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
-enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_SING, ST_SURPRISED, ST_ONGUARD, ST_COUNT };
+enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_SING, ST_SURPRISED, ST_ONGUARD,
+    ST_W1A, ST_W1B, ST_W2A, ST_W2B, ST_W3A, ST_W3B, ST_W4A, ST_W4B, ST_W5A, ST_W5B, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
+    ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
 
@@ -397,9 +399,17 @@ extern const SpawnDef kSpawners[SPAWNERS];
 enum PowerZ : uint8_t { PZ_PARADOX = 136, PZ_SINGULAR, PZ_LEMON, PZ_ARCANE, PZ_END = 140 };
 enum PowerY : uint8_t { PY_ICE = 144, PY_FLAME, PY_ANGLE, PY_BIOMASS, PY_PUMPKIN, PY_HIVE, PY_DESIRE, PY_GOLDBRAIN, PY_CORRBRAIN, PY_REFORGE, PY_GOO, PY_MUSH, PY_POSSESS, PY_DISPEL, PY_DIVINE, PY_POKE, PY_END };
 constexpr Power P_PARADOX = Power(PZ_PARADOX), P_SINGULAR = Power(PZ_SINGULAR), P_LEMON = Power(PZ_LEMON), P_ARCANE = Power(PZ_ARCANE), P_ICETOWER = Power(PY_ICE), P_FLAMETOWER = Power(PY_FLAME), P_ANGLETOWER = Power(PY_ANGLE), P_BIOMASS = Power(PY_BIOMASS), P_PUMPKIN = Power(PY_PUMPKIN), P_HIVE = Power(PY_HIVE), P_DESIRE = Power(PY_DESIRE), P_GOLDBRAIN = Power(PY_GOLDBRAIN), P_CORRBRAIN = Power(PY_CORRBRAIN), P_REFORGE = Power(PY_REFORGE), P_GOO = Power(PY_GOO), P_MUSH = Power(PY_MUSH), P_POSSESS = Power(PY_POSSESS), P_DISPEL = Power(PY_DISPEL), P_DIVINE = Power(PY_DIVINE), P_POKE = Power(PY_POKE);
-inline bool isBigPower(int p) { return (p >= PX_INFERNAL && p < PX_END) || (p >= PZ_PARADOX && p < PZ_END) || (p >= PY_ICE && p < PY_END); }
+// Worker blocks: ids 225-254, five per worker (W1 225-229 ... W6 250-254). Each worker's powers live in src/sim/PowersWn.cpp (powersWn dispatches, kPowerNamesWn names the script verbs).
+constexpr int PQ_FIRST = 225, PQ_END = 255;
+inline bool isQPower(int p) { return p >= PQ_FIRST && p < PQ_END; }
+// Worker building ids: 120-179, ten per worker (W1 120-129 ... W6 170-179); the sprite of building id N is b_xN. They are saved and drawn but not burnable until the worker says so.
+constexpr int B_X0 = 120, B_X_END = 180;
+inline bool isXBuilding(uint8_t b) { return b >= B_X0 && b < B_X_END; }
+inline bool isBigPower(int p) { return (p >= PX_INFERNAL && p < PX_END) || (p >= PZ_PARADOX && p < PZ_END) || (p >= PY_ICE && p < PY_END) || isQPower(p); }
 constexpr int PX_COUNT = PY_END - PX_INFERNAL; // names are indexed by id - 125; unused slots are empty strings
 extern const char* const kBigPowerNames[PX_COUNT]; // the script verbs
+extern const char* const kPowerNamesW1[5]; extern const char* const kPowerNamesW2[5]; extern const char* const kPowerNamesW3[5];
+extern const char* const kPowerNamesW4[5]; extern const char* const kPowerNamesW5[5]; extern const char* const kPowerNamesW6[5];
 extern const char* const kAgeNames[4];
 enum WorldAge : uint8_t { AG_HOPE, AG_SUN, AG_CHAOS, AG_DESPAIR, AG_TEARS, AG_ASH, AG_WONDERS, AG_MOON, AG_COUNT };
 extern const char* const kWorldAgeNames[AG_COUNT];
@@ -414,6 +424,7 @@ extern const LoreDef kMottos[MOTTOS];
 extern const LoreDef kInnos[INNOS];
 const char* langName(int i); // Lang.cpp
 const char* langHelp(int i);
+bool selftestW1(); bool selftestW2(); bool selftestW3(); bool selftestW4(); bool selftestW5(); bool selftestW6(); // src/selftest/SelftestWn.cpp
 extern const char* const kPersonaNames[5];
 extern const char* const kPersonaHelp[5];
 // Customs (Traits.hpp): a realm's traits, Kingdom::customs. With none of the succession customs the deadliest adult rules.
@@ -684,6 +695,8 @@ struct World {
     void languageStep();                                   // Lang.cpp: yearly, a language may divide
     void biomeStep();                                      // Biomes.cpp: infernal fires, corrupted ground, permafrost
     void eventsStep();                                     // Events.cpp: random world events
+    void powersW1(Power p, int cx, int cy, int r); void powersW2(Power p, int cx, int cy, int r); void powersW3(Power p, int cx, int cy, int r);
+    void powersW4(Power p, int cx, int cy, int r); void powersW5(Power p, int cx, int cy, int r); void powersW6(Power p, int cx, int cy, int r);
     void bigPower(Power p, int cx, int cy, int r);         // Toys.cpp: the three biome seeds, freeze, napalm, atomic, antimatter, Tsar bomb, Infinity Coin, crab bomb, zombie infection
     std::vector<std::pair<float, float>> ghosts;           // where people died on corrupted ground: spectres rise there; never saved
     void agesStep();                                       // Ages.cpp: the world's era turns, and acts on the land, the weather and the peoples

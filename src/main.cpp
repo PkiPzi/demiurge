@@ -202,6 +202,7 @@ void runScript(World& w, const std::string& script) {
             while (p < P_COUNT && verb != kPowerNames[p]) ++p;
             if (p < P_COUNT) w.power(Power(p), x, y, r);
             else if (int q = 0; [&] { while (q < PX_COUNT && (!*kBigPowerNames[q] || verb != kBigPowerNames[q])) ++q; return q < PX_COUNT; }()) w.power(Power(PX_INFERNAL + q), x, y, r);
+            else if (const char* const* const wn[6] = {kPowerNamesW1, kPowerNamesW2, kPowerNamesW3, kPowerNamesW4, kPowerNamesW5, kPowerNamesW6}; [&] { for (int a = 0; a < 6; ++a) for (int b = 0; b < 5; ++b) if (*wn[a][b] && verb == wn[a][b]) { w.power(Power(PQ_FIRST + 5 * a + b), x, y, r); return true; } return false; }()) {}
             else if (int q = 0; [&] { while (q < PW_COUNT && verb != kWorldPowerNames[q]) ++q; return q < PW_COUNT; }()) w.power(Power(PW_HOT + q), x, y, r);
             else if (int q = 0; [&] { while (q < GP_COUNT && verb != kGearPowerNames[q]) ++q; return q < GP_COUNT; }()) w.power(Power(GP_LOOTDROP + q), x, y, r);
             else if (verb == "policy") w.ex.policy.assign(w.kingdoms.size() + 1, uint8_t(std::clamp(x, 0, 2))); // policy N: every realm's call to arms (0 volunteers, 1 levy, 2 total war)
@@ -1658,6 +1659,7 @@ static int selfTest() {
         t.bump(*a, -400);
         CHECK(a->joy == 0);
     }
+    if (!selftestW1() || !selftestW2() || !selftestW3() || !selftestW4() || !selftestW5() || !selftestW6()) return 1; // each parallel worker keeps its own tests in src/selftest/
     std::puts("selftest ok");
     return 0;
 }
