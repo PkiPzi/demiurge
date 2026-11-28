@@ -82,6 +82,8 @@ Kingdom* World::secede(Village& rebel, int radius) {
         if (v.alive && v.kingdom == old && (&v == &rebel || (&v != seat && (v.x - rebel.x) * (v.x - rebel.x) + (v.y - rebel.y) * (v.y - rebel.y) < radius * radius)))
             v.kingdom = nk.id, v.faith = nk.faith ? nk.faith : v.faith; // a schism takes the rebels' villages with it
     kingdoms.push_back(nk); // deque: existing references stay valid
+    for (Creature& c : cr) // the rebels are elated (+30 mood, wiki: Rebellions)
+        if (!c.dead && c.village && c.village <= villages.size() && villages[c.village - 1].kingdom == kingdoms.back().id) c.joy = uint8_t(std::min(100, c.joy + 30));
     return &kingdoms.back();
 }
 
@@ -607,14 +609,21 @@ void World::stepVillage(Village& v) {
         const Kingdom& kr = kingdoms[v.kingdom - 1];
         float target = 52.f + float(kr.dip) * 0.25f + 6.f * float(v.tier) - 0.7f * float(std::min(kr.villages, 20));
         if (!kr.wars.empty()) target -= 8.f;
+        if (kr.tax == 2) target -= 7.f; else if (kr.tax == 0) target += 5.f; // high tax angers, low tax pleases
+        if (kr.crownAt > tick) target -= 6.f;                                // an empty throne unsettles everyone
         if (kr.villages > maxVillages(kr)) target -= 4.f * float(kr.villages - maxVillages(kr)); // an overstretched realm loses its grip on every village
         if (kr.persona == 3) target += 3.f;
         if (v.pop > 0) target += (v.joySum / float(v.pop) - 55.f) * 0.5f; // content people stay
         if (kr.creed == 4) target += 6.f; // mercy keeps the peace
         target += (kr.customs & CU_STATUES ? 4.f : 2.f) * float(std::min(v.statues, 5)) + (v.bonfires ? 2.f : 0.f); // proud of its heroes; the bonfire is home
         if (isCapital(v)) target += 12.f; // the capital is the realm's heart
+        if (kr.tax == 2 && !isCapital(v) && v.food > 30.f && kr.id < capitals.size() && capitals[kr.id] && capitals[kr.id] <= villages.size()) { // high tax: the capital's granary fills
+            Village& cap = villages[capitals[kr.id] - 1];
+            const float take = (v.food - 30.f) * 0.04f;
+            v.food -= take, cap.food += take * 0.9f;
+        }
         v.loyalty += (std::clamp(target, 0.f, 100.f) - v.loyalty) * 0.06f;
-        if (rules.rebellions && rules.diplomacy && !isCapital(v) && v.loyalty < 24.f && rng.chance(0.03f) && secede(v, 30)) {
+        if (rules.rebellions && rules.diplomacy && !isCapital(v) && v.loyalty < 24.f && (ex.vs[v.id].soldiers >= 3 || v.loyalty < 8.f) && rng.chance(0.03f) && secede(v, 30)) { // a rebellion needs fighters (wiki: Rebellions)
             for (auto& u : villages)
                 if (u.alive && u.kingdom == kingdoms.size()) u.loyalty = 55.f;
             return;
@@ -802,9 +811,15 @@ void World::diplomacy() {
         if (c.id == kingdoms[kid - 1].king) reigning[kid] = true;
         if (!best[kid] || betterRuler(kingdoms[kid - 1].customs, c, *best[kid], kingdoms[kid - 1].royal)) best[kid] = &c; // by the realm's succession custom; a royal clan's adults come first
     }
+    std::vector<uint16_t> fractured; // realms whose royal house died out: they fall apart after the loop
     std::vector<uint16_t> shattered; // realms whose crown left the royal house; they break after the loop (a breakaway adds a realm)
     for (auto& k : kingdoms) {
         if (!k.alive || reigning[k.id] || !best[k.id]) continue;
+        if (k.king) { // the king is dead: the throne stays empty for one to four months (wiki: Kings and Leaders)
+            if (!k.crownAt) k.crownAt = tick + int64_t(1 + rng.below(4)) * (YEAR / 12);
+            if (tick < k.crownAt) continue;
+        }
+        k.crownAt = 0;
         std::string heir = std::string(kTitles[best[k.id]->kind - K_HUMAN]) + " " + nameOf(*best[k.id]);
         const uint16_t oldRoyal = k.royal;
         const bool hadKing = k.king != 0;
@@ -816,7 +831,9 @@ void World::diplomacy() {
             k.royal = fam;
             if (hadKing && oldRoyal && rng.chance(0.35f)) shattered.push_back(k.id);
         }
+        if (hadKing && oldRoyal && oldRoyal <= families.size() && families[oldRoyal - 1].members == 0 && k.villages >= 3 && rng.chance(0.45f)) fractured.push_back(k.id); // no royal house is left
     }
+    for (uint16_t id : fractured) fractureRealm(kingdoms[id - 1]);
     for (uint16_t id : shattered) shatterCrown(kingdoms[id - 1]);
     auto reachable = [](const Village& from, const Village& to) { return to.d(from.x, from.y) != 0xFFFF; };
     for (size_t ki = 0, kn = kingdoms.size(); ki < kn; ++ki) { // by index: a rebellion adds a kingdom
@@ -893,7 +910,7 @@ void World::diplomacy() {
         if (k.overlord) { // a vassal sends a share of its surplus to its overlord's poorest granary, and may one day rebel
             Kingdom& lord = kingdoms[k.overlord - 1];
             if (!lord.alive || atWar(k.id, lord.id)) k.overlord = 0;
-            else if (k.pop > lord.pop && rng.chance(0.06f)) {
+            else if (k.pop > lord.pop && rng.chance(0.06f * (lord.tribute == 2 ? 2.f : lord.tribute == 0 ? 0.5f : 1.f))) {
                 const uint16_t l = k.overlord;
                 k.overlord = 0, setWar(k.id, l, true, WT_REBELLION);
                 addLog(k.name + " threw off the yoke of " + lord.name, 0, 0);
@@ -903,7 +920,7 @@ void World::diplomacy() {
                     if (u.alive && u.kingdom == lord.id && (!poor || u.food < poor->food)) poor = &u;
                 for (auto& u : villages)
                     if (poor && u.alive && u.kingdom == k.id && u.food > 40) {
-                        const float take = (u.food - 40) * 0.08f;
+                        const float take = (u.food - 40) * (lord.tribute == 2 ? 0.2f : lord.tribute == 0 ? 0.03f : 0.08f); // low, normal or high tribute (wiki: kingdom traits)
                         u.food -= take, poor->food += take * 0.9f;
                     }
             }

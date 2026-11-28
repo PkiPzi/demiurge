@@ -575,3 +575,28 @@ bool World::gearValid() const {
 }
 
 } // namespace dm
+
+namespace dm {
+
+// Gifts (wiki, Equipment): in a village that reveres its elders the young hand their best weapon to the oldest person when it beats the elder's own.
+void World::giftStep() {
+    std::vector<Creature*> elder(villages.size() + 1, nullptr), young(villages.size() + 1, nullptr);
+    for (Creature& c : cr) {
+        if (c.dead || !isFolk(c.kind) || !c.village || c.village > villages.size() || c.age < kinds[c.kind].adultAge) continue;
+        Creature*& e = elder[c.village];
+        if (!e || c.age > e->age) e = &c;
+        Creature*& y = young[c.village];
+        if (c.weapon && (!y || c.wq > y->wq)) y = &c;
+    }
+    for (const Village& v : villages) {
+        if (!v.alive || v.planned) continue;
+        Creature *e = elder[v.id], *y = young[v.id];
+        if (!e || !y || e == y || y->age >= e->age || y->wq <= e->wq) continue;
+        const bool reveres = v.culture && v.culture <= cultures.size() && (cultures[v.culture - 1].traits >> CI_ELDERREV & 1);
+        if (!rng.chance(reveres ? 0.7f : 0.12f)) continue;
+        std::swap(e->weapon, y->weapon), std::swap(e->wq, y->wq), std::swap(e->wseed, y->wseed), std::swap(e->rune, y->rune), std::swap(e->wear[SL_WEAPON], y->wear[SL_WEAPON]);
+        if (e->wq >= Q_RARE) addLog(nameOf(*y) + " gave " + nameOf(*e) + " " + gearLabel(SL_WEAPON, e->weapon, e->wq, e->wseed, 0) + " out of respect for their years", e->x, e->y);
+    }
+}
+
+} // namespace dm

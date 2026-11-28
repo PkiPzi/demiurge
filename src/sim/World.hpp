@@ -67,7 +67,7 @@ struct KindDef {
 extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
-enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_COUNT };
+enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_SING, ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
 
@@ -356,6 +356,8 @@ struct Kingdom {
     uint16_t overlord = 0;        // realm it pays tribute to after losing a war; 0 = free
     uint64_t customs = 0;         // bit per Custom (Traits.hpp): the realm's traits
     uint16_t royal = 0;           // 1-based family of the royal clan (the ruler's house), 0 = none
+    int64_t crownAt = 0;          // an interregnum: the throne stays empty until this tick (1-4 months after a king dies)
+    uint8_t tax = 1, tribute = 1; // 0 low, 1 normal, 2 high: what it takes from its villages and what its vassals owe; set yearly by the ruler's way
     uint32_t heir = 0;            // creature id of the heir, worked out yearly
     Mods fx;                      // summed trait effects of the realm, its main culture and its faith; refreshed every step, never saved
     uint8_t plan = 0;             // index into kPlanNames: where its buildings go
@@ -393,8 +395,8 @@ constexpr int SPAWNERS = B_SP_END - B_SP0;
 extern const SpawnDef kSpawners[SPAWNERS];
 // More powers: biome seeds 136-139 and spawners and oddities 144-156 (ids 140-143 are the gear powers).
 enum PowerZ : uint8_t { PZ_PARADOX = 136, PZ_SINGULAR, PZ_LEMON, PZ_ARCANE, PZ_END = 140 };
-enum PowerY : uint8_t { PY_ICE = 144, PY_FLAME, PY_ANGLE, PY_BIOMASS, PY_PUMPKIN, PY_HIVE, PY_DESIRE, PY_GOLDBRAIN, PY_CORRBRAIN, PY_REFORGE, PY_GOO, PY_MUSH, PY_POSSESS, PY_END };
-constexpr Power P_PARADOX = Power(PZ_PARADOX), P_SINGULAR = Power(PZ_SINGULAR), P_LEMON = Power(PZ_LEMON), P_ARCANE = Power(PZ_ARCANE), P_ICETOWER = Power(PY_ICE), P_FLAMETOWER = Power(PY_FLAME), P_ANGLETOWER = Power(PY_ANGLE), P_BIOMASS = Power(PY_BIOMASS), P_PUMPKIN = Power(PY_PUMPKIN), P_HIVE = Power(PY_HIVE), P_DESIRE = Power(PY_DESIRE), P_GOLDBRAIN = Power(PY_GOLDBRAIN), P_CORRBRAIN = Power(PY_CORRBRAIN), P_REFORGE = Power(PY_REFORGE), P_GOO = Power(PY_GOO), P_MUSH = Power(PY_MUSH), P_POSSESS = Power(PY_POSSESS);
+enum PowerY : uint8_t { PY_ICE = 144, PY_FLAME, PY_ANGLE, PY_BIOMASS, PY_PUMPKIN, PY_HIVE, PY_DESIRE, PY_GOLDBRAIN, PY_CORRBRAIN, PY_REFORGE, PY_GOO, PY_MUSH, PY_POSSESS, PY_DISPEL, PY_DIVINE, PY_END };
+constexpr Power P_PARADOX = Power(PZ_PARADOX), P_SINGULAR = Power(PZ_SINGULAR), P_LEMON = Power(PZ_LEMON), P_ARCANE = Power(PZ_ARCANE), P_ICETOWER = Power(PY_ICE), P_FLAMETOWER = Power(PY_FLAME), P_ANGLETOWER = Power(PY_ANGLE), P_BIOMASS = Power(PY_BIOMASS), P_PUMPKIN = Power(PY_PUMPKIN), P_HIVE = Power(PY_HIVE), P_DESIRE = Power(PY_DESIRE), P_GOLDBRAIN = Power(PY_GOLDBRAIN), P_CORRBRAIN = Power(PY_CORRBRAIN), P_REFORGE = Power(PY_REFORGE), P_GOO = Power(PY_GOO), P_MUSH = Power(PY_MUSH), P_POSSESS = Power(PY_POSSESS), P_DISPEL = Power(PY_DISPEL), P_DIVINE = Power(PY_DIVINE);
 inline bool isBigPower(int p) { return (p >= PX_INFERNAL && p < PX_END) || (p >= PZ_PARADOX && p < PZ_END) || (p >= PY_ICE && p < PY_END); }
 constexpr int PX_COUNT = PY_END - PX_INFERNAL; // names are indexed by id - 125; unused slots are empty strings
 extern const char* const kBigPowerNames[PX_COUNT]; // the script verbs
@@ -463,6 +465,7 @@ struct Rules {
     int maxPeople = 0; // 0 = no limit; otherwise villages stop having children and migrants stop arriving at this many people
     int gaia = 1;      // Gaia's covenant: 0 spares the land from explosions, fire and disasters, 1 normal, 2 amplified
     // World and civilisation (Extras.hpp)
+    bool handsome = true;       // handsome migrants now and then arrive at a village's bonfire
     bool angryVillagers = true; // off: soldiers ignore the enemy's civilians
     bool events = true; // random world events: monster hordes, bandits, a wandering dragon (Events.cpp)
     bool ages = true; // world ages: Hope, Sun, Chaos, Despair, Tears, Ash, Wonders, Moon (Ages.cpp)
@@ -670,6 +673,8 @@ struct World {
     std::vector<int> spawners;                             // tiles holding a spawner building: rebuilt on load and when one is raised; never saved
     bool raiseSpawner(int type, int x, int y);             // Spawners.cpp: a spawner or desire building at a tile
     void spawnersStep();                                   // every spawner makes its creatures, every desire tower pulls minds
+    void fractureRealm(Kingdom& k);                        // Statecraft.cpp: a crown with no royal house left: the villages go their own ways, without a war
+    void giftStep();                                       // Gear.cpp: gifts between old and young, yearly
     void clanJudge();                                      // Deathbound and Blood Pact clans deal with kin who side with the enemy; the Rite of Ascension
     void reproStep(Creature& c);                           // Repro.cpp: budding (Rootwalkers)
     Mods langMods(const Culture& c) const;                 // Lang.cpp: what a culture's language gives its speakers

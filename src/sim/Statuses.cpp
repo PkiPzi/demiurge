@@ -72,6 +72,11 @@ void World::statusStep(Creature& c, float mh, int ti) {
         c.hp = -1, c.dead = true;
         forNear(c.x, c.y, 14.f, [&](Creature& o) { if (!o.dead && o.st[ST_FOLLOWER]) o.joy = uint8_t(std::min(100, o.joy + 20)), o.st[ST_FOLLOWER] = 0; });
     }
+    if (folk && tick % 450 > 300 && ((tick + c.id) & 63) == 0 && !c.st[ST_SING] && c.village && rng.chance(0.05f)) c.st[ST_SING] = 240; // an evening song in the village (it must not read counts that are recomputed, not saved)
+    if (c.st[ST_SING] && ((tick + c.id) & 31) == 0) {
+        addFx(FX_SPARK, c.x, c.y - 0.4f, 0.5f);
+        forNear(c.x, c.y, 5.f, [&](Creature& o) { if (&o != &c && !o.dead && isFolk(o.kind) && o.village == c.village) o.joy = uint8_t(std::min(100, o.joy + 2)); });
+    }
     reproStep(c);
     if (biome[ti] == 6 && ((tick + c.id) & 63) == 0 && rng.chance(0.06f) && !c.st[ST_CURSE]) { // corrupted ground curses and confuses whoever lingers
         c.st[ST_CURSE] = 400, c.st[ST_CONFUSED] = 150;

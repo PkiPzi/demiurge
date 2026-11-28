@@ -179,6 +179,8 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_GOLDBRAIN, "Golden brain", ICON_STAR, "Calls animals from far away."},
      {TL_POWER, P_CORRBRAIN, "Corrupted brain", ICON_SKULL, "Drives everyone near it mad."},
      {TL_POWER, P_REFORGE, "Reforge", ICON_COG, "Everyone under the brush has their weapon and armour reforged: a new quality, fresh from the forge."},
+     {TL_POWER, P_DISPEL, "Dispel", ICON_TIMES, "Every blessing and boost under the brush (enchantment, shield, inspiration, rage, festive spirit) is stripped away."},
+     {TL_POWER, P_DIVINE, "Divine light", ICON_STAR, "Burns away madness, plague, curses, flames, possession and the other afflictions, and closes wounds a little."},
      {TL_POWER, P_POSSESS, "Possess", ICON_SKULL, "One person is possessed: the village follows them, and in the end they are sacrificed."},
      {TL_POWER, P_INFERNAL, "Infernal seeds", ICON_FIRE, "Ground that lights its own fires but can never burn away. Creeps slowly outward. Terrain paint wipes it."},
      {TL_POWER, P_CORRUPT, "Corrupted seeds", ICON_SKULL, "Ground that curses and confuses whoever lingers; people who die on it rise as spectres."},
@@ -1424,6 +1426,7 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_CAFF: px::ngon(dl, {x, y}, r, IM_COL32(150, 90, 40, a), 5), px::disc(dl, {x, y}, r * 0.4f, IM_COL32(60, 30, 10, a)); break;
             case ST_POSSESSED: px::disc(dl, {x, y}, r, IM_COL32(80, 20, 100, a)), px::disc(dl, {x, y}, r * 0.5f, IM_COL32(255, 60, 255, a)); break;
             case ST_FOLLOWER: px::ring(dl, {x, y}, r, IM_COL32(180, 90, 220, a), 0, 1.4f); break;
+            case ST_SING: px::disc(dl, {x - r * 0.3f, y + r * 0.45f}, r * 0.45f, IM_COL32(255, 230, 120, a)), px::line(dl, {x + r * 0.15f, y + r * 0.4f}, {x + r * 0.15f, y - r}, IM_COL32(255, 230, 120, a), std::max(1.f, r * 0.25f)), px::line(dl, {x + r * 0.15f, y - r}, {x + r * 0.9f, y - r * 0.6f}, IM_COL32(255, 230, 120, a), std::max(1.f, r * 0.25f)); break;
             case ST_FROZEN: { const ImVec2 q_[4] = {{x, y - r * 1.1f}, {x + r * 0.8f, y}, {x, y + r * 1.1f}, {x - r * 0.8f, y}}; px::poly(dl, q_, 4, IM_COL32(190, 235, 255, a)); px::line(dl, {x, y - r}, {x, y + r}, IM_COL32(255, 255, 255, a), std::max(1.f, r * 0.2f)); } break;
             case ST_STARVE: px::disc(dl, {x, y}, r, IM_COL32(150, 130, 100, a)), px::disc(dl, {x, y}, r * 0.45f, IM_COL32(40, 30, 20, a)); break;
             case ST_LOVE: px::disc(dl, {x - r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::disc(dl, {x + r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::tri(dl, {x - r, y}, {x + r, y}, {x, y + r * 1.1f}, IM_COL32(240, 80, 120, a)); break;
@@ -2494,6 +2497,7 @@ void App::drawUi() {
             ImGui::TextDisabled("      Power %d  Renown %d  Villages %d/%d", w.strength(k.id), w.renown(k.id), k.villages, w.maxVillages(k));
             ImGui::SetItemTooltip("Power = warriors x 2 + villages x 5 + 1. Renown is prestige from age, villages, wars won and soldiers. Past the village limit every village loses loyalty and may break away.");
             ImGui::TextDisabled("      Ruler's way: %s", kPersonaNames[k.persona]), ImGui::SetItemTooltip("%s", kPersonaHelp[k.persona]);
+            { static const char* const kRate[3] = {"low", "normal", "high"}; ImGui::TextDisabled("      Tax %s, tribute %s%s", kRate[k.tax], kRate[k.tribute], k.crownAt > w.tick ? "   (throne empty)" : ""); ImGui::SetItemTooltip("High tax sends food to the capital but angers the villages; low tax pleases them. The ruler's way decides. Tribute is what vassals owe. After a king dies the throne stays empty for 1-4 months."); }
             for (uint16_t o : k.wars) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "      at war with %s", w.kingdoms[o - 1].name.c_str());
             for (uint16_t o : k.allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "      allied with %s", w.kingdoms[o - 1].name.c_str()), ImGui::SetItemTooltip("Bound by %s", w.pactName(k.id, o).c_str());
             if (k.overlord) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.4f, 1), "      pays tribute to %s", w.kingdoms[k.overlord - 1].name.c_str());

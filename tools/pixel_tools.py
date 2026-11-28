@@ -191,3 +191,9 @@ def _(c): c.rect(0, 11, 15, 15, 's'); c.rect(0, 11, 15, 11, 'S'); tri(c, [(8, 1)
 def _(c): c.disc(8, 9, 6, 'h'); c.disc(5, 6, 3, 'g'); c.disc(11, 7, 3, 'g'); c.disc(8, 10, 3.5, 'g'); c.p(6, 8, 'k'); c.p(10, 8, 'k'); c.rect(7, 12, 9, 12, 'k'); c.p(3, 14, 'h'); c.p(13, 14, 'h')
 @tool('mush_spores')
 def _(c): c.rect(4, 3, 11, 7, 'r'); c.rect(5, 2, 10, 2, 'r'); c.p(6, 4, 'W'); c.p(9, 5, 'W'); c.p(8, 3, 'W'); c.rect(6, 8, 9, 13, 'n'); c.p(2, 10, 'F'); c.p(13, 11, 'F'); c.p(3, 14, 'f'); c.p(12, 14, 'f')
+
+@tool('dispel')
+def _(c): c.disc(8, 8, 6, 'P'); c.disc(8, 8, 4.4, 'p'); c.line(3, 3, 13, 13, 'W'); c.line(4, 3, 13, 12, 'W'); c.line(13, 3, 3, 13, 'W'); c.line(12, 3, 3, 12, 'W'); c.p(8, 8, 'z')
+@tool('divine_light')
+def _(c):
+    c.line(8, 0, 8, 15, 'y'); c.line(0, 8, 15, 8, 'y'); c.line(2, 2, 13, 13, 'F'); c.line(13, 2, 2, 13, 'F'); c.disc(8, 8, 3.6, 'W'); c.disc(8, 8, 2, 'F')

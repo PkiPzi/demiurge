@@ -63,6 +63,22 @@ void World::bigPower(Power p, int cx, int cy, int r) {
                 addFx(FX_SPARK, c.x, c.y, 0.8f);
             });
             break;
+        case P_DISPEL: // every blessing and boost under the brush is stripped away
+            each(float(r) + 1.f, [&](Creature& c) {
+                for (int st : {int(ST_ENCHANT), int(ST_SHIELD), int(ST_INSPIRED), int(ST_RAGE), int(ST_CAFF), int(ST_FESTIVE), int(ST_DREAM), int(ST_LOVE)}) c.st[st] = 0;
+            });
+            addFx(FX_SIGIL, float(cx), float(cy), float(r));
+            break;
+        case P_DIVINE: // divine light: madness, plague, curses, flames, possession and the rest of the afflictions are burnt away, and wounds close a little
+            each(float(r) + 1.f, [&](Creature& c) {
+                c.mad = 0, c.sick = 0, c.immune = true;
+                for (int st : {int(ST_BURN), int(ST_POISON), int(ST_CURSE), int(ST_CONFUSED), int(ST_STARVE), int(ST_NIGHTMARE), int(ST_TANTRUM), int(ST_POSSESSED), int(ST_FOLLOWER), int(ST_SOUL), int(ST_FROZEN), int(ST_STUN), int(ST_SILENCE)}) c.st[st] = 0;
+                c.hp = std::min(maxHp(c), c.hp + maxHp(c) * 0.3f);
+                addFx(FX_SPARK, c.x, c.y, 0.9f);
+            });
+            disc(r, [&](int i, int) { if (tile[i] == T_BLIGHT && rng.chance(0.4f)) tile[i] = T_ASH; });
+            addFx(FX_SPARK, float(cx), float(cy), float(r) + 1.f);
+            break;
         case P_POSSESS: { // one person is possessed: the people of the village follow them, and at the end of it they are sacrificed
             Creature* best = nullptr;
             float bd = 16.f;

@@ -1134,7 +1134,7 @@ static int selfTest() {
     { // adventure layer: a raised ruin has keepers, their fall clears it, a villager takes the treasure, heroes ride out, and it all saves and loads
         World a;
         a.generate(96, 64, 21, false);
-        a.rules.storms = false;
+        a.rules.storms = false, a.rules.ages = false, a.rules.events = false;
         a.paint(48, 32, 30, T_GRASS);
         for (int i = 0; i < 10; ++i) CHECK(a.spawn(K_HUMAN, 46.f + i % 3, 31.f + i / 3));
         for (int i = 0; i < 10 * YEAR; ++i) a.step();
@@ -1624,6 +1624,25 @@ static int selfTest() {
         for (uint8_t b : t.biome) seen[b] = true;
         CHECK(seen[8] && seen[9] && seen[10] && seen[11] && seen[12] && seen[13]);
         for (int i = 0; i < 60; ++i) t.step(); // goo and spores spread without trouble
+    }
+    { // Dispel and Divine light, interregnum fields, stealing a blade
+        World t; t.generateBlank(80, 80, 9, T_GRASS);
+        t.rules.ages = false, t.rules.events = false;
+        Creature* a = t.spawn(K_HUMAN, 40.5f, 40.5f);
+        CHECK(a);
+        a->st[ST_ENCHANT] = 500, a->st[ST_CURSE] = 500, a->mad = 300;
+        t.step();
+        t.power(P_DISPEL, 40, 40, 2);
+        CHECK(a->st[ST_ENCHANT] == 0 && a->st[ST_CURSE] > 0);
+        t.power(P_DIVINE, 40, 40, 2);
+        CHECK(a->st[ST_CURSE] == 0 && a->mad == 0);
+        Creature* hero = t.spawn(K_HUMAN, 20.5f, 20.5f);
+        Creature* prey = t.spawn(K_HUMAN, 21.5f, 20.5f);
+        CHECK(hero && prey);
+        hero->job = J_SOLDIER, hero->weapon = 1, hero->wq = Q_COMMON;
+        prey->weapon = 1, prey->wq = Q_EPIC, prey->wseed = 77;
+        t.onKill(*hero, *prey);
+        CHECK(hero->wq == Q_EPIC && hero->wseed == 77 && prey->weapon == 0);
     }
     std::puts("selftest ok");
     return 0;

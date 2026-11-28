@@ -23,6 +23,7 @@ const LawDef kLaws[] = {
     {"rebellions", "Diplomacy", "Rebellions", "Villages with low loyalty break away. Needs diplomacy.", &Rules::rebellions},
     {"bordertheft", "Diplomacy", "Border theft", "Strong villages creep their borders over weaker neighbours.", &Rules::borderTheft},
     // World and civilisation (Extras.hpp)
+    {"handsome", "Civilisation", "Handsome migrants", "Every sixteen months one to three handsome, charming migrants arrive at the bonfire of a village of 100 or fewer.", &Rules::handsome},
     {"angryvillagers", "Diplomacy", "Angry villagers", "When off, soldiers ignore the enemy's civilians and only fight soldiers.", &Rules::angryVillagers},
     {"events", "World", "World events", "Now and then something rises or arrives: bandits, a dragon, a wild mage, a necromancer, snowmen, aliens, demons, moon horrors, madness, a meteorite.", &Rules::events},
     {"ages", "Weather", "World ages", "The world passes through ages: Hope, Sun, Chaos, Despair, Tears, Ash, Wonders, Moon. Each changes the heat, the weather, the harvests and what rises from the earth.", &Rules::ages},

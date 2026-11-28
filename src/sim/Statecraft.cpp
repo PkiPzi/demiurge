@@ -102,6 +102,23 @@ void World::shatterCrown(Kingdom& k) { // the king is dead and no heir of the ro
     }
 }
 
+void World::fractureRealm(Kingdom& k) { // the royal house is gone: the villages go their own ways, and no war follows (wiki: Fracturing)
+    if (!rules.rebellions || !rules.diplomacy) return;
+    const std::string name = k.name;
+    const uint16_t old = k.id;
+    int cut = 0;
+    for (size_t i = 0; i < villages.size() && cut < 3; ++i) {
+        Village& v = villages[i];
+        if (!v.alive || v.planned || v.kingdom != old || isCapital(v)) continue;
+        if (secede(v, 0)) ++cut;
+    }
+    if (cut) {
+        for (auto& u : villages)
+            if (u.alive && u.kingdom > old) u.loyalty = std::max(u.loyalty, 55.f);
+        addLog("With no heir of the royal house, the realm of " + name + " fell apart", 0, 0);
+    }
+}
+
 void World::statecraftStep() { // every half year, before diplomacy decides anything
     kWarriors.assign(kingdoms.size() + 1, 0);
     std::vector<const Creature*> ruler(kingdoms.size() + 1, nullptr);

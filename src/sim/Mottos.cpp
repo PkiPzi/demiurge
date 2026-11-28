@@ -145,6 +145,12 @@ void World::loreStep(Village& v) { // one village step (every 32 ticks)
         if (near) shareInno(v, *near);
     }
     faithStep(v);
+    if (rules.handsome && tick % 1200 < 32 && v.bonfires && v.pop >= 3 && v.pop <= 100 && v.food >= 10.f && roomForPeople(3)) { // handsome migrants arrive at the bonfire (wiki: Handsome Migrants)
+        int made = 0;
+        for (int n = 1 + rng.below(3); n > 0; --n)
+            if (Creature* m = spawn(Kind(v.kind), float(v.x) + rng.range(-2.f, 2.f), float(v.y) + rng.range(-2.f, 2.f), true)) m->village = v.id, m->job = J_IDLE, m->dip = uint8_t(std::min(100, m->dip + 15)), m->traits |= TR_CHARISMA, ++made;
+        if (made && rng.chance(0.4f)) addLog(std::to_string(made) + " handsome migrant" + (made > 1 ? "s" : "") + " arrived at the bonfire of " + v.name, float(v.x), float(v.y));
+    }
     v.fx = villageMods(v); // keep the cached effects current, so a saved and loaded world resumes identically
 }
 

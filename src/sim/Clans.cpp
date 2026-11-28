@@ -29,6 +29,14 @@ void World::clanJudge() { // each year
             if (++events >= 3) break;
         }
     }
+    for (Kingdom& k : kingdoms) { // a ruler decides the taxes and tribute by their way; a king gains experience for every year on the throne (wiki: +20 a year)
+        if (!k.alive) continue;
+        k.tax = uint8_t(k.persona == 2 ? 2 : k.persona == 1 ? 0 : !k.wars.empty() ? 2 : 1);
+        k.tribute = uint8_t(k.persona == 2 || k.persona == 4 ? 2 : k.persona == 1 ? 0 : 1);
+        if (const auto it = byId.find(k.king); it != byId.end())
+            it->second->dip = uint8_t(std::min(100, it->second->dip + 1)), it->second->steward = uint8_t(std::min(100, it->second->steward + 1)), k.dip = it->second->dip;
+    }
+    giftStep();
     for (Kingdom& k : kingdoms) { // the Rite of Ascension: a great, warlike ruler of a big realm becomes something more
         if (!k.alive || !k.king || k.pop < 150 || !(k.persona == 2 || k.persona == 4) || !rng.chance(0.006f)) continue;
         const auto it = byId.find(k.king);
