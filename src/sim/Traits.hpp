@@ -127,6 +127,26 @@ struct TraitInfo {
     X(SOOTHSAYERS, "Soothsayers", "Omens read before every venture: fewer needless wars, kinder fortune.", CAT_FATE, R_RARE, G_NONE, {MOD_WAR, -0.15f}, {MOD_HEAL, 0.15f}, {MOD_JOY, 2.f}) \
     X(ORCHARDISTS, "Orchard-tenders", "Fruit and grain in plenty.", CAT_ECONOMY, R_COMMON, G_NONE, {MOD_FOOD, 0.35f}) \
     X(PEACEABLE, "Peaceable", "A culture that talks first: the realm starts fewer wars.", CAT_HARMONY, R_UNCOMMON, G_NONE, {MOD_WAR, -0.4f}) \
+    X(PEPTALKS, "Pep Talks", "Neighbours cheer each other on: merrier people who hit a little harder (wiki: Pep Talks).", CAT_HAPPINESS, R_UNCOMMON, G_NONE, {MOD_JOY, 0.6f}, {MOD_DMG, 0.03f}) \
+    X(GOSSIPLOVERS, "Gossip Lovers", "Every chat lifts the mood (wiki: Gossip Lovers).", CAT_HAPPINESS, R_COMMON, G_NONE, {MOD_JOY, 0.9f}) \
+    X(ELDERREV, "Elder Reverence", "The young bring gifts to the old, who pass on what they know (wiki: Elder Reverence).", CAT_HAPPINESS, R_COMMON, G_NONE, {MOD_LOYAL, 0.08f}, {MOD_LORE, 0.3f}) \
+    X(YOUTHREV, "Youth Reverence", "The old spoil the young: more children, cheerful homes (wiki: Youth Reverence).", CAT_HAPPINESS, R_UNCOMMON, G_NONE, {MOD_GROW, 0.15f}, {MOD_JOY, 0.3f}) \
+    X(TRAINPOT, "Training Potential", "A little more is gained from every lesson: soldiers and scholars (wiki: Training Potential).", CAT_KNOWLEDGE, R_RARE, G_NONE, {MOD_ARMY, 0.05f}, {MOD_DMG, 0.05f}, {MOD_LORE, 0.2f}) \
+    X(ANCESTORK, "Ancestors' Knowledge", "Children inherit their parents' best skill (wiki: Ancestors Knowledge).", CAT_KNOWLEDGE, R_RARE, G_NONE, {MOD_LORE, 0.5f}, {MOD_TECH, 0.15f}) \
+    X(READLOVERS, "Reading Lovers", "Books are a joy, never a chore (wiki: Reading Lovers).", CAT_KNOWLEDGE, R_COMMON, G_NONE, {MOD_BOOK, 0.4f}, {MOD_JOY, 0.3f}) \
+    X(ARMORSMITH, "Armorsmith Mastery", "Smiths try again until the armour is right (wiki: Armorsmith Mastery).", CAT_WARFARE, R_UNCOMMON, G_NONE, {MOD_ARMS, 0.08f}, {MOD_DEF, 0.05f}) \
+    X(WEAPONSMITH, "Weaponsmith Mastery", "Smiths try again until the blade is right (wiki: Weaponsmith Mastery).", CAT_WARFARE, R_UNCOMMON, G_NONE, {MOD_ARMS, 0.06f}, {MOD_DMG, 0.06f}) \
+    X(AXELOVERS, "Axe Lovers", "Axes at every belt: a heavier first blow (wiki: Axe Lovers).", CAT_WEAPONS, R_COMMON, G_NONE, {MOD_DMG, 0.05f}) \
+    X(BOWLOVERS, "Bow Lovers", "Archery on every green: towers and soldiers shoot better (wiki: Bow Lovers).", CAT_WEAPONS, R_COMMON, G_NONE, {MOD_TOWER, 0.2f}, {MOD_DMG, 0.02f}) \
+    X(HIVESOC, "Hive Society", "Twice as many houses again, packed wall to wall (wiki: Hive Society).", CAT_HARMONY, R_RARE, G_DENSITY, {MOD_HOUSE, 1.0f}) \
+    X(SOLITUDE, "Solitude Seekers", "Few houses, wide fields: a third as many fit, and the people are calm (wiki: Solitude Seekers).", CAT_HARMONY, R_UNCOMMON, G_DENSITY, {MOD_HOUSE, -0.6f}, {MOD_LOYAL, 0.15f}, {MOD_FOOD, 0.5f}) \
+    X(XENOPHILES, "Xenophiles", "Strangers are welcome: realms of other peoples seem friendlier, and settlers go out (wiki: Xenophiles).", CAT_WORLDVIEW, R_UNCOMMON, G_NONE, {MOD_SETTLE, 0.1f}, {MOD_WAR, -0.3f}) \
+    X(XENOPHOBIC, "Xenophobic", "Outsiders are a threat: the realm marches more and starts more wars (wiki: Xenophobic).", CAT_WORLDVIEW, R_UNCOMMON, G_NONE, {MOD_WAR, 0.3f}, {MOD_ARMY, 0.1f}) \
+    X(JOINORDIE, "Join or Die", "Defeated enemies are offered the banner: a hard-hitting, expansionist culture (wiki: Join or Die).", CAT_WORLDVIEW, R_RARE, G_NONE, {MOD_WAR, 0.4f}, {MOD_DMG, 0.05f}) \
+    X(TINYLEGENDS, "Tiny Legends", "Children work and fight early: more hands, faster growth (wiki: Tiny Legends).", CAT_KIN, R_UNCOMMON, G_NONE, {MOD_GROW, 0.1f}, {MOD_FOOD, 0.2f}) \
+    X(WHISPERERS, "Animal Whisperers", "People befriend animals: food from herds and a gentler spirit (wiki: Animal Whisperers).", CAT_KIN, R_UNCOMMON, G_NONE, {MOD_FOOD, 0.3f}, {MOD_JOY, 0.3f}) \
+    X(LEGACYKEEP, "Legacy Keepers", "Nothing splits what the ancestors built: steady loyalty and learning (wiki: Legacy Keepers).", CAT_HARMONY, R_RARE, G_NONE, {MOD_LOYAL, 0.12f}, {MOD_LORE, 0.2f}) \
+    X(TRUEROOTS, "True Roots", "A culture that cannot be talked out of itself: very loyal (wiki: True Roots).", CAT_WORLDVIEW, R_EPIC, G_NONE, {MOD_LOYAL, 0.2f}) \
     X(GOLDENAGE, "Golden Memory", "A remembered golden age lifts every heart, and every ledger.", CAT_FATE, R_LEGEND, G_NONE, {MOD_JOY, 6.f}, {MOD_LORE, 0.3f}, {MOD_LOYAL, 0.3f})
 
 #define CLAN_TRAITS(X) \

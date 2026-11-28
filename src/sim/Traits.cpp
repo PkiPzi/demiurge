@@ -135,8 +135,8 @@ void World::refreshMods() {
         if (k.alive) k.fx = modsFor(k.customs, realmCulture(k.id), k.faith);
 }
 
-void World::traitVillageStep(Village& v) {
-    Kingdom& realm = kingdoms[v.kingdom - 1];
+Mods World::villageMods(const Village& v) const {
+    const Kingdom& realm = kingdoms[v.kingdom - 1];
     Mods fx = modsFor(realm.customs, v.culture, v.faith);
     for (const Family& f : families)
         if (f.seat == v.id && f.traits) { // a clan's traits work in the village its chief lives in (its members carry the rest)
@@ -144,6 +144,13 @@ void World::traitVillageStep(Village& v) {
             c[MOD_DMG] = c[MOD_DEF] = 0.f;
             fx += c;
         }
+    fx += loreMods(v); // the village's motto and innovations (Mottos.cpp)
+    return fx;
+}
+
+void World::traitVillageStep(Village& v) {
+    Kingdom& realm = kingdoms[v.kingdom - 1];
+    const Mods fx = villageMods(v);
     v.fx = fx;
     const float pop = float(v.pop);
     v.food += fx[MOD_FOOD] * 0.05f * pop + fx[MOD_FISH] * float(v.docks);

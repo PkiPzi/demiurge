@@ -23,6 +23,7 @@ const LawDef kLaws[] = {
     {"rebellions", "Diplomacy", "Rebellions", "Villages with low loyalty break away. Needs diplomacy.", &Rules::rebellions},
     {"bordertheft", "Diplomacy", "Border theft", "Strong villages creep their borders over weaker neighbours.", &Rules::borderTheft},
     // World and civilisation (Extras.hpp)
+    {"ages", "Weather", "World ages", "The world passes through ages: Hope, Sun, Chaos, Despair, Tears, Ash, Wonders, Moon. Each changes the heat, the weather, the harvests and what rises from the earth.", &Rules::ages},
     {"weather", "Weather", "Seasons and weather", "Heat waves, cold snaps, storm fronts and auroras roll in with the seasons; autumn brings a harvest.", &Rules::weather},
     {"hardwinters", "Weather", "Hard winters", "Villages burn wood to keep warm in winter; the unsheltered freeze in the far north.", &Rules::hardWinters},
     {"wildplagues", "Weather", "Outbreaks", "Plagues break out on their own: pox in crowds, fever in swamps, coughs in winter, wasting in famine.", &Rules::wildPlagues},
@@ -317,7 +318,7 @@ void World::plotsStep() {
         p.progress += 6.f + float(k.dip) / 20.f; // a silver-tongued ruler plots faster
         if (p.progress < 60.f) continue;
         const std::string a = k.name, b = o.name;
-        if (p.type == PL_ALLIANCE) setAlly(k.id, o.id, true), addLog(a + " and " + b + " swore an alliance, long in the making", 0, 0);
+        if (p.type == PL_ALLIANCE) setAlly(k.id, o.id, true), addLog(a + " and " + b + " swore " + pactName(k.id, o.id) + ", long in the making", 0, 0);
         else if (p.type == PL_WAR) {
             setWar(k.id, o.id, true);
             addLog(a + " declared war on " + b + ", as plotted", 0, 0);

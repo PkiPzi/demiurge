@@ -18,7 +18,7 @@ float World::tempAt(int i) const {
     float t = 0.1f + 0.62f * lat + gen.heat * 0.12f;
     if (tile[i] <= T_WATER) t = t * 0.8f + 0.1f; // the sea moderates
     else t -= std::max(0.f, float(elev[i]) / 255.f - 0.42f) * 0.9f;
-    t += std::sin(season() * TAU) * (0.08f + 0.1f * (1.f - lat)) + ex.wxTemp; // summer is hottest at .25, winter coldest at .75
+    t += std::sin(season() * TAU) * (0.08f + 0.1f * (1.f - lat)) + ex.wxTemp + ageTemp(); // summer is hottest at .25, winter coldest at .75
     if (!ex.heat.empty()) t += float(ex.heat[i]) * 0.005f;
     return t;
 }

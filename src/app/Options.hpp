@@ -31,6 +31,8 @@ struct Options {
     std::vector<std::pair<float, float>> clicks; // --click X,Y (repeatable, screen pixels): synthetic left clicks, one every 6 frames from frame 3, for testing UI paths
     bool noAnim = false;
     bool run = false, dropScript = false; // screenshots: --run keeps the world stepping on a fixed 60 fps clock (animations); --drop makes script-spawned creatures fall from the sky
+    int realm = 0;                       // --realm N: open realm N's panel (screenshots)
+    std::string late;                    // --late "script": run at the third frame, after the window opened (effects started by `fx` survive)
     int burst = 0, burstStep = 4;        // screenshots: --burst N[,STEP] saves N pictures, STEP frames apart (name_0.png ...)
     float zoom = 0, atX = -1, atY = -1;
     int width = 1600, height = 960;

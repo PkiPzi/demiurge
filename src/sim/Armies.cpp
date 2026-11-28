@@ -19,7 +19,9 @@ void World::armiesStep() { // every 32 ticks
     std::vector<int> soldiers(villages.size() + 1, 0);
     std::vector<uint8_t> captainSeen(villages.size() + 1, 0);
     std::vector<const Creature*> capPtr(villages.size() + 1, nullptr);
+    std::vector<int> adults(villages.size() + 1, 0);
     for (Creature& c : cr) {
+        if (!c.dead && isFolk(c.kind) && c.village && c.village <= villages.size() && c.age >= kinds[c.kind].adultAge) ++adults[c.village];
         if (c.dead || !isFolk(c.kind) || c.job != J_SOLDIER || !c.village || c.village > villages.size()) continue;
         ++soldiers[c.village];
         if (c.id == ex.vs[c.village].captain) captainSeen[c.village] = 1, capPtr[c.village] = &c;
@@ -39,6 +41,10 @@ void World::armiesStep() { // every 32 ticks
             if (rng.chance(0.4f)) addLog(nameOf(*best[v.id]) + " was named captain of " + v.name + "'s host", best[v.id]->x, best[v.id]->y);
         }
         const bool marching = n > 0 && v.attack;
+        { // the host marches only once most of its quota has gathered (70%), and keeps going until losses cut it below 40%
+            const int maxArmy = std::max(3, adults[v.id] * armyQuota(v) / 100);
+            s.pad[0] = v.attack && n > 0 && (s.pad[0] ? n * 10 >= maxArmy * 4 : n * 10 >= maxArmy * 7);
+        }
         if (s.routUntil > tick) { s.soldiers = n; continue; }
         float m = s.morale;
         if (!marching) m += 3.f;                                            // at home an army recovers its nerve
@@ -49,6 +55,7 @@ void World::armiesStep() { // every 32 ticks
             if (s.soldiers > n) m -= 4.f * float(s.soldiers - n);           // every fallen comrade shakes the rest
             if (const Village* t = village(v.attack); t && t->id < ex.vs.size() && ex.vs[t->id].gatesShut) m -= 0.3f; // a walled town is hard to stomach
             if (kingdoms[v.kingdom - 1].creed == 1) m += 0.6f;              // the War Cult never tires of it
+            if (kingdoms[v.kingdom - 1].persona == 2) m += 0.4f;            // a militarist ruler's host fights with more nerve
         }
         s.morale = std::clamp(m, 0.f, 100.f);
         s.soldiers = n;

@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 55; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 57; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -65,15 +65,15 @@ static bool archive(World& w, Archive& a) {
         a.pod(v.id), a.pod(v.kingdom), a.pod(v.kind), a.pod(v.alive), a.pod(v.planned), a.pod(v.overseas), a.pod(v.tier), a.pod(v.x), a.pod(v.y);
         a.pod(v.pop), a.pod(v.adults), a.pod(v.houses), a.pod(v.farms), a.pod(v.food), a.pod(v.wood), a.pod(v.stone);
         a.str(v.name), a.pod(v.founded), a.pod(v.lastBirth), a.pod(v.lastSettle), a.pod(v.lastMigrant), a.pod(v.loyalty), a.pod(v.books), a.pod(v.arms);
-        a.pod(v.culture), a.pod(v.faith), a.pod(v.festival), a.pod(v.rare), a.pod(v.metal), a.pod(v.parent), a.pod(v.attack), a.pod(v.captor), a.pod(v.capture), a.vec(v.blds), a.vec(v.dist), a.pod(v.distTick);
+        a.pod(v.culture), a.pod(v.faith), a.pod(v.motto), a.pod(v.mottoTier), a.pod(v.inno), a.pod(v.festival), a.pod(v.rare), a.pod(v.metal), a.pod(v.parent), a.pod(v.attack), a.pod(v.captor), a.pod(v.capture), a.vec(v.blds), a.vec(v.dist), a.pod(v.distTick);
     });
     a.each(w.kingdoms, [&](Kingdom& k) {
         a.pod(k.id), a.pod(k.kind), a.pod(k.alive), a.pod(k.r), a.pod(k.g), a.pod(k.b);
-        a.str(k.name), a.vec(k.wars), a.pod(k.founded), a.pod(k.pop), a.pod(k.villages), a.pod(k.king), a.str(k.kingName), a.pod(k.lore), a.pod(k.age), a.vec(k.allies), a.pod(k.creed), a.pod(k.dip), a.pod(k.faith), a.pod(k.overlord), a.pod(k.customs), a.pod(k.plan), a.pod(k.tech), a.pod(k.arcana), a.pod(k.focus), a.pod(k.techPts), a.pod(k.arcPts), a.pod(k.techs), a.pod(k.researching), a.pod(k.sci), a.pod(k.warTick), a.pod(k.alien), a.pod(k.alienPts), a.pod(k.ritualTick), a.pod(k.royal), a.pod(k.heir);
+        a.str(k.name), a.vec(k.wars), a.pod(k.founded), a.pod(k.pop), a.pod(k.villages), a.pod(k.king), a.str(k.kingName), a.pod(k.lore), a.pod(k.age), a.vec(k.allies), a.pod(k.creed), a.pod(k.dip), a.pod(k.faith), a.pod(k.overlord), a.pod(k.customs), a.pod(k.plan), a.pod(k.tech), a.pod(k.arcana), a.pod(k.focus), a.pod(k.techPts), a.pod(k.arcPts), a.pod(k.techs), a.pod(k.researching), a.pod(k.sci), a.pod(k.warTick), a.pod(k.alien), a.pod(k.alienPts), a.pod(k.ritualTick), a.pod(k.royal), a.pod(k.heir), a.pod(k.persona), a.pod(k.steward);
     });
     a.each(w.subspecies, [&](Subspecies& sp) { a.pod(sp.kind), a.pod(sp.r), a.pod(sp.g), a.pod(sp.b), a.pod(sp.traits), a.pod(sp.genes), a.str(sp.name), a.pod(sp.loci), a.pod(sp.sorc), a.pod(sp.intel), a.pod(sp.focus); });
     a.each(w.wars, [&](War& x) { a.pod(x.type), a.pod(x.a), a.pod(x.b), a.pod(x.start), a.pod(x.end), a.pod(x.lossA), a.pod(x.lossB), a.str(x.name); });
-    a.vec(w.scaffolds), a.vec(w.blvl), a.vec(w.caravans), a.vec(w.strikes), a.pod(w.nextCaravan), a.pod(w.tripsDone), a.pod(w.caravansLost), a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots), a.vec(w.wrecks);
+    a.vec(w.scaffolds), a.vec(w.blvl), a.vec(w.caravans), a.vec(w.kWarriors), a.vec(w.capitals), a.pod(w.supreme), a.vec(w.engines), a.pod(w.nextEngine), a.vec(w.strikes), a.pod(w.nextCaravan), a.pod(w.tripsDone), a.pod(w.caravansLost), a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots), a.vec(w.wrecks);
     a.each(w.families, [&](Family& f) { a.str(f.name), a.pod(f.kind), a.pod(f.members), a.pod(f.clan), a.pod(f.traits), a.pod(f.chief), a.pod(f.seat); });
     a.each(w.religions, [&](Religion& r) { a.str(r.name), a.pod(r.creed), a.pod(r.followers), a.pod(r.traits), a.pod(r.holy), a.pod(r.parent); });
     a.each(w.cultures, [&](Culture& c) { a.str(c.name), a.pod(c.kind), a.pod(c.traits), a.pod(c.festSeason), a.pod(c.parent), a.pod(c.founded), a.vec(c.eras), a.vec(c.eraFrom), a.pod(c.villages), a.pod(c.people); });
@@ -86,7 +86,13 @@ static bool archive(World& w, Archive& a) {
     return a.ok;
 }
 
+void World::syncCaches() {
+    refreshMods(); // realm effects are not saved
+    for (Village& v : villages) if (v.alive && v.kingdom >= 1 && v.kingdom <= kingdoms.size()) v.fx = villageMods(v);
+}
+
 bool World::save(const std::string& path) {
+    syncCaches(); // the cached trait effects are rebuilt now, exactly as a load rebuilds them, so a saved world and its loaded twin decide alike
     FILE* f = std::fopen((path + ".tmp").c_str(), "wb");
     if (!f) return false;
     Archive a{f, true};
@@ -115,6 +121,7 @@ bool World::load(const std::string& path) {
     for (const Scaffold& s : w.scaffolds) ok &= s.tile >= 0 && size_t(s.tile) < n && s.type < 255;
     for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || b == B_WORKSHOP || isSky(b) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
     for (const Caravan& c : w.caravans) ok &= c.from >= 1 && c.from <= w.villages.size() && c.to >= 1 && c.to <= w.villages.size() && c.x >= 0 && c.y >= 0 && c.x < float(w.W) && c.y < float(w.H);
+    for (const Engine& e : w.engines) ok &= e.from >= 1 && e.from <= w.villages.size() && e.to >= 1 && e.to <= w.villages.size() && e.type < EN_COUNT && e.x >= 0 && e.y >= 0 && e.x < float(w.W) && e.y < float(w.H);
     for (const Strike& t : w.strikes) ok &= t.x >= 0 && t.y >= 0 && t.x < float(w.W) && t.y < float(w.H) && t.kingdom <= w.kingdoms.size();
     ok &= w.blvl.empty() || w.blvl.size() == n;
     for (uint8_t l : w.blvl) ok &= l <= 2;
@@ -163,6 +170,7 @@ bool World::load(const std::string& path) {
     *this = std::move(w);
     for (const Infection& f : ex.infected) ex.dmap[f.id] = f.disease; // the lookups that are not saved
     for (Subspecies& sp : subspecies) synergize(sp);
+    syncCaches();
     for (size_t i = 0; i < ex.heat.size(); ++i) if (std::abs(ex.heat[i]) >= 40) ex.active.push_back(int(i));
     return true;
 }

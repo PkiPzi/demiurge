@@ -244,6 +244,18 @@ void World::holyDayFor(Village& v, const Religion& r) {
     });
     if (r.traits & FT_WARD)
         forNear(float(v.x), float(v.y), 12.f, [&](Creature& o) { if (!o.dead && isMonster(o.kind)) o.hp -= 30.f * m, addFx(FX_BLAST, o.x, o.y, 0.8f); });
+    if (rng.chance(0.4f) && r.creed != 1) { // a rite finished: the faith's own country spreads over the land around (wiki, Religions: rites transform biomes)
+        const uint8_t bm = r.creed == 0 ? uint8_t(rng.chance(0.5f) ? 2 : 1) : r.creed == 3 ? 3 : r.creed == 4 ? 4 : uint8_t(1);
+        int n = 0;
+        for (int dy = -5; dy <= 5; ++dy)
+            for (int dx = -5; dx <= 5; ++dx) {
+                const int x = v.x + dx, y = v.y + dy;
+                if (!in(x, y) || dx * dx + dy * dy > 25) continue;
+                const int i = idx(x, y);
+                if (!biome[i] && !bld[i] && (tile[i] == T_GRASS || tile[i] == T_FOREST) && rng.chance(0.5f)) biome[i] = bm, ++n;
+            }
+        if (n > 4 && rng.chance(0.4f)) addLog(std::string("The rites of ") + v.name + " changed the land around it", float(v.x), float(v.y));
+    }
     addFx(FX_SPARK, float(v.x), float(v.y), 4.f);
 }
 

@@ -58,6 +58,24 @@ void drawSeaLife(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
             dl->AddRectFilled({p.x - bw, by}, {p.x - bw + 2 * bw * std::max(0.f, c.hp / 40.f), by + 3}, IM_COL32(240, 200, 90, 255));
         }
     }
+    for (const Engine& e : w.engines) { // siege engines rolling toward an enemy hall, a realm banner on each
+        const ImVec2 p = toScreen(e.x, e.y);
+        if (!onScreen(p, 4 * zoom + 8)) continue;
+        const Village* v = e.from <= w.villages.size() ? &w.villages[e.from - 1] : nullptr;
+        const Kingdom* k = v ? &w.kingdoms[v->kingdom - 1] : nullptr;
+        const ImU32 realm = k ? IM_COL32(int(k->r * nt[0]), int(k->g * nt[1]), int(k->b * nt[2]), 255) : IM_COL32_WHITE;
+        if (zoom < 4) { dl->AddRectFilled({p.x - 2.5f, p.y - 2.5f}, {p.x + 2.5f, p.y + 2.5f}, realm); continue; }
+        static const char* kNm[EN_COUNT] = {"ram", "cat", "tower"};
+        const float sz = zoom * (e.type == EN_TOWER ? 3.2f : 2.4f);
+        px::ellipse(dl, {p.x, p.y + zoom * 0.35f}, {zoom * 0.9f, zoom * 0.2f}, IM_COL32(0, 0, 0, 60));
+        const float bob = std::sin(time * 6.f + float(e.id)) * zoom * 0.04f; // the wheels judder
+        pb.draw(dl, std::string("b_siege_") + kNm[e.type] + (e.face > 0 ? "_r" : "_l"), {p.x, p.y + zoom * 0.5f + bob}, sz, night, realm);
+        if (zoom >= 9 && e.hp < (e.type == EN_RAM ? 140.f : e.type == EN_CATAPULT ? 80.f : 180.f)) {
+            const float bw = zoom * 0.6f, by = p.y - zoom * (e.type == EN_TOWER ? 2.2f : 1.0f), full = e.type == EN_RAM ? 140.f : e.type == EN_CATAPULT ? 80.f : 180.f;
+            dl->AddRectFilled({p.x - bw, by}, {p.x + bw, by + 3}, IM_COL32(0, 0, 0, 160));
+            dl->AddRectFilled({p.x - bw, by}, {p.x - bw + 2 * bw * std::max(0.f, e.hp / full), by + 3}, realm);
+        }
+    }
     for (const Boat& b : w.boats) {
         if (b.hp <= 0) continue;
         const ImVec2 p = toScreen(b.x, b.y);

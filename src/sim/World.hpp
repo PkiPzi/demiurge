@@ -312,6 +312,8 @@ struct Village {
     int labs = 0, plants = 0, radars = 0, alert = 0; // laboratories, power plants and radars (recounted every village step); alert = ticks of raider warning left. Not saved
     int temples = 0, barracks = 0, markets = 0, wells = 0, dummies = 0, stockpiles = 0, bonfires = 0, spires = 0, batteries = 0; // recounted every village step, not saved
     uint16_t culture = 0, faith = 0; // 1-based indices into World::cultures and World::religions: what its people live by and believe
+    uint8_t motto = 0, mottoTier = 0; // 1-based index into kMottos (0 = none yet) and the town tier it was chosen at; saved
+    uint32_t inno = 0;                // bit per village innovation (kInnos) its people have devised or learned; saved
     uint16_t festival = 0;           // ticks of festival left (everyone is merrier)
     Mods fx;                         // trait effects on this village (realm + culture + faith + clans seated here), refreshed every step, not saved
     int statues = 0;      // likewise: monuments to fallen heroes, each makes the people prouder (and more loyal)
@@ -365,6 +367,8 @@ struct Kingdom {
     int64_t ritualTick = 0;        // when it last worked a great ritual
     uint8_t alien = 0;             // 0..4: mastery of salvaged alien technology (plasma pistols to disintegrators, deflector vests to phase armour)
     float alienPts = 0;            // points salvaged from crashed UFOs
+    uint8_t steward = 0;           // the ruler's stewardship skill, copied with the personality
+    uint8_t persona = 0;           // ruler's personality (Statecraft.cpp kPersonaNames); refreshed every diplomacy step, never saved
 };
 
 enum Power : uint8_t {
@@ -372,10 +376,23 @@ enum Power : uint8_t {
     P_METEOR, P_BOMB, P_QUAKE, P_VOLCANO, P_TORNADO, P_DISCORD, P_HARMONY, P_RAISE, P_LOWER, P_ACID, P_GIFT, P_STRIP, P_CROWN, P_UPRISING, P_DROUGHT, P_FROST, P_STORM, P_LOCUST,
     P_VERDANT, P_OASIS, P_ENCHANT, P_CLEANSE, P_RESURRECT, P_SHAPE, P_BANISH, P_MUTATE, P_STASIS, P_TIMEWARP, P_WARD, P_CHARM, P_FLOOD, P_MONOLITH, P_AEGIS, P_FURY, P_MUSE, P_VENOM, P_HEX, P_SNOWCLOUD, P_ACIDCLOUD, P_HELLCLOUD, P_LIFECLOUD, P_LOOT, P_LEGEND, P_CLONE, P_RAGECLOUD, P_MAGICCLOUD, P_ASHCLOUD, P_LAVACLOUD, P_GEYSER, P_ACIDGEYSER, P_SAVANNA, P_JUNGLE, P_CRYSTAL, P_CANDY, P_BUSH, P_FRIENDSHIP, P_SPITE, P_GOLD, P_SILVER, P_MYTHRIL, P_ADAMANT, P_CRASH, P_RUNESTORM, P_CIRCLE, P_SHIPWRECK, P_WHIRLPOOL, P_PROPHET, P_FESTIVAL, P_TOME, P_BABEL, P_TAME, P_HORDE, P_EVOLVE, P_EGGSTORM,
     P_BOON, P_BANE, P_GENE, P_CLONESTRAIN, P_PURGE, P_WHISPER_REALM, P_WHISPER_CULTURE, P_WHISPER_CLAN, P_WHISPER_FAITH,
-    P_RAISERUIN, P_PLANTTREASURE, P_WANDERHERO, P_CURSESITE, P_COUNT
+    P_RAISERUIN, P_PLANTTREASURE, P_WANDERHERO, P_CURSESITE, P_TELEPORT, P_SKELETONS, P_SEVER, P_UNITY, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
 extern const char* const kAgeNames[4];
+enum WorldAge : uint8_t { AG_HOPE, AG_SUN, AG_CHAOS, AG_DESPAIR, AG_TEARS, AG_ASH, AG_WONDERS, AG_MOON, AG_COUNT };
+extern const char* const kWorldAgeNames[AG_COUNT];
+extern const char* const kWorldAgeHelp[AG_COUNT];
+// Village mottos and innovations (Mottos.cpp): every village picks a motto that shows its character and gives its people an edge, and slowly devises or learns
+// innovations (crop rotation, shield walls, scribe schools ...) that spread along caravans and between neighbours.
+enum LoreTheme : uint8_t { TH_WAR, TH_TRADE, TH_FAITH, TH_CRAFT, TH_LORE, TH_SEA, TH_COUNT };
+extern const char* const kThemeNames[TH_COUNT];
+struct LoreDef { const char* name; const char* help; uint8_t theme; ModEff eff[2]; };
+constexpr int MOTTOS = 24, INNOS = 24;
+extern const LoreDef kMottos[MOTTOS];
+extern const LoreDef kInnos[INNOS];
+extern const char* const kPersonaNames[5];
+extern const char* const kPersonaHelp[5];
 // Customs (Traits.hpp): a realm's traits, Kingdom::customs. With none of the succession customs the deadliest adult rules.
 inline uint8_t planOf(const Kingdom& k) { return k.customs & CU_GRID ? 1 : k.customs & CU_RINGS ? 3 : k.plan; } // the town plan in force: Gridwrights and Ring Builders override the realm's own
 constexpr int PLANS = 6; // town plans: how a realm lays out its buildings around the hall
@@ -425,6 +442,7 @@ struct Rules {
     int maxPeople = 0; // 0 = no limit; otherwise villages stop having children and migrants stop arriving at this many people
     int gaia = 1;      // Gaia's covenant: 0 spares the land from explosions, fire and disasters, 1 normal, 2 amplified
     // World and civilisation (Extras.hpp)
+    bool ages = true; // world ages: Hope, Sun, Chaos, Despair, Tears, Ash, Wonders, Moon (Ages.cpp)
     bool weather = true, hardWinters = true, wildPlagues = true, roads = true, cityWalls = true, refugees = true, marriage = true;
     bool mysteries = true; // adventure layer (Adventure.cpp): strange events that open ruins and send merchants
 };
@@ -478,6 +496,17 @@ struct Caravan { // a trade train walking between two friendly villages (Navy.cp
     uint8_t pad = 0;
 };
 
+enum EngineType : uint8_t { EN_RAM, EN_CATAPULT, EN_TOWER, EN_COUNT };
+extern const char* const kEngineNames[EN_COUNT];
+struct Engine { // a siege engine rolling out with an army (Siege.cpp): a ram breaks walls and buildings, a catapult hurls stone from a distance, a tower adds weight to an occupation
+    uint32_t id = 0;
+    uint16_t from = 0, to = 0; // the village that built it and the enemy village it marches on
+    uint8_t type = EN_RAM;
+    int8_t face = 1;
+    uint8_t pad[2] = {};
+    float x = 0, y = 0, hp = 100;
+};
+
 struct World {
     int W = 0, H = 0;
     uint64_t seed = 0;
@@ -499,6 +528,8 @@ struct World {
     std::vector<Grave> flotsam; // where ships went down; drawn for a few years, never saved
     long boatsBuilt = 0, boatsLost = 0; // not saved
     std::vector<Caravan> caravans;      // saved
+    std::vector<Engine> engines;        // saved
+    uint32_t nextEngine = 1;            // saved
     std::vector<Strike> strikes;        // saved: weapons in flight
     uint32_t nextCaravan = 1;
     int tripsDone = 0, caravansLost = 0; // saved: caravans that arrived, and ones plundered
@@ -612,6 +643,13 @@ struct World {
     void techStep(Village& v, int academies);
     bool mounted(const Creature& c) const; // a soldier of a realm that knows Horsemanship, from a village with a barracks: every third one rides
     void caravanStep();
+    void agesStep();                                       // Ages.cpp: the world's era turns, and acts on the land, the weather and the peoples
+    void setAge(uint8_t age, int years = 0);               // begin an age now (years 0 = a random length)
+    float ageTemp() const;                                 // temperature the age adds to the whole world
+    float ageWar() const;                                  // how much the age stirs realms to war
+    void engineStep();                                     // Siege.cpp: build, march, batter, get burnt
+    bool spawnEngine(Village& from, const Village& to, uint8_t type);
+    int engineForce(const Village& v, uint16_t realm) const; // the occupation weight of a realm's engines at a village
     bool blockaded(const Village& v) const; // an enemy fleet stands off its coast
     bool landRoute(const Village& a, const Village& b) const; // an unbroken walk of land between two villages
     void boatsStep(), ferry(const Village& from, const Village& to); // Navy.cpp
@@ -652,6 +690,29 @@ struct World {
     std::vector<std::string> relics;
     War* activeWar(uint16_t a, uint16_t b);
     void warLoss(uint16_t victimRealm, uint16_t killerRealm);
+    // Statecraft.cpp (ideas from the Worldbox wiki: kingdom power, renown, opinions, supreme kingdom, coalitions, village limits, rulers' personalities)
+    std::vector<int> kWarriors;                            // soldiers per realm, refreshed every diplomacy step, never saved
+    uint16_t supreme = 0;                                  // the strongest realm when it clearly towers over the rest, else 0; never saved
+    void shatterCrown(Kingdom& k);                         // a crown without an heir: a restless village breaks away
+    std::vector<uint16_t> capitals;                        // per realm: the village that is its capital; never saved
+    bool isCapital(const Village& v) const { return v.kingdom < capitals.size() && capitals[v.kingdom] == v.id; }
+    Mods villageMods(const Village& v) const;               // realm + culture + faith + clan + motto + innovations: the village's trait effects
+    Mods loreMods(const Village& v) const;                 // what a village's motto and innovations add to its trait effects
+    void loreStep(Village& v);                             // choose a motto, devise an innovation, share with a neighbour
+    void faithStep(Village& v);                            // Faith.cpp: dreams of seers, prophets from learned temple towns
+    void pilgrims(Village& from, Village& to);             // a caravan may carry its faith to the village it reaches
+    void shareInno(Village& a, Village& b);                // two villages teach each other one thing
+    void statecraftStep();                                 // refresh warriors, personalities, the supreme realm; coalitions; shattered crowns
+    int warriorsOf(uint16_t k) const { return k < kWarriors.size() ? kWarriors[k] : 0; }
+    int strength(uint16_t k) const;                        // kingdom power: warriors x 2 + villages x 5 + 1
+    int allyStrength(uint16_t k) const;                    // its own strength plus its allies'
+    int renown(uint16_t k) const;                          // 0..100 prestige: age, villages, wars won, soldiers
+    int opinion(uint16_t a, uint16_t b) const;             // what a's court thinks of b: ruler charm, kin, faith, creed, old wars, alliance, war
+    int maxVillages(const Kingdom& k) const;               // past this many villages every village loses loyalty
+    std::string pactName(uint16_t a, uint16_t b) const;   // a stable name for the alliance of two realms ("the Golden Accord of Bears")
+    int64_t sinceWar(uint16_t k) const;                    // ticks since the realm's last war ended (large when it never fought one)
+    float warLust(const Kingdom& k);                       // personality's multiplier on declaring war
+    bool muster(const Village& v) const { return v.id < ex.vs.size() && ex.vs[v.id].pad[0]; } // enough soldiers gathered to march (70% of the quota)
     uint16_t newReligion(uint8_t creed, uint16_t parent = 0);
     uint16_t newFamily(uint8_t kind);
     void yearlyRecords(); // counts families, clans and followers
@@ -757,6 +818,7 @@ struct World {
     bool flammable(int i) const { return (bld[i] < B_MOUND1 || isSky(bld[i])) && (kTiles[tile[i]].burn > 0.f || (bld[i] && bld[i] != B_RUIN && bld[i] != B_WRECK)); } // mounds and nests are bare earth
     Creature* nearest(float x, float y, float r);
     uint64_t hash() const; // cheap state fingerprint for regression checks
+    void syncCaches();                  // rebuild the unsaved trait-effect caches (realms and villages) from the saved state
     bool save(const std::string& path); // Save.cpp
     bool load(const std::string& path); // false = unreadable or wrong version; the world is left as it was
 

@@ -530,6 +530,8 @@ void World::caravanStep() { // walk, get plundered, or arrive and trade
         if (d < 0.8f) { // arrived
             to->food += c.cargo * 0.9f, from->stone += 3, to->wood += 3, from->rare += 0.1f, to->rare += 0.1f;
             shareBooks(*from, *to);
+            shareInno(*from, *to);
+            pilgrims(*from, *to);
             ++tripsDone;
             if (c.disease) // an infected traveller walks into the village
                 for (Creature& p : cr)

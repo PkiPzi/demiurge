@@ -75,6 +75,9 @@ struct Extras {
     std::vector<KSample> history;
     std::vector<Couple> couples;
     std::vector<Cataclysm> cata;
+    uint8_t worldAge = 0;      // WorldAge now in force (Ages.cpp)
+    int64_t ageEnd = 0;        // tick it ends
+    int32_t agesSeen = 0;      // how many ages have turned
     int32_t weddings = 0, refugeesTotal = 0, roadTiles = 0, wallsBuilt = 0, wallsBreached = 0, armiesBroken = 0;
     // not saved
     std::unordered_map<uint32_t, uint8_t> dmap;
@@ -98,7 +101,7 @@ inline bool isWallBld(uint8_t b) { return b == B_CWALL || b == B_GATE || b == B_
 template <class A> void archiveExtras(A& a, Extras& x) {
     a.vec(x.heat), a.pod(x.wxTemp), a.pod(x.wxGoal), a.pod(x.wx), a.pod(x.wxLeft), a.pod(x.wxLen);
     a.vec(x.infected), a.pod(x.dis), a.vec(x.walls), a.vec(x.vs), a.vec(x.policy), a.vec(x.history), a.vec(x.couples), a.vec(x.cata);
-    a.pod(x.weddings), a.pod(x.refugeesTotal), a.pod(x.roadTiles), a.pod(x.wallsBuilt), a.pod(x.wallsBreached), a.pod(x.armiesBroken);
+    a.pod(x.weddings), a.pod(x.refugeesTotal), a.pod(x.roadTiles), a.pod(x.wallsBuilt), a.pod(x.wallsBreached), a.pod(x.armiesBroken), a.pod(x.worldAge), a.pod(x.ageEnd), a.pod(x.agesSeen);
 }
 
 } // namespace dm

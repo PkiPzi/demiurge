@@ -425,7 +425,7 @@ void World::stepTiles() {
         burning[b] = burning.back();
         burning.pop_back();
     }
-    const int grow = season() > 0.75f ? 2 : 1; // winter: plants grow at half speed
+    const int grow = (season() > 0.75f ? 2 : 1) * (rules.ages && ex.worldAge == AG_DESPAIR ? 2 : 1); // winter: plants grow at half speed, and in the Age of Despair at half again
     const int fast = rules.fastPlants ? 3 : 1;  // fast plant growth triples every rate below
     const bool lush = rules.floraDensity;
     auto landTile = [&](Tile t) { return t != T_DEEP && t != T_WATER && t != T_LAVA && t != T_MOUNTAIN && t != T_SNOW && t != T_WALL; };
@@ -682,6 +682,8 @@ void World::step() {
     if ((tick & 7) == 0 && !scaffolds.empty()) constructStep();
     adventureStep(); // the hash is fresh: ruins, parties, quests, mysteries
     caravanStep();
+    agesStep();
+    engineStep();
     warMachines();
     boatsStep(); // before the creature pass: it uses the spatial hash built above and may wound creatures
     for (auto& v : villages) v.pop = v.adults = 0, v.joySum = 0;

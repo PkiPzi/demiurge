@@ -13,7 +13,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "locusts",
                                           "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant", "crashsite", "runestorm", "circle", "shipwreck", "whirlpool", "prophet", "festival", "tome", "babel", "tame", "horde", "evolve", "eggstorm",
                                           "boonbomb", "banebomb", "mutategene", "clonestrain", "purgestrain", "whisper_realm", "whisper_culture", "whisper_clan", "whisper_faith",
-                                          "raiseruin", "planttreasure", "wanderhero", "cursesite"};
+                                          "raiseruin", "planttreasure", "wanderhero", "cursesite", "teleport", "skeletons", "sever", "unity"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
@@ -282,6 +282,51 @@ void World::power(Power p, int cx, int cy, int r) {
                     break;
                 }
             });
+            break;
+        case P_SEVER: { // Discord: the realm under the brush loses every alliance it has
+            if (!realm || realm->allies.empty()) break;
+            const uint16_t id = realm->id;
+            for (uint16_t o : std::vector<uint16_t>(kingdoms[id - 1].allies)) {
+                addLog("Discord split " + pactName(id, o) + ": " + kingdoms[id - 1].name + " left " + kingdoms[o - 1].name, float(cx), float(cy));
+                setAlly(id, o, false);
+            }
+            addFx(FX_BLAST, float(cx), float(cy), 2.f);
+            break;
+        }
+        case P_UNITY: { // Unity: every realm with a village near the brush swears an alliance with the others (up to three each), even out of war
+            std::vector<uint16_t> near;
+            for (const Village& u : villages)
+                if (u.alive && !u.planned && std::hypot(float(u.x - cx), float(u.y - cy)) < 14.f + float(r) * 2.f && std::find(near.begin(), near.end(), u.kingdom) == near.end()) near.push_back(u.kingdom);
+            for (size_t i = 0; i < near.size(); ++i)
+                for (size_t j = i + 1; j < near.size(); ++j) {
+                    const uint16_t a = near[i], b = near[j];
+                    if (allied(a, b) || kingdoms[a - 1].allies.size() >= 3 || kingdoms[b - 1].allies.size() >= 3) continue;
+                    if (atWar(a, b)) setWar(a, b, false);
+                    setAlly(a, b, true);
+                    addLog(kingdoms[a - 1].name + " and " + kingdoms[b - 1].name + " swore " + pactName(a, b), float(cx), float(cy));
+                }
+            marchingOrders();
+            addFx(FX_SPARK, float(cx), float(cy), 3.f + float(r));
+            break;
+        }
+        case P_TELEPORT: // everyone under the brush blinks to open ground a short way off (20-60 tiles), keeping home, kin and work; Banish is the far, homeless version
+            each(float(r), [&](Creature& c) {
+                for (int tries = 0; tries < 40; ++tries) {
+                    const float a = rng.uniform() * 6.2832f, d = 20.f + rng.uniform() * 40.f;
+                    const float x = std::clamp(c.x + std::cos(a) * d, 1.f, float(W) - 2.f), y = std::clamp(c.y + std::sin(a) * d, 1.f, float(H) - 2.f);
+                    if (!passable(kinds[c.kind], x, y)) continue;
+                    addFx(FX_SPARK, c.x, c.y, 1.2f);
+                    c.x = c.tx = x, c.y = c.ty = y, c.follow = 0;
+                    addFx(FX_SPARK, c.x, c.y, 1.2f);
+                    break;
+                }
+            });
+            break;
+        case P_SKELETONS: // the dead claw out of the ground: a few skeletons per brush radius, hostile to the living
+            for (int i = 0, n = 2 + r; i < n; ++i) {
+                const float x = float(cx) + (rng.uniform() - 0.5f) * float(r) * 2.f, y = float(cy) + (rng.uniform() - 0.5f) * float(r) * 2.f;
+                if (in(int(x), int(y)) && passable(kinds[K_UNDEAD], x, y) && spawn(K_UNDEAD, x, y)) addFx(FX_DUST, x, y, 1.5f);
+            }
             break;
         case P_AEGIS: each(float(r), [](Creature& c) { c.st[ST_SHIELD] = 1500; }), addFx(FX_SPARK, float(cx), float(cy), float(r)); break;
         case P_FURY: each(float(r), [](Creature& c) { c.st[ST_RAGE] = 1200; }), addFx(FX_BLAST, float(cx), float(cy), float(r) * 0.6f); break;

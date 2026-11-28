@@ -390,6 +390,7 @@ bool World::place(Village& v, Bld b) {
 }
 
 void World::stepVillage(Village& v) {
+    if (ex.vs.size() <= villages.size()) ex.vs.resize(villages.size() + 1); // a village founded this tick has no extras yet
     std::erase_if(v.blds, [&](int i) { return own[i] != v.id || bld[i] == B_NONE || bld[i] == B_RUIN; });
     v.houses = v.farms = v.mills = v.towers = v.docks = v.mines = v.libraries = 0;
     v.temples = v.barracks = v.markets = v.wells = v.dummies = v.stockpiles = v.bonfires = v.spires = v.batteries = v.statues = v.labs = v.plants = v.radars = 0; // recount all (these used to pile up every step)
@@ -407,8 +408,21 @@ void World::stepVillage(Village& v) {
         if (tick - v.founded > 5 * YEAR) destroyVillage(v, "");
         return;
     }
-    if (v.pop == 0) return destroyVillage(v, "lies abandoned");
+    if (v.pop == 0) { // abandoned: the buildings and borders decay bit by bit over a year or two before the place is gone (wiki, Villages)
+        uint8_t& decay = ex.vs[v.id].pad[1];
+        if (decay == 0) addLog(v.name + " was abandoned and began to decay", float(v.x), float(v.y));
+        if (++decay >= 40) return destroyVillage(v, "crumbled away");
+        for (int i : v.blds)
+            if (own[i] == v.id && bld[i] && bld[i] != B_RUIN && razable(bld[i]) && rng.chance(0.12f)) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
+        for (int k = 0; k < 6; ++k) { // the border shrinks too
+            const int i = idx(std::clamp(v.x + rng.below(41) - 20, 0, W - 1), std::clamp(v.y + rng.below(41) - 20, 0, H - 1));
+            if (own[i] == v.id && rng.chance(0.5f)) own[i] = 0;
+        }
+        return;
+    }
+    ex.vs[v.id].pad[1] = 0;
     cultureVillageStep(v);
+    loreStep(v);
     if (tick - v.distTick > 3000) buildField(v);
     if (!hall && v.wood >= 10 && !fire[idx(v.x, v.y)] && passable(kinds[K_HUMAN], float(v.x), float(v.y))) v.wood -= 10, raiseHall(v);
 
@@ -590,11 +604,14 @@ void World::stepVillage(Village& v) {
         const Kingdom& kr = kingdoms[v.kingdom - 1];
         float target = 52.f + float(kr.dip) * 0.25f + 6.f * float(v.tier) - 0.7f * float(std::min(kr.villages, 20));
         if (!kr.wars.empty()) target -= 8.f;
+        if (kr.villages > maxVillages(kr)) target -= 4.f * float(kr.villages - maxVillages(kr)); // an overstretched realm loses its grip on every village
+        if (kr.persona == 3) target += 3.f;
         if (v.pop > 0) target += (v.joySum / float(v.pop) - 55.f) * 0.5f; // content people stay
         if (kr.creed == 4) target += 6.f; // mercy keeps the peace
         target += (kr.customs & CU_STATUES ? 4.f : 2.f) * float(std::min(v.statues, 5)) + (v.bonfires ? 2.f : 0.f); // proud of its heroes; the bonfire is home
+        if (isCapital(v)) target += 12.f; // the capital is the realm's heart
         v.loyalty += (std::clamp(target, 0.f, 100.f) - v.loyalty) * 0.06f;
-        if (rules.rebellions && rules.diplomacy && v.loyalty < 24.f && rng.chance(0.03f) && secede(v, 30)) {
+        if (rules.rebellions && rules.diplomacy && !isCapital(v) && v.loyalty < 24.f && rng.chance(0.03f) && secede(v, 30)) {
             for (auto& u : villages)
                 if (u.alive && u.kingdom == kingdoms.size()) u.loyalty = 55.f;
             return;
@@ -708,18 +725,57 @@ void World::stepVillage(Village& v) {
         }
     }
 
+    { // Occupation (wiki, War): every soldier near the hall counts one, a watch tower ten for its owners. The strongest enemy force raises the capture,
+      // which stalls at 5 until every defender is gone; defenders holding the field push it back.
+        uint16_t foeK = 0;
+        int foeF = 0, home = v.towers * 10, defenders = 0;
+        std::pair<uint16_t, int> seen[6] = {};
+        forNear(float(v.x) + 0.5f, float(v.y) + 0.5f, 7.f, [&](Creature& o) {
+            if (o.dead || !isFolk(o.kind) || o.job != J_SOLDIER || !o.village) return;
+            const uint16_t kd = kingdomOf(o);
+            if (!kd) return;
+            if (kd == v.kingdom || allied(kd, v.kingdom)) { ++home, ++defenders; return; }
+            if (!atWar(kd, v.kingdom)) return;
+            for (auto& sl : seen) {
+                if (sl.first == kd) { ++sl.second; return; }
+                if (!sl.first) { sl = {kd, 1}; return; }
+            }
+        });
+        for (const Engine& e : engines) { // engines add weight to the realm that rolled them in
+            if (e.to != v.id || e.from > villages.size() || std::hypot(e.x - float(v.x), e.y - float(v.y)) > 7.f) continue;
+            const uint16_t kd = villages[e.from - 1].kingdom;
+            for (auto& sl : seen) {
+                if (sl.first == kd) { sl.second += e.type == EN_TOWER ? 6 : e.type == EN_RAM ? 3 : 2; break; }
+                if (!sl.first) { sl = {kd, e.type == EN_TOWER ? 6 : e.type == EN_RAM ? 3 : 2}; break; }
+            }
+        }
+        for (auto& sl : seen)
+            if (sl.second > foeF) foeF = sl.second, foeK = sl.first;
+        if (foeF > home) {
+            if (v.captor != foeK) v.capture = std::max(0, v.capture - 4); // a new claimant starts over
+            v.captor = foeK;
+            if (defenders == 0 || v.capture < 5) v.capture += 4;
+        } else
+            v.capture = std::max(0, v.capture - (foeF ? 4 : 3));
+    }
     if (v.capture >= 30 && kingdom(v.captor) && v.captor != v.kingdom) {
         addLog(kingdoms[v.captor - 1].name + " captured " + v.name, float(v.x), float(v.y));
         lootBooks(v, v.captor); // the soldiers carry the library away
+        Kingdom& lost = kingdoms[v.kingdom - 1];
+        for (Creature& o : cr) { // the garrison is disbanded, and a ruler caught in the fall flees without a realm
+            if (o.dead || o.village != v.id) continue;
+            if (o.job == J_SOLDIER) o.job = J_HOME;
+            if (o.id == lost.king) addLog(lost.kingName + " fled the fall of " + v.name, o.x, o.y), lost.king = 0;
+        }
         v.kingdom = v.captor, v.capture = 0, v.attack = 0;
-    } else
-        v.capture = std::max(0, v.capture - 3);
+    }
 }
 
 void World::diplomacy() {
     for (auto& k : kingdoms) k.pop = k.villages = 0;
     for (auto& v : villages)
         if (v.alive) kingdoms[v.kingdom - 1].pop += v.pop, ++kingdoms[v.kingdom - 1].villages;
+    statecraftStep();
     for (auto& k : kingdoms)
         if (k.alive && k.villages == 0) {
             k.alive = false;
@@ -736,16 +792,22 @@ void World::diplomacy() {
         if (c.id == kingdoms[kid - 1].king) reigning[kid] = true;
         if (!best[kid] || betterRuler(kingdoms[kid - 1].customs, c, *best[kid], kingdoms[kid - 1].royal)) best[kid] = &c; // by the realm's succession custom; a royal clan's adults come first
     }
+    std::vector<uint16_t> shattered; // realms whose crown left the royal house; they break after the loop (a breakaway adds a realm)
     for (auto& k : kingdoms) {
         if (!k.alive || reigning[k.id] || !best[k.id]) continue;
         std::string heir = std::string(kTitles[best[k.id]->kind - K_HUMAN]) + " " + nameOf(*best[k.id]);
-        if (k.king) addLog(k.kingName + " of " + k.name + " died; " + heir + " now rules", 0, 0);
+        const uint16_t oldRoyal = k.royal;
+        const bool hadKing = k.king != 0;
+        if (hadKing) addLog(k.kingName + " of " + k.name + " died; " + heir + " now rules", 0, 0);
+        else if (tick > 60) addLog(heir + " took the crown of " + k.name, 0, 0);
         k.king = best[k.id]->id, k.kingName = heir, k.dip = best[k.id]->dip;
         if (const uint16_t fam = best[k.id]->fam; fam && fam <= families.size() && k.royal != fam) { // a new house takes the crown
             if (k.royal) addLog("House " + families[fam - 1].name + " now holds the crown of " + k.name, 0, 0);
             k.royal = fam;
+            if (hadKing && oldRoyal && rng.chance(0.35f)) shattered.push_back(k.id);
         }
     }
+    for (uint16_t id : shattered) shatterCrown(kingdoms[id - 1]);
     auto reachable = [](const Village& from, const Village& to) { return to.d(from.x, from.y) != 0xFFFF; };
     for (size_t ki = 0, kn = kingdoms.size(); ki < kn; ++ki) { // by index: a rebellion adds a kingdom
         Kingdom& k = kingdoms[ki];
@@ -796,8 +858,8 @@ void World::diplomacy() {
                 }
             return found;
         };
-        if (rules.alliances && rules.diplomacy && k.allies.size() < 2 && k.pop >= 12 && rng.chance(0.05f * (0.5f + float(k.dip) / 100.f)))
-            if (const Village* friendV = neighbour([&](uint16_t o) { return !atWar(k.id, o) && !allied(k.id, o) && kingdoms[o - 1].allies.size() < 2; })) {
+        if (rules.alliances && rules.diplomacy && k.id != supreme && k.allies.size() < 2 && k.pop >= 12 && rng.chance(0.05f * (0.5f + float(k.dip) / 100.f) * (k.persona == 1 ? 1.6f : 1.f))) // the supreme realm has no friends, only vassals
+            if (const Village* friendV = neighbour([&](uint16_t o) { return o != supreme && !atWar(k.id, o) && !allied(k.id, o) && kingdoms[o - 1].allies.size() < 2 && opinion(k.id, o) >= 0; })) {
                 if (rules.plots) startPlot(PL_ALLIANCE, k.id, friendV->kingdom);
                 else {
                     setAlly(k.id, friendV->kingdom, true);
@@ -812,7 +874,7 @@ void World::diplomacy() {
             if (rules.betrayal)
                 for (size_t ai = k.allies.size(); ai-- > 0;) {
                     const uint16_t o = k.allies[ai];
-                    if (o > k.id && rng.chance(0.03f * (1.5f - float(k.dip) / 100.f))) {
+                    if (o > k.id && rng.chance(0.03f * (1.5f - float(k.dip) / 100.f) * (k.persona == 4 ? 2.f : 1.f))) {
                         setAlly(k.id, o, false), setWar(k.id, o, true, WT_BETRAYAL);
                         addLog(k.name + " betrayed its ally " + kingdoms[o - 1].name, 0, 0);
                     }
@@ -836,8 +898,10 @@ void World::diplomacy() {
                     }
             }
         }
-        if (!rules.war || !k.wars.empty() || k.pop < 12 || !rng.chance(aggression[k.kind - K_HUMAN] * (k.creed == 4 ? 0.4f : 1.f) * std::max(0.05f, 1.f + k.fx[MOD_WAR]) * (1.4f - float(k.dip) / 100.f))) continue;
-        if (const Village* target = neighbour([&](uint16_t o) { return !allied(k.id, o) && k.overlord != o && kingdoms[o - 1].overlord != k.id; })) {
+        if (!rules.war || !k.wars.empty() || k.pop < 12 || sinceWar(k.id) < 3 * YEAR || renown(k.id) < 12) continue; // a realm rests between wars and needs some standing
+        if (!rng.chance(aggression[k.kind - K_HUMAN] * (k.creed == 4 ? 0.4f : 1.f) * std::max(0.05f, 1.f + k.fx[MOD_WAR]) * (1.4f - float(k.dip) / 100.f) * warLust(k) * ageWar())) continue;
+        // Only a realm whose court thinks ill of the target (opinion under 20) and whose host, with its allies, is nearly a match goes to war.
+        if (const Village* target = neighbour([&](uint16_t o) { return !allied(k.id, o) && k.overlord != o && kingdoms[o - 1].overlord != k.id && opinion(k.id, o) < 20 && allyStrength(k.id) * 5 >= allyStrength(o) * 4; })) {
             const uint16_t foe = target->kingdom;
             if (rules.diplomacy && rules.plots) { // war is plotted first
                 startPlot(PL_WAR, k.id, foe);
@@ -1057,10 +1121,14 @@ void World::thinkFolk(Creature& c) {
                 c.job = J_HOME;
                 return;
             }
+            if (!muster(*v)) { // the host gathers at home until it has most of its strength (70% of the quota) before it marches
+                c.follow = v->id;
+                if (hd <= 6 && rng.chance(0.2f)) roam(3);
+                return;
+            }
             c.follow = t->id;
-            if (std::hypot(c.x - t->x, c.y - t->y) < 3) { // at the enemy hall with nobody left to fight
+            if (std::hypot(c.x - t->x, c.y - t->y) < 3) { // at the enemy hall with nobody left to fight: the village's own step counts the occupation
                 c.follow = 0;
-                ++t->capture, t->captor = mine;
                 if (rng.chance(0.04f)) ignite(t->x + rng.below(9) - 4, t->y + rng.below(9) - 4);
                 roam(2);
             }

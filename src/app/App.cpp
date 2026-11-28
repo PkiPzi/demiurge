@@ -162,10 +162,12 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_DWARF, "Dwarves", 0, "Bearded miners and smiths of the hills. Their mines yield double and they prize mythril and adamantine."},
      {TL_SPAWN, K_ORC, "Orcs", 0, "Green-skinned warbands. Breed fast, hit hard, start wars, and do not live long."},
      {TL_SPAWN, K_MAGI, "Magi", 0, "A people of sorcerers in pointed hats. Their realms start with the first arcane arts and raise sorcerers in numbers."},
-     {TL_POWER, P_DISCORD, "Discord", ICON_FLAG, "Click a realm: it goes to war with its nearest neighbour."},
+     {TL_POWER, P_DISCORD, "Whisper of war", ICON_FLAG, "Whisper into a realm's ear: it goes to war with its nearest neighbour, a war no peace talk can end."},
+     {TL_POWER, P_SEVER, "Discord", ICON_FLAG, "Plant seeds of dispute: the realm under the brush breaks every alliance it has."},
+     {TL_POWER, P_UNITY, "Unity", ICON_HEART, "Every realm with a village near the brush swears an alliance with the others (three each at most), even ending wars between them."},
      {TL_POWER, P_HARMONY, "Harmony", ICON_CHECK, "Click a realm: it makes peace with everyone."},
      {TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
-     {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Click a village: it breaks away as a new realm, at war with its old one."},
+     {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Inspiration: click a village that is not its realm's only one and it breaks away as a new realm, at war with its old one."},
      {TL_POWER, P_GIFT, "Gift traits", ICON_GIFT, "Gives the traits picked below to everyone under the brush. Their children inherit them."},
      {TL_POWER, P_STRIP, "Strip traits", ICON_TRASH, "Takes the traits picked below away from everyone under the brush."},
      {TL_POWER, PW_WALLS, "Raise walls", ICON_CUBES, "The village under the brush raises its whole ring of stone walls and four gates at once. Gates shut when enemies come near."},
@@ -197,6 +199,8 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_WHISPER_CULTURE, "Whisper culture", ICON_MAGIC, "Whispers a random culture trait into the culture of the village under the brush."},
      {TL_POWER, P_WHISPER_CLAN, "Whisper clan", ICON_MAGIC, "Whispers a random clan trait into the family of the nearest person under the brush: warrior, merchant, scholar, healer, giant-blooded..."},
      {TL_POWER, P_WHISPER_FAITH, "Whisper faith", ICON_MAGIC, "Whispers a random blessing or doctrine into the faith of the village under the brush."},
+     {TL_POWER, P_TELEPORT, "Teleport", ICON_ARROWS_H, "Everyone under the brush blinks to open ground 20 to 60 tiles away, keeping their home and kin (Banish sends them anywhere, homeless)."},
+     {TL_POWER, P_SKELETONS, "Raise skeletons", ICON_SKULL, "Skeletons claw out of the ground under the brush and attack the living."},
      {TL_POWER, P_BABEL, "Babel", ICON_RANDOM, "Confounds the tongue of the village under the brush and its neighbours: they become a new culture with a new language."},
      {TL_POWER, P_PLAGUE, "Plague", ICON_BUG, "Infects creatures. It spreads among their own sort; survivors become immune."},
      {TL_POWER, P_MADNESS, "Madness", ICON_MAGIC, "Victims attack whoever is nearest, friend or foe."},
@@ -549,6 +553,7 @@ bool App::init(const Options& o) {
     loadAnimSettings();
     if (opt.noAnim) anim.on = false;
     if (opt.tab >= 0) tab = std::min(opt.tab, TAB_BUILD);
+    if (opt.realm) selectedKingdom = uint16_t(opt.realm);
     menu = opt.menu == 1 || (opt.menu == -1 && opt.screenshot.empty() && opt.load.empty() && opt.script.empty() && opt.warmup == 0 && opt.tab < 0 && !opt.seedSet);
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, medals().open = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
@@ -900,6 +905,29 @@ static void smokePuff(ImDrawList* dl, ImVec2 c, float r, ImU32 col, int key) { /
     PixelBuildings::instance().drawBox(dl, "b_puff_" + std::to_string(key & 3), c, std::max(6.f, r * 3.4f), col);
 }
 
+// How much bigger than one tile each building is drawn. People are drawn about two tiles tall so they can be read, which would make every house a
+// dollhouse; so shelters and workplaces are drawn wider, halls and wonders far wider. Walls, gates and wild mounds stay one tile (they tile edge to edge).
+static float buildingScale(uint8_t b, const std::string& nm) {
+    if (nm.rfind("b_sky_tent", 0) == 0) return 1.3f;
+    if (nm.rfind("b_sky_townhouse", 0) == 0) return 1.8f;
+    switch (b) {
+        case B_HOUSE: return 1.6f;
+        case B_HALL: return 2.5f;
+        case B_WONDER: return 3.2f;
+        case B_TEMPLE: case B_BARRACKS: return 2.1f;
+        case B_LIBRARY: case B_ARCHIVE: case B_LAB: case B_POWER: case B_SPIRE: return 1.9f;
+        case B_MILL: case B_MARKET: case B_FORGE: case B_WORKSHOP: case B_CIRCLE: return 1.7f;
+        case B_TOWER: case B_MINE: case B_DOCK: case B_BATTERY: case B_RADAR: case B_SHRINE: return 1.5f;
+        case B_MONOLITH: return 1.6f;
+        case B_STATUE: case B_STOCKPILE: return 1.3f;
+        case B_WELL: case B_DUMMY: case B_BONFIRE: case B_RUIN: case B_WRECK: return 1.1f;
+        default: break;
+    }
+    if (isSky(b)) return (b == B_SKYSCRAPER || b == B_LAUNCHPAD || b == B_CATHEDRAL) ? 2.2f : 1.8f;
+    if (b >= B_ADV0 && b < B_ADV_END) return 1.6f;
+    return 1.f; // walls, gates, scaffolds, mounds, nests, infirmaries
+}
+
 void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt) {
     if (zoom < 4) return;
     const int W = w.W, H = w.H;
@@ -995,16 +1023,17 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                             } else if (b >= B_ADV0 && b < B_ADV_END) nm = advBuildingSprite(w, i); else if (b >= B_CWALL && b < B_BLD_END) nm = worldBuildingSprite(w, i); break; // walls, gates, infirmary (WorldUi.cpp)
                     }
                     if (!nm.empty() && PixelBuildings::instance().has(nm)) {
+                        const float bs = buildingScale(b, nm); // people are about two tiles tall, so a house must be wider than a villager and a hall far wider
                         const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
                         const ImU32 realmCol = pv ? C(w.kingdoms[pv->kingdom - 1].r, w.kingdoms[pv->kingdom - 1].g, w.kingdoms[pv->kingdom - 1].b) : nightTint;
                         const ImVec2 foot(c.x, c.y + z * 0.5f);
-                        if (z >= 8 && b != B_RUIN) px::ellipse(dl, {foot.x + z * 0.12f, foot.y - z * 0.04f}, {z * (b == B_HALL || b == B_WONDER || b == B_TEMPLE ? 0.8f : 0.5f), z * 0.14f}, IM_COL32(0, 0, 0, 52));
+                        if (z >= 8 && b != B_RUIN) px::ellipse(dl, {foot.x + z * 0.12f, foot.y - z * 0.04f}, {z * bs * (b == B_HALL || b == B_WONDER || b == B_TEMPLE ? 0.8f : 0.5f), z * bs * 0.14f}, IM_COL32(0, 0, 0, 52));
                         PixelBuildings& pb = PixelBuildings::instance();
-                        pb.draw(dl, nm, foot, z, nightTint, realmCol);
+                        pb.draw(dl, nm, foot, z * bs, nightTint, realmCol);
                         if (const int lv = w.bldLevel(i); lv && z >= 8) // upgrade pips: one or two gold squares at the foot
                             for (int k = 0; k < lv; ++k) px::dot(dl, foot.x - z * 0.5f + z * 0.12f + float(k) * z * 0.14f, foot.y - z * 0.08f, px::cell, z * 0.1f, IM_COL32(255, 214, 80, 255));
                         if (b == B_HALL && pv && pv->tier) // towns and cities raise stone towers beside the hall
-                            for (int side = pv->tier == 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f, foot.y}, z, nightTint, realmCol);
+                            for (int side = pv->tier == 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f * bs * 0.6f, foot.y}, z * buildingScale(B_TOWER, "b_tower"), nightTint, realmCol);
                         const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f) || b == B_LAB || b == B_POWER || (isSky(b) && b != B_SAWMILL && b != B_QUARRY && b != B_GRANARY && b != B_GREENHOUSE && b != B_AQUEDUCT));
                         if (litB) {
                             px::disc(dl, {c.x, foot.y - z * 0.25f}, z * 0.45f, IM_COL32(255, 200, 100, 22));
@@ -1652,7 +1681,13 @@ void App::drawWorld() {
         if (!v.alive || v.planned) continue;
         const Kingdom& k = w.kingdoms[v.kingdom - 1];
         ImVec2 p = toScreen(v.x + 0.5f, v.y + 1.6f);
-        if (zoom >= 5) shadowText(ImGui::GetFont(), ImGui::GetFontSize() * 0.9f, p, IM_COL32(255, 255, 255, 255), v.name.c_str());
+        if (zoom >= 5) {
+            shadowText(ImGui::GetFont(), ImGui::GetFontSize() * 0.9f, p, IM_COL32(255, 255, 255, 255), v.name.c_str());
+            if (w.isCapital(v)) { // a gold crown beside the capital's name
+                const float tw = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize() * 0.9f, 1e9f, 0.f, v.name.c_str()).x;
+                PixelBuildings::instance().drawIcon(dl, "i_capital", {p.x - tw * 0.5f - 11.f * scale, p.y + 7.f * scale}, 16.f * scale);
+            }
+        }
         else if (!named[k.id]) shadowText(bold, ImGui::GetFontSize(), p, IM_COL32(k.r, k.g, k.b, 255), k.name.c_str());
         named[k.id] = true;
         if (v.capture > 0 && v.captor && v.captor <= w.kingdoms.size() && v.captor != v.kingdom && zoom >= 3) { // under siege: the attacker's colour creeps over the village in diagonal stripes, with a progress bar
@@ -1925,6 +1960,18 @@ void App::drawUi() {
     ImGui::Text("Year %lld, %s", (long long)(w.tick / YEAR) + 1, seasons[int(w.season() * 4) & 3]);
     ImGui::PopFont();
     if (night() > 0.5f) ImGui::SameLine(), ImGui::TextDisabled("night");
+    if (w.rules.ages) { // the world's age, with its pixel emblem
+        static const char* const kAgeIcon[AG_COUNT] = {"i_age_hope", "i_age_sun", "i_age_chaos", "i_age_despair", "i_age_tears", "i_age_ash", "i_age_wonders", "i_age_moon"};
+        static const ImVec4 kAgeCol[AG_COUNT] = {{0.6f, 0.9f, 0.6f, 1}, {1, 0.78f, 0.3f, 1}, {1, 0.45f, 0.4f, 1}, {0.6f, 0.8f, 1, 1}, {0.5f, 0.7f, 0.95f, 1}, {0.75f, 0.7f, 0.7f, 1}, {0.85f, 0.6f, 1, 1}, {0.8f, 0.85f, 1, 1}};
+        ImGui::SameLine(0, 14 * scale);
+        const ImVec2 q = ImGui::GetCursorScreenPos();
+        PixelBuildings::instance().drawIcon(ImGui::GetWindowDrawList(), kAgeIcon[w.ex.worldAge], {q.x + 10 * scale, q.y + 11 * scale}, 22 * scale);
+        ImGui::Dummy({22 * scale, 22 * scale});
+        ImGui::SetItemTooltip("%s", kWorldAgeHelp[w.ex.worldAge]);
+        ImGui::SameLine(0, 4 * scale);
+        ImGui::TextColored(kAgeCol[w.ex.worldAge], "%s", kWorldAgeNames[w.ex.worldAge]);
+        ImGui::SetItemTooltip("%s\nEnds in about %lld years.", kWorldAgeHelp[w.ex.worldAge], (long long)std::max<int64_t>(0, (w.ex.ageEnd - w.tick) / YEAR));
+    }
     ImGui::SameLine(0, 18 * scale);
     if (ImGui::Button(ICON_COG "  Menu")) menu = true, menuPage = 0, wasPaused = paused, paused = true;
     ImGui::SetItemTooltip("Main menu (F10)");
@@ -2324,6 +2371,31 @@ void App::drawUi() {
         ImGui::TextDisabled("Mined: gold %d  silver %d  mythril %d  adamantine %d", v->metal[0], v->metal[1], v->metal[2], v->metal[3]);
         ImGui::SetItemTooltip("Rare metals in store (%.0f) raise the odds of fine, rare, epic and legendary kit as it is forged. Mines turn up deposits in the hills; you can scatter more with the Gold, Silver, Mythril and Adamantine powers.", v->rare);
         ImGui::SetItemTooltip("Towns and mining villages forge arms from stone and wood. Better arms make soldiers hit harder and take less damage; war wears them out.");
+        if (w.isCapital(*v)) {
+            const ImVec2 q = ImGui::GetCursorScreenPos();
+            PixelBuildings::instance().drawIcon(ImGui::GetWindowDrawList(), "i_capital", {q.x + 9 * scale, q.y + 9 * scale}, 18 * scale);
+            ImGui::Dummy({20 * scale, 18 * scale}), ImGui::SameLine();
+            ImGui::TextColored(ImVec4(1, 0.82f, 0.35f, 1), "Capital of %s", k.name.c_str());
+            ImGui::SetItemTooltip("Its ruler lives here, it is more loyal and it never breaks away.");
+        }
+        if (v->motto && v->motto <= MOTTOS) {
+            const LoreDef& m = kMottos[v->motto - 1];
+            const ImVec2 q = ImGui::GetCursorScreenPos();
+            PixelBuildings::instance().drawIcon(ImGui::GetWindowDrawList(), "i_motto", {q.x + 9 * scale, q.y + 9 * scale}, 18 * scale);
+            ImGui::Dummy({20 * scale, 18 * scale}), ImGui::SameLine();
+            ImGui::TextColored(ImVec4(0.95f, 0.85f, 0.55f, 1), "\"%s\"", m.name);
+            ImGui::SetItemTooltip("%s motto: %s", kThemeNames[m.theme], m.help);
+        }
+        if (v->inno) {
+            const ImVec2 q = ImGui::GetCursorScreenPos();
+            PixelBuildings::instance().drawIcon(ImGui::GetWindowDrawList(), "i_innovation", {q.x + 9 * scale, q.y + 9 * scale}, 18 * scale);
+            ImGui::Dummy({20 * scale, 18 * scale}), ImGui::SameLine();
+            if (ImGui::TreeNode("innov", "Innovations (%d of %d)", __builtin_popcount(v->inno), INNOS)) {
+                for (int i = 0; i < INNOS; ++i)
+                    if (v->inno >> i & 1) ImGui::TextDisabled("%s", kInnos[i].name), ImGui::SetItemTooltip("%s motto theme: %s", kThemeNames[kInnos[i].theme], kInnos[i].help);
+                ImGui::TreePop();
+            }
+        }
         if (v->culture && v->culture <= w.cultures.size()) ImGui::TextDisabled(ICON_FLAG "  %s culture%s", w.cultures[v->culture - 1].name.c_str(), v->festival ? "  (festival)" : "");
         if (v->faith && v->faith <= w.religions.size()) ImGui::TextDisabled(ICON_STAR "  %s", w.religions[v->faith - 1].name.c_str());
         ImGui::Text("Loyalty");
@@ -2373,8 +2445,12 @@ void App::drawUi() {
                 if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 if (ImGui::IsItemClicked()) selected = k.king, follow = true, zoom = std::max(zoom, 10.f);
             }
+            if (w.supreme == k.id) ImGui::TextColored(ImVec4(1, 0.82f, 0.35f, 1), "      SUPREME KINGDOM"), ImGui::SetItemTooltip("The strongest realm by far. It cannot form alliances, and the lesser realms may band together against it.");
+            ImGui::TextDisabled("      Power %d  Renown %d  Villages %d/%d", w.strength(k.id), w.renown(k.id), k.villages, w.maxVillages(k));
+            ImGui::SetItemTooltip("Power = warriors x 2 + villages x 5 + 1. Renown is prestige from age, villages, wars won and soldiers. Past the village limit every village loses loyalty and may break away.");
+            ImGui::TextDisabled("      Ruler's way: %s", kPersonaNames[k.persona]), ImGui::SetItemTooltip("%s", kPersonaHelp[k.persona]);
             for (uint16_t o : k.wars) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "      at war with %s", w.kingdoms[o - 1].name.c_str());
-            for (uint16_t o : k.allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "      allied with %s", w.kingdoms[o - 1].name.c_str());
+            for (uint16_t o : k.allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "      allied with %s", w.kingdoms[o - 1].name.c_str()), ImGui::SetItemTooltip("Bound by %s", w.pactName(k.id, o).c_str());
             if (k.overlord) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.4f, 1), "      pays tribute to %s", w.kingdoms[k.overlord - 1].name.c_str());
         }
         ImGui::End();
@@ -2476,10 +2552,23 @@ void App::drawUi() {
             for (int cb = 0; cb < CUSTOMS; ++cb)
                 if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", traitInfo(TS_REALM, cb).name), ImGui::SetItemTooltip("%s", traitInfo(TS_REALM, cb).help);
             ImGui::SetItemTooltip("Realms learn as their people live. Each new age makes their fighters hit a quarter harder.");
+            if (w.supreme == k->id) ImGui::TextColored(ImVec4(1, 0.82f, 0.35f, 1), "SUPREME KINGDOM"), ImGui::SetItemTooltip("The strongest realm by far. It cannot form alliances, and the lesser realms may band together against it.");
+            ImGui::TextDisabled("Power %d   Renown %d   Villages %d of %d", w.strength(k->id), w.renown(k->id), k->villages, w.maxVillages(*k));
+            ImGui::SetItemTooltip("Power = warriors x 2 + villages x 5 + 1. Renown is prestige from age, villages, wars won and soldiers. Past the village limit (people, ruler's stewardship, age) every village loses loyalty and may break away.");
+            ImGui::TextDisabled("Ruler's way: %s", kPersonaNames[k->persona]), ImGui::SetItemTooltip("%s", kPersonaHelp[k->persona]);
+            if (ImGui::TreeNode("Opinions of other realms")) {
+                for (const Kingdom& o : w.kingdoms)
+                    if (o.alive && o.id != k->id) {
+                        const int op = w.opinion(k->id, o.id);
+                        ImGui::TextColored(op < 0 ? ImVec4(1, 0.5f, 0.4f, 1) : ImVec4(0.55f, 0.85f, 0.6f, 1), "%+4d  %s", std::max(-99, op), o.name.c_str());
+                    }
+                ImGui::TreePop();
+                ImGui::SetItemTooltip("What this realm's court thinks of each other realm: the ruler's charm, shared people, faith and creed, old wars (they fade over twenty years), alliance, war. Under 20 and a war may be plotted; an alliance needs at least 0.");
+            }
             if (k->king && ImGui::Selectable((std::string(ICON_TROPHY "  ") + k->kingName).c_str(), false)) selected = k->king, follow = true, zoom = std::max(zoom, 10.f);
             if (k->wars.empty()) ImGui::TextDisabled("At peace");
             for (uint16_t o : k->wars) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "At war with %s", w.kingdoms[o - 1].name.c_str());
-            for (uint16_t o : k->allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "Allied with %s", w.kingdoms[o - 1].name.c_str());
+            for (uint16_t o : k->allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "Allied with %s", w.kingdoms[o - 1].name.c_str()), ImGui::SetItemTooltip("%s", w.pactName(k->id, o).c_str());
             if (k->overlord) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.4f, 1), "Pays tribute to %s", w.kingdoms[k->overlord - 1].name.c_str());
             {
                 int army = 0, vil[3] = {0, 0, 0};
@@ -3239,6 +3328,7 @@ int runApp(const Options& o) {
                 default: break;
             }
         }
+        if (frames == 2 && !o.late.empty()) runScript(app.w, o.late);
         Uint64 now = SDL_GetTicksNS();
         app.frame(o.run ? 1.f / 60.f : float(now - last) * 1e-9f);
         last = now;
