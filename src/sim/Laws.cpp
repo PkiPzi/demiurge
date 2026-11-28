@@ -235,7 +235,7 @@ void World::monolithsAct() {
         int seen = 0;
         const float reach = month ? 10.f : 6.f;
         forNear(mx, my, reach, [&](Creature& c) {
-            if (c.dead || std::hypot(c.x - mx, c.y - my) > reach) return;
+            if (c.dead || std::hypot(c.x - mx, c.y - my) > reach || (c.traits & TR_MADPROOF)) return; // the Pure (strong minded, or uplifted) are beyond its pulse
             if (month && std::hypot(c.x - mx, c.y - my) < 5.f && c.st[ST_STUN] == 0) { // the red pulse shoves everything near away and stuns it
                 const float d = std::max(0.5f, std::hypot(c.x - mx, c.y - my)), nx = c.x + (c.x - mx) / d * 2.f, ny = c.y + (c.y - my) / d * 2.f;
                 if (passable(kinds[c.kind], nx, ny)) c.x = c.tx = nx, c.y = c.ty = ny;
@@ -245,6 +245,7 @@ void World::monolithsAct() {
         });
         addFx(FX_BLAST, mx, my, month ? 6.f : 3.f);
         if (!pick) continue;
+        if (month && rng.chance(0.2f) && uplift(*pick)) continue; // the April pulse may raise an animal's mind (Repro.cpp)
         if (rng.chance(month ? 0.5f : 0.05f) && !isFolk(pick->kind) && !kinds[pick->kind].aquatic && pick->kind != K_DRAGON && pick->kind != K_GOLEM) { // evolution
             static const Kind forms[] = {K_DEER, K_WOLF, K_BEAR, K_BOAR, K_TROLL};
             pick->kind = forms[rng.below(5)], pick->hp = maxHp(*pick);

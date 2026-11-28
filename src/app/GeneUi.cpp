@@ -384,6 +384,11 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
         ImGui::Text("Traits it hands down:");
         ImGui::SameLine();
         if (!traitIconRow(w, sp.traits, scale)) ImGui::TextDisabled("none");
+        { // how the strain is made: its kind's way of reproducing, and how often a birth in it founds a branch (the Genes tab's mutation rate)
+            const float branch = isFolk(sp.kind) ? 0.f : 0.004f * (w.mutationRate / 0.08f) * (w.rules.mutantBox ? 4.f : 1.f) * (w.rules.geneSpaghetti ? 4.f : 1.f);
+            ImGui::TextDisabled("Reproduces by %s  -  %d inherited trait%s  -  %.2f%% of births found a branch", kReproNames[reproModeOf(sp.kind)], __builtin_popcountll(sp.traits), __builtin_popcountll(sp.traits) == 1 ? "" : "s", branch * 100.f);
+            ImGui::SetItemTooltip("%s Every newborn takes the strain's traits on top of its parents'. A branch is a new strain with one gene gained or lost.", kReproHelp[reproModeOf(sp.kind)]);
+        }
         ImGui::Separator();
         { // selective breeding: bred for sorcery or for intellect, a line grows steadily more gifted
             ImGui::Text("Selective breeding");
