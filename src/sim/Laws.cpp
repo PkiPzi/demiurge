@@ -468,6 +468,11 @@ void World::holdRite(Kingdom& k) {
         case 3: // lies spread through the streets
             mark->loyalty = std::max(0.f, mark->loyalty - 30.f);
             addLog(k.name + " whispered the Rite of Dissent into " + mark->name, mx, my);
+            if (rules.rebellions && !isCapital(*mark) && mark->loyalty <= 8.f && rng.chance(0.5f)) { // an inflicted rebellion (wiki: Lies): the village turns on its own realm
+                const uint16_t old = mark->kingdom;
+                const std::string vn = mark->name;
+                if (Kingdom* nk = secede(*mark, 0)) setWar(old, nk->id, true, WT_REBELLION), marchingOrders(), addLog("Lies sown by " + k.name + " turned " + vn + " against " + kingdoms[old - 1].name, mx, my);
+            }
             break;
         default: // mercy mends its own
             for (auto& o : cr)

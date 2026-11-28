@@ -197,3 +197,6 @@ def _(c): c.disc(8, 8, 6, 'P'); c.disc(8, 8, 4.4, 'p'); c.line(3, 3, 13, 13, 'W'
 @tool('divine_light')
 def _(c):
     c.line(8, 0, 8, 15, 'y'); c.line(0, 8, 15, 8, 'y'); c.line(2, 2, 13, 13, 'F'); c.line(13, 2, 2, 13, 'F'); c.disc(8, 8, 3.6, 'W'); c.disc(8, 8, 2, 'F')
+
+@tool('poke')
+def _(c): c.rect(7, 6, 12, 14, 's'); c.rect(7, 5, 8, 8, 's'); c.rect(7, 2, 8, 8, 's'); c.rect(8, 6, 9, 14, 'S'); c.line(7, 2, 7, 6, 's'); c.rect(3, 6, 6, 8, 's'); c.p(1, 4, 'y'); c.p(3, 2, 'y'); c.p(5, 1, 'F'); c.p(1, 8, 'F')

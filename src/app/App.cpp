@@ -179,6 +179,7 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_GOLDBRAIN, "Golden brain", ICON_STAR, "Calls animals from far away."},
      {TL_POWER, P_CORRBRAIN, "Corrupted brain", ICON_SKULL, "Drives everyone near it mad."},
      {TL_POWER, P_REFORGE, "Reforge", ICON_COG, "Everyone under the brush has their weapon and armour reforged: a new quality, fresh from the forge."},
+     {TL_POWER, P_POKE, "Poke", ICON_BULLSEYE, "Poke whoever is under the brush: a little damage and a bad mood."},
      {TL_POWER, P_DISPEL, "Dispel", ICON_TIMES, "Every blessing and boost under the brush (enchantment, shield, inspiration, rage, festive spirit) is stripped away."},
      {TL_POWER, P_DIVINE, "Divine light", ICON_STAR, "Burns away madness, plague, curses, flames, possession and the other afflictions, and closes wounds a little."},
      {TL_POWER, P_POSSESS, "Possess", ICON_SKULL, "One person is possessed: the village follows them, and in the end they are sacrificed."},
@@ -2350,7 +2351,7 @@ void App::drawUi() {
             ImGui::Text("Fed");
             ImGui::ProgressBar(clamp01(c.food), {-1, 0});
             ImGui::Text("Mood");
-            ImGui::ProgressBar(clamp01(c.joy / 100.f), {-1, 0}, c.joy < 30 ? "miserable" : c.joy < 55 ? "uneasy" : c.joy < 80 ? "content" : "joyful");
+            ImGui::ProgressBar(clamp01(c.joy / 100.f), {-1, 0}, c.joy < 10 ? "very sad" : c.joy < 30 ? "sad" : c.joy < 45 ? "uneasy" : c.joy < 60 ? "neutral" : c.joy < 70 ? "happy" : c.joy < 90 ? "very happy" : "overjoyed");
         }
         if (isFolk(c.kind)) {
             static const char* jobs[] = {"Resting at home", "Gathering food", "Felling trees", "Quarrying stone", "Walking home", "Marching to war"};

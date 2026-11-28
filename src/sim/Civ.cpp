@@ -55,6 +55,7 @@ static const char* kTitles[] = {"King", "Elder", "Warlord", "Thane", "Luminary",
 void World::crown(Creature& c) {
     Kingdom* k = kingdom(kingdomOf(c));
     if (!k || !isFolk(c.kind)) return;
+    bump(c, 50); // became king (+50)
     k->king = c.id, k->royal = c.fam, k->kingName = std::string(kTitles[c.kind - K_HUMAN]) + " " + nameOf(c), k->dip = c.dip;
 }
 
@@ -136,8 +137,15 @@ void World::setWar(uint16_t a, uint16_t b, bool war, uint8_t type) {
         addLog(w.name + " began between " + kingdoms[a - 1].name + " and " + kingdoms[b - 1].name, 0, 0);
     } else if (!war) {
         if (War* w = activeWar(a, b)) w->end = tick;
-        for (Creature& c : cr) // the war is over: fireworks and feasting in both realms
-            if (!c.dead && isFolk(c.kind) && c.village && (kingdomOf(c) == a || kingdomOf(c) == b)) c.st[ST_FESTIVE] = 900;
+        int lossA = 0, lossB = 0;
+        for (const War& w : wars) if (w.end == tick && ((w.a == a && w.b == b) || (w.a == b && w.b == a))) lossA = w.a == a ? w.lossA : w.lossB, lossB = w.a == a ? w.lossB : w.lossA;
+        for (Creature& c : cr) // the war is over: fireworks and feasting in both realms, joy for the victors and gloom for the beaten (+20 / -20)
+            if (!c.dead && isFolk(c.kind) && c.village && (kingdomOf(c) == a || kingdomOf(c) == b)) {
+                c.st[ST_FESTIVE] = 900;
+                const bool mine = kingdomOf(c) == a;
+                const int my = mine ? lossA : lossB, theirs = mine ? lossB : lossA;
+                if (theirs >= 6 && float(theirs) > 1.5f * float(my)) bump(c, 20); else if (my >= 6 && float(my) > 1.5f * float(theirs)) bump(c, -20);
+            }
     }
     for (int side = 0; side < 2; ++side, std::swap(a, b)) {
         auto& w = kingdoms[a - 1].wars;
@@ -681,6 +689,8 @@ void World::stepVillage(Village& v) {
                 c->intel = mix(&Creature::intel), c->warfare = mix(&Creature::warfare), c->steward = mix(&Creature::steward);
             }
             pickParents(v, *c, ia, ib, pa, pb, fa, p1, p2); // a wedded couple of the village are the parents, if there is one
+            c->joy = 100; // born into the world (+50)
+            for (const Creature* pp : {p1, p2}) if (pp) { Creature& par = const_cast<Creature&>(*pp); bump(par, 30), par.st[ST_PREGNANT] = 150; } // a child: +30 mood, and a slower, expecting parent for a while
             if (ia) lineage.push_back({c->id, ia, ib, v.culture});
             c->traits = addTraits(inherit(pa, pb), kindTraits[c->kind]), c->hp = maxHp(*c);
             if (const Creature* sp = p1 && p1->sub ? p1 : p2 && p2->sub ? p2 : nullptr; sp && sp->sub <= subspecies.size()) { // a child of a strain belongs to it and takes its traits
@@ -783,6 +793,8 @@ void World::stepVillage(Village& v) {
         Kingdom& lost = kingdoms[v.kingdom - 1];
         for (Creature& o : cr) { // the garrison is disbanded, and a ruler caught in the fall flees without a realm
             if (o.dead || o.village != v.id) continue;
+            bump(o, -20); // was conquered (-20), and losing the capital is worse still
+            if (const uint16_t cap = lost.id < capitals.size() ? capitals[lost.id] : 0; cap == v.id) bump(o, -10);
             if (o.job == J_SOLDIER) o.job = J_HOME;
             if (o.id == lost.king) addLog(lost.kingName + " fled the fall of " + v.name, o.x, o.y), lost.king = 0;
         }

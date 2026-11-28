@@ -63,6 +63,9 @@ void World::bigPower(Power p, int cx, int cy, int r) {
                 addFx(FX_SPARK, c.x, c.y, 0.8f);
             });
             break;
+        case P_POKE: // a poke: a little damage and a little sulk (wiki: Poke)
+            each(float(r) + 0.5f, [&](Creature& c) { c.hp -= 1.f; bump(c, -5); addFx(FX_HIT, c.x, c.y, 0); });
+            break;
         case P_DISPEL: // every blessing and boost under the brush is stripped away
             each(float(r) + 1.f, [&](Creature& c) {
                 for (int st : {int(ST_ENCHANT), int(ST_SHIELD), int(ST_INSPIRED), int(ST_RAGE), int(ST_CAFF), int(ST_FESTIVE), int(ST_DREAM), int(ST_LOVE)}) c.st[st] = 0;

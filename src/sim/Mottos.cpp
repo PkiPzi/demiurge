@@ -145,6 +145,7 @@ void World::loreStep(Village& v) { // one village step (every 32 ticks)
         if (near) shareInno(v, *near);
     }
     faithStep(v);
+    if (tick % YEAR < 32 && v.pop >= 3) readStep(v); // the yearly reading
     if (rules.handsome && tick % 1200 < 32 && v.bonfires && v.pop >= 3 && v.pop <= 100 && v.food >= 10.f && roomForPeople(3)) { // handsome migrants arrive at the bonfire (wiki: Handsome Migrants)
         int made = 0;
         for (int n = 1 + rng.below(3); n > 0; --n)

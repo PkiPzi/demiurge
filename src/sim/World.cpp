@@ -648,7 +648,7 @@ void World::move(Creature& c) {
     }
     float dx = c.tx - c.x, dy = c.ty - c.y, d = std::sqrt(dx * dx + dy * dy);
     if (d < 0.05f) return;
-    float sp = k.speed * mod(c, &CrMods::speed) * (1.f + gearMod(c, GF_SPEED)) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_CAFF] ? 1.25f : 1.f) * (c.st[ST_PREGNANT] ? 0.8f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f) * (c.job == J_SOLDIER && mounted(c) ? 1.5f : 1.f);
+    float sp = k.speed * mod(c, &CrMods::speed) * (1.f + gearMod(c, GF_SPEED)) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_CAFF] ? 1.25f : 1.f) * (c.st[ST_PREGNANT] ? 0.8f : 1.f) * (c.village && c.village < ex.vs.size() && ex.vs[c.village].captain == c.id ? 0.85f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f) * (c.job == J_SOLDIER && mounted(c) ? 1.5f : 1.f);
     const uint32_t mg = c.sub ? genesOf(c) : 0;
     if (c.traits & TR_COLDBLOOD) sp *= season() > 0.75f ? 0.66f : season() > 0.2f && season() < 0.45f ? 1.15f : 1.f; // sluggish in winter, brisk in summer
     if (!k.aquatic && !k.flying && !(mg & GN_HOVER)) {
@@ -848,6 +848,7 @@ void World::step() {
         if (c.dead && isMenagerie(c.kind)) menagerieDeath(c);
         if (c.dead && isFolk(c.kind)) {
             graves.push_back({c.x, c.y, tick});
+            mourn(c);
             if (biome[idx(std::clamp(int(c.x), 0, W - 1), std::clamp(int(c.y), 0, H - 1))] == 6 && ghosts.size() < 16 && rng.chance(0.5f)) ghosts.push_back({c.x, c.y}); // the corrupted land keeps its dead
             for (int slot = 0; slot < 2; ++slot) { // a great weapon or armour is kept for the next worthy owner
                 const uint8_t item = slot ? c.armor : c.weapon, q = slot ? c.aq : c.wq;

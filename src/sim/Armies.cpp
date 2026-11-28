@@ -32,13 +32,20 @@ void World::armiesStep() { // every 32 ticks
         if (!v.alive || v.planned) continue;
         VStat& s = ex.vs[v.id];
         const int n = soldiers[v.id];
+        if (capPtr[v.id]) s.capX = capPtr[v.id]->x, s.capY = capPtr[v.id]->y;
         if (s.captain && !captainSeen[v.id]) { // the captain is dead, or hung up the sword
             if (s.soldiers > 0 && n > 0) s.morale = std::max(0.f, s.morale - 12.f);
             s.captain = 0;
         }
         if (!s.captain && best[v.id] && n >= 3) {
-            s.captain = best[v.id]->id;
-            if (rng.chance(0.4f)) addLog(nameOf(*best[v.id]) + " was named captain of " + v.name + "'s host", best[v.id]->x, best[v.id]->y);
+            Creature* pickC = best[v.id];
+            if (s.capX > 0.f || s.capY > 0.f) { // the soldier closest to where the captain fell steps up (wiki: Armies)
+                float bd = 1e9f;
+                for (Creature& c : cr)
+                    if (!c.dead && isFolk(c.kind) && c.job == J_SOLDIER && c.village == v.id) { const float d = (c.x - s.capX) * (c.x - s.capX) + (c.y - s.capY) * (c.y - s.capY); if (d < bd) bd = d, pickC = &c; }
+            }
+            s.captain = pickC->id;
+            if (rng.chance(0.4f)) addLog(nameOf(*pickC) + " was named captain of " + v.name + "'s host", pickC->x, pickC->y);
         }
         const bool marching = n > 0 && v.attack;
         { // the host marches only once most of its quota has gathered (70%), and keeps going until losses cut it below 40%

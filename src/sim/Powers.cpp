@@ -16,7 +16,7 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "raiseruin", "planttreasure", "wanderhero", "cursesite", "teleport", "skeletons", "sever", "unity"};
 const char* const kBigPowerNames[PX_COUNT] = {"infernal", "corrupt", "permafrost", "freeze", "napalm", "atomic", "antimatter", "tsar", "infinity", "crabbomb", "zombie",
     "paradox", "singular", "lemon", "arcane", "", "", "", "",
-    "icetower", "flametower", "angletower", "biomass", "pumpkin", "hive", "desire", "goldbrain", "corrbrain", "reforge", "goo", "mush", "possess", "dispel", "divine"};
+    "icetower", "flametower", "angletower", "biomass", "pumpkin", "hive", "desire", "goldbrain", "corrbrain", "reforge", "goo", "mush", "possess", "dispel", "divine", "poke"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;

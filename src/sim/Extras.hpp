@@ -57,6 +57,7 @@ struct VStat { // per-village extras, indexed by village id (slot 0 unused)
     int32_t soldiers = 0; // last count, to notice casualties
     uint16_t refIn = 0, refOut = 0; // refugees taken in and sent out, ever
     uint8_t quarantine = 0, gatesShut = 0, pad[2] = {};
+    float capX = 0, capY = 0; // where the captain last stood: when he falls the soldier nearest that spot takes the standard
     int32_t sick = 0;
 };
 struct KSample { uint16_t kingdom, wars; int32_t year, pop, villages, soldiers; float wealth; };

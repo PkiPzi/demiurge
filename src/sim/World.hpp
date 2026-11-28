@@ -395,8 +395,8 @@ constexpr int SPAWNERS = B_SP_END - B_SP0;
 extern const SpawnDef kSpawners[SPAWNERS];
 // More powers: biome seeds 136-139 and spawners and oddities 144-156 (ids 140-143 are the gear powers).
 enum PowerZ : uint8_t { PZ_PARADOX = 136, PZ_SINGULAR, PZ_LEMON, PZ_ARCANE, PZ_END = 140 };
-enum PowerY : uint8_t { PY_ICE = 144, PY_FLAME, PY_ANGLE, PY_BIOMASS, PY_PUMPKIN, PY_HIVE, PY_DESIRE, PY_GOLDBRAIN, PY_CORRBRAIN, PY_REFORGE, PY_GOO, PY_MUSH, PY_POSSESS, PY_DISPEL, PY_DIVINE, PY_END };
-constexpr Power P_PARADOX = Power(PZ_PARADOX), P_SINGULAR = Power(PZ_SINGULAR), P_LEMON = Power(PZ_LEMON), P_ARCANE = Power(PZ_ARCANE), P_ICETOWER = Power(PY_ICE), P_FLAMETOWER = Power(PY_FLAME), P_ANGLETOWER = Power(PY_ANGLE), P_BIOMASS = Power(PY_BIOMASS), P_PUMPKIN = Power(PY_PUMPKIN), P_HIVE = Power(PY_HIVE), P_DESIRE = Power(PY_DESIRE), P_GOLDBRAIN = Power(PY_GOLDBRAIN), P_CORRBRAIN = Power(PY_CORRBRAIN), P_REFORGE = Power(PY_REFORGE), P_GOO = Power(PY_GOO), P_MUSH = Power(PY_MUSH), P_POSSESS = Power(PY_POSSESS), P_DISPEL = Power(PY_DISPEL), P_DIVINE = Power(PY_DIVINE);
+enum PowerY : uint8_t { PY_ICE = 144, PY_FLAME, PY_ANGLE, PY_BIOMASS, PY_PUMPKIN, PY_HIVE, PY_DESIRE, PY_GOLDBRAIN, PY_CORRBRAIN, PY_REFORGE, PY_GOO, PY_MUSH, PY_POSSESS, PY_DISPEL, PY_DIVINE, PY_POKE, PY_END };
+constexpr Power P_PARADOX = Power(PZ_PARADOX), P_SINGULAR = Power(PZ_SINGULAR), P_LEMON = Power(PZ_LEMON), P_ARCANE = Power(PZ_ARCANE), P_ICETOWER = Power(PY_ICE), P_FLAMETOWER = Power(PY_FLAME), P_ANGLETOWER = Power(PY_ANGLE), P_BIOMASS = Power(PY_BIOMASS), P_PUMPKIN = Power(PY_PUMPKIN), P_HIVE = Power(PY_HIVE), P_DESIRE = Power(PY_DESIRE), P_GOLDBRAIN = Power(PY_GOLDBRAIN), P_CORRBRAIN = Power(PY_CORRBRAIN), P_REFORGE = Power(PY_REFORGE), P_GOO = Power(PY_GOO), P_MUSH = Power(PY_MUSH), P_POSSESS = Power(PY_POSSESS), P_DISPEL = Power(PY_DISPEL), P_DIVINE = Power(PY_DIVINE), P_POKE = Power(PY_POKE);
 inline bool isBigPower(int p) { return (p >= PX_INFERNAL && p < PX_END) || (p >= PZ_PARADOX && p < PZ_END) || (p >= PY_ICE && p < PY_END); }
 constexpr int PX_COUNT = PY_END - PX_INFERNAL; // names are indexed by id - 125; unused slots are empty strings
 extern const char* const kBigPowerNames[PX_COUNT]; // the script verbs
@@ -674,6 +674,9 @@ struct World {
     bool raiseSpawner(int type, int x, int y);             // Spawners.cpp: a spawner or desire building at a tile
     void spawnersStep();                                   // every spawner makes its creatures, every desire tower pulls minds
     void fractureRealm(Kingdom& k);                        // Statecraft.cpp: a crown with no royal house left: the villages go their own ways, without a war
+    void bump(Creature& c, int delta) { c.joy = uint8_t(std::clamp(int(c.joy) + delta, 0, 100)); } // a life event lifts or sinks the mood (wiki, Happiness)
+    void mourn(const Creature& dead);                      // Life.cpp: kin and lovers of someone who died grieve
+    void readStep(Village& v);                             // Life.cpp: villagers read the shelved books
     void giftStep();                                       // Gear.cpp: gifts between old and young, yearly
     void clanJudge();                                      // Deathbound and Blood Pact clans deal with kin who side with the enemy; the Rite of Ascension
     void reproStep(Creature& c);                           // Repro.cpp: budding (Rootwalkers)

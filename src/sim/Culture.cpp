@@ -133,6 +133,7 @@ void World::cultureInit(Village& v) {
 // ---- books ------------------------------------------------------------------------------------------------------------------------------------
 
 void World::writeBook(Village& v, int topic) {
+    forNear(float(v.x), float(v.y), 10.f, [&](Creature& c) { if (!c.dead && c.village == v.id && isFolk(c.kind) && c.intel >= 50 && c.dip % 7 == 0) bump(c, 20); }); // the writer's pride (+20)
     if (books.size() >= 480) { // the shelves of the world are full: the oldest lost or burned volume makes way
         auto it = std::find_if(books.begin(), books.end(), [](const Book& b) { return b.state != BS_SHELVED; });
         books.erase(it == books.end() ? books.begin() : it); // else the oldest volume crumbles with age

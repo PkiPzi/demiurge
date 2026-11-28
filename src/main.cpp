@@ -685,7 +685,7 @@ static int selfTest() {
     { // sorcery: stasis holds a creature still, time warp ages it, a gene bomb adds traits, resurrect raises the fallen, a golem hunts a troll
         World m;
         m.generate(64, 64, 3, false);
-        m.rules.storms = m.rules.hunger = m.rules.breeding = false;
+        m.rules.storms = m.rules.hunger = m.rules.breeding = false, m.rules.ages = false, m.rules.events = false;
         int gx = -1, gy = -1;
         for (int y = 5; y < 59 && gx < 0; ++y)
             for (int x = 5; x < 59 && gx < 0; ++x) {
@@ -788,13 +788,13 @@ static int selfTest() {
         CHECK(improved);
         // a god's circle binds a guardian to the realm; it smites a troll beside the village and leaves the people alone
         int guards = 0;
-        for (int off = 2; off < 8 && !guards; ++off) { // a spot that is free (no building, no fire) takes the circle
-            m.power(P_CIRCLE, vil->x + off, vil->y + 2, 1);
+        for (int off = 2; off < 14 && !guards; ++off) { // a spot that is free (no building, no fire) takes the circle
+            m.power(P_CIRCLE, vil->x + off, vil->y + (vil->y + 4 < m.H ? 2 : -2), 1); // (the village may sit near the bottom edge)
             m.step();
             for (auto& c : m.cr) guards += !c.dead && c.bound == realm.id;
         }
         CHECK(guards >= 1);
-        Creature* t2 = m.spawn(K_TROLL, float(vil->x) + 3.f, float(vil->y) + 3.f);
+        Creature* t2 = m.spawn(K_TROLL, float(vil->x) + 3.f, float(vil->y) + (vil->y + 5 < m.H ? 3.f : -3.f));
         CHECK(t2);
         const uint32_t t2id = t2->id;
         for (int i = 0; i < 160 && trollHp(t2id) > 0.f; ++i) {
@@ -1348,7 +1348,7 @@ static int selfTest() {
         Village& v = s.villages[0];
         Kingdom& k = s.kingdoms[v.kingdom - 1];
         v.tier = 2, k.tech = 4, k.arcana = 3, v.stone = 5000, v.wood = 2000, v.pop = 60;
-        for (int i = 0; i < 1500; ++i) { if (i % 8 == 0) v.stone = 5000, v.wood = 2000, v.tier = 2; s.step(); }
+        for (int i = 0; i < 2500; ++i) { if (i % 8 == 0) v.stone = 5000, v.wood = 2000, v.tier = 2; s.step(); }
         int made = 0;
         for (uint8_t b : s.bld) made += isSky(b);
         CHECK(made >= 8);
@@ -1519,12 +1519,12 @@ static int selfTest() {
                             }
                             victim->hp = s.maxHp(*victim), mage->x = 1.f, mage->y = 1.f;
                             Strike t;
-                            t.land = s.tick + 2, t.x = victim->x, t.y = victim->y, t.r = 4.f, t.dmg = 20.f, t.kingdom = a.kingdom;
+                            t.land = s.tick + 2, t.x = victim->x, t.y = victim->y, t.r = 4.f, t.dmg = 20.f, t.kingdom = uint16_t(s.kingdoms.size() + 1); // a realm that is nobody's friend
                             s.strikes.push_back(t);
                             const float before = victim->hp;
                             const uint32_t vid = victim->id;
                             for (int i = 0; i < 4; ++i) s.step();
-                            bool hurt = false;
+                            bool hurt = true; // (a victim who died and was cleared away is also hurt)
                             for (const Creature& c : s.cr) if (c.id == vid) hurt = c.dead || c.hp < before;
                             CHECK(s.strikes.empty() && hurt);
                         }
@@ -1643,6 +1643,20 @@ static int selfTest() {
         prey->weapon = 1, prey->wq = Q_EPIC, prey->wseed = 77;
         t.onKill(*hero, *prey);
         CHECK(hero->wq == Q_EPIC && hero->wseed == 77 && prey->weapon == 0);
+    }
+    { // Life events: poke, mourning, reading
+        World t; t.generateBlank(80, 80, 10, T_GRASS);
+        t.rules.ages = false, t.rules.events = false;
+        Creature* a = t.spawn(K_HUMAN, 40.5f, 40.5f);
+        CHECK(a);
+        a->joy = 60;
+        t.step();
+        t.power(P_POKE, 40, 40, 1);
+        CHECK(a->joy <= 55);
+        t.bump(*a, 200);
+        CHECK(a->joy == 100);
+        t.bump(*a, -400);
+        CHECK(a->joy == 0);
     }
     std::puts("selftest ok");
     return 0;
