@@ -93,6 +93,28 @@ const AchDef kAch[] = {
     A("betray", "Backstabber", "A realm betrays its ally", WAR, 1, "dagger", SK_L_BETRAY, 1),
     A("tribute", "Pay up", "A loser pays tribute to the winner", WAR, 1, "coin", SK_L_TRIBUTE, 1),
     A("vassals", "Overlord", "Three vassal realms at once", WAR, 2, "crown", SK_VASSALS, 3),
+    A("ageage", "Age after age", "Live through eight ages in one world", CREATION, 1, "hourglass", SK_AGESSEEN, 8),
+    A("wheelages", "Wheel of ages", "Live through thirty ages in one world", CREATION, 3, "hourglass", SK_AGESSEEN, 30),
+    A("horrortowers", "Towers of horror", "Three spawner towers standing at once", DISASTER, 2, "tower", SK_SPAWNERS, 3),
+    A("hellbelow", "The hell below", "1,500 tiles of infernal ground", DISASTER, 3, "skull", SK_INFERNAL, 1500),
+    A("foreverwinter", "Forever winter", "1,500 tiles of permafrost", NATURE, 2, "cloud", SK_PERMAFROST, 1500),
+    A("tsar", "Do not click", "Drop the Tsar bomb", DISASTER, 3, "bolt", SK_USE + int(PX_TSAR), 1),
+    A("infinity", "Perfectly balanced", "Use the Infinity coin", DISASTER, 3, "coin", SK_USE + int(PX_INFINITY), 1),
+    A("goo", "Last resort", "Release the grey goo", DISASTER, 2, "gem", SK_USE + int(PY_GOO), 1),
+    A("fallout", "Fallout", "Drop an atomic bomb", DISASTER, 2, "cloud", SK_USE + int(PX_ATOMIC), 1),
+    A("faithmass", "Faith of the masses", "300 people follow one faith", CULTURE, 2, "candle", SK_BIGFAITH, 300),
+    A("tonguepeople", "Tongue of the people", "300 people share one culture", CULTURE, 2, "scroll", SK_BIGCULTURE, 300),
+    A("babelkids", "Babel's children", "Six kinds of language spoken in one world", CULTURE, 2, "book", SK_LANGS, 6),
+    A("bloodthicker", "Blood is thicker", "A Deathbound chief judges a traitor", CIVIL, 2, "skull", SK_L_JUDGED, 1),
+    A("ascended", "Rise above", "A ruler performs the Rite of Ascension", WAR, 3, "crown", SK_L_ASCENDED, 1),
+    A("thefollowing", "The following", "Three possessions in your worlds", CULTURE, 2, "eye", SK_L_POSSESSED, 3),
+    A("crownpieces", "Pieces of a crown", "A realm falls apart with no heir", CIVIL, 2, "crown", SK_L_FRACTURED, 1),
+    A("respectelders", "Respect your elders", "Five weapons given to elders", CIVIL, 1, "heart", SK_L_GIFTED, 5),
+    A("freshfaces", "Fresh faces", "Handsome migrants arrive five times", CIVIL, 1, "heart", SK_L_HANDSOME, 5),
+    A("againsttide", "Against the tide", "Lesser realms band together against a giant", WAR, 2, "banner", SK_L_COALITION, 1),
+    A("soulharvest", "Soul harvest", "Three souls harvested", TECH, 2, "skull", SK_L_SOULS, 3),
+    A("doomedglyphs", "Doomed glyphs", "A cursed script brings down a meteor", CULTURE, 2, "scroll", SK_L_DOOMED, 1),
+    A("risingtower", "Something rises", "A tower or mound rises in the wilds", DISASTER, 1, "tower", SK_L_TOWER, 1),
     A("crowned", "Kingmaker", "Crown a ruler with the Crown power", WAR, 0, "crown", SK_L_CROWNED, 1),
     A("hero", "A hero is born", "A villager takes fifteen kills", WAR, 1, "sword", SK_HEROES, 1),
     A("hero10", "Company of heroes", "Ten heroes alive at once", WAR, 3, "shield", SK_HEROES, 10),
@@ -283,7 +305,9 @@ const LogRule kLogRules[] = {
     {SK_L_TONGUE, "tongue is changing"}, {SK_L_BOOK, " wrote \""}, {SK_L_BURNED, "burned, and"}, {SK_L_ABDUCT, "abducted by a UFO"},
     {SK_L_OUTLAW, "to live as an outlaw"}, {SK_L_WEDDED, " were wed in "}, {SK_L_FOUNDED, "s founded "}, {SK_L_STRAIN, "A new strain emerged"},
     {SK_L_BREACH, "were breached"}, {SK_L_REFUGEE, "refugees fled"}, {SK_L_CROWNED, "The gods crowned"}, {SK_L_SUMMON, "summoning circle was raised"},
-    {SK_L_RUNE, "graved the"},
+    {SK_L_RUNE, "graved the"}, {SK_L_JUDGED, " a traitor: the Deathbound"}, {SK_L_ASCENDED, "Rite of Ascension"}, {SK_L_POSSESSED, "was possessed"}, {SK_L_FRACTURED, "fell apart"},
+    {SK_L_GIFTED, "out of respect for their years"}, {SK_L_HANDSOME, "handsome migrant"}, {SK_L_COALITION, "rose together as"}, {SK_L_SOULS, "soul harvested"}, {SK_L_DOOMED, "doomed glyphs"},
+    {SK_L_TOWER, "rose in the wilds"}, {SK_L_TOWER, "rose from the ground"},
 };
 } // namespace
 
@@ -327,7 +351,7 @@ void Medals::load(const std::string& dir) {
         if (a == "pop" || a == "use" || a == "scn") {
             int k = -1;
             s >> k >> x;
-            const int base = a == "pop" ? SK_POP : a == "use" ? SK_USE : SK_SCN, n = a == "pop" ? K_COUNT : a == "use" ? 128 : 16;
+            const int base = a == "pop" ? SK_POP : a == "use" ? SK_USE : SK_SCN, n = a == "pop" ? K_COUNT : a == "use" ? 192 : 16;
             if (k >= 0 && k < n) v_[base + k] = x;
             continue;
         }
@@ -354,7 +378,7 @@ void Medals::flush() {
     DM_STATS(X)
 #undef X
     for (int k = 0; k < K_COUNT; ++k) if (v_[SK_POP + k] != 0) out << "pop " << k << " " << v_[SK_POP + k] << "\n";
-    for (int p = 0; p < 128; ++p) if (v_[SK_USE + p] != 0) out << "use " << p << " " << v_[SK_USE + p] << "\n";
+    for (int p = 0; p < 192; ++p) if (v_[SK_USE + p] != 0) out << "use " << p << " " << v_[SK_USE + p] << "\n";
     for (int i = 0; i < 16; ++i) if (v_[SK_SCN + i] != 0) out << "scn " << i << " " << v_[SK_SCN + i] << "\n";
 }
 
@@ -389,10 +413,10 @@ void Medals::noteTool(int type, int arg) {
     } else if (type == 2) {
         v_[SK_SPAWNS] += 1;
         if (arg >= 0 && arg < 64) spawnMask_ |= 1ull << arg, v_[SK_DSPAWN] = double(__builtin_popcountll(spawnMask_));
-    } else if (type == 3 && arg >= 0 && arg < 128) {
+    } else if (type == 3 && arg >= 0 && arg < 192) {
         v_[SK_POWERS] += 1, v_[SK_USE + arg] += 1;
         int d = 0, dis = 0;
-        for (int p = 0; p < 128; ++p) d += v_[SK_USE + p] > 0, dis += v_[SK_USE + p] > 0 && powerIsDisaster(p);
+        for (int p = 0; p < 192; ++p) d += v_[SK_USE + p] > 0, dis += v_[SK_USE + p] > 0 && powerIsDisaster(p);
         v_[SK_DPOWERS] = d, v_[SK_DISASTERS] = dis;
     }
 }
@@ -440,8 +464,9 @@ void Medals::update(const World& w) {
     for (uint8_t t : w.tile) ++tiles[t];
     for (int t = 0; t < T_COUNT; ++t) terr += tiles[t] > 0;
     forests = tiles[T_FOREST], lava = tiles[T_LAVA];
-    uint8_t seenBiome = 0;
-    for (uint8_t b : w.biome) seenBiome |= uint8_t(1u << (b & 7));
+    uint16_t seenBiome = 0;
+    int infernal = 0, perma = 0;
+    for (uint8_t b : w.biome) seenBiome |= uint16_t(1u << (b & 15)), infernal += b == 5, perma += b == 7;
     int ore = 0;
     for (uint8_t o : w.ore) ore += o != 0;
     int roadTiles = w.ex.roadTiles;
@@ -467,6 +492,14 @@ void Medals::update(const World& w) {
     gauge(SK_BIOMES, double(__builtin_popcount(seenBiome & ~1u))), gauge(SK_TERRAINS, terr), gauge(SK_FORESTS, forests), gauge(SK_LAVA, lava), gauge(SK_FIRES, double(w.burning.size()));
     gauge(SK_ANIMALS, animals), gauge(SK_MONSTERS, monsters), gauge(SK_ORE, ore), gauge(SK_LEGENDS, legends), gauge(SK_BIGREALM, bigRealm), gauge(SK_BIGTOWN, bigTown), gauge(SK_SICK, sick);
     gauge(SK_WALLS, bld[B_CWALL]), gauge(SK_STATUES, bld[B_STATUE]), gauge(SK_LINEAGE, lineage), gauge(SK_MENAGERIE, menag), gauge(SK_BOSSES, boss);
+    { // ages, towers, big faiths and cultures, kinds of language
+        int bigFaith = 0, bigCulture = 0;
+        unsigned langMask = 0;
+        for (const Religion& r : w.religions) bigFaith = std::max(bigFaith, r.followers);
+        for (const Culture& c : w.cultures) if (c.villages) bigCulture = std::max(bigCulture, c.people), langMask |= 1u << std::min<int>(c.lang, 15);
+        gauge(SK_AGESSEEN, w.ex.agesSeen), gauge(SK_SPAWNERS, double(w.spawners.size())), gauge(SK_INFERNAL, infernal), gauge(SK_PERMAFROST, perma);
+        gauge(SK_BIGFAITH, bigFaith), gauge(SK_BIGCULTURE, bigCulture), gauge(SK_LANGS, double(__builtin_popcount(langMask)));
+    }
     gauge(SK_LABS, bld[B_LAB]), gauge(SK_POWERPLANTS, bld[B_POWER]), gauge(SK_RADARS, bld[B_RADAR]), gauge(SK_BATTERIES, bld[B_BATTERY]), gauge(SK_SPIRES, bld[B_SPIRE]);
     gauge(SK_FORGES, bld[B_FORGE]), gauge(SK_CIRCLES, bld[B_CIRCLE]), gauge(SK_ARCHIVES, bld[B_ARCHIVE]);
     // counters: what happened since the last look (a world that was replaced restarts from its own totals, see newWorld)

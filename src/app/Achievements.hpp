@@ -29,6 +29,7 @@ inline int medalTier(int rar) { return rar <= 1 ? 0 : rar == 2 ? 1 : 2; } // 0 b
     X(LINEAGE, "lineage", 0) X(MENAGERIE, "menagerie", 0) X(BOSSES, "bosses", 0) X(LABS, "labs", 0) X(POWERPLANTS, "powerplants", 0) X(RADARS, "radars", 0) \
     X(BATTERIES, "batteries", 0) X(SPIRES, "spires", 0) X(FORGES, "forges", 0) X(CIRCLES, "circles", 0) X(ARCHIVES, "archives", 0) X(DISASTERS, "disasters", 0) \
     X(MEDALS, "medals", 0) X(GOLD, "gold", 0) \
+    X(AGESSEEN, "agesseen", 0) X(SPAWNERS, "spawners", 0) X(INFERNAL, "infernal", 0) X(PERMAFROST, "permafrost", 0) X(BIGFAITH, "bigfaith", 0) X(BIGCULTURE, "bigculture", 0) X(LANGS, "langs", 0) \
     X(WORLDS, "worlds", 1) X(SECONDS, "seconds", 1) X(YEARS, "years", 1) X(BIRTHS, "births", 1) X(DEATHS, "deaths", 1) X(MONSTERDEATHS, "monsterdeaths", 1) \
     X(STROKES, "strokes", 1) X(SPAWNS, "spawns", 1) X(POWERS, "powers", 1) X(SAVES, "saves", 1) X(LOADS, "loads", 1) X(SCNPLAYED, "scnplayed", 1) X(SCNWON, "scnwon", 1) \
     X(SCNSTARS, "scnstars", 1) X(DAILY, "daily", 1) X(DPOWERS, "dpowers", 1) X(DTERRAIN, "dterrain", 1) X(DSHAPES, "dshapes", 1) X(DSPAWN, "dspawn", 1) X(SCNKINDS, "scnkinds", 1) \
@@ -39,7 +40,8 @@ inline int medalTier(int rar) { return rar <= 1 ? 0 : rar == 2 ? 1 : 2; } // 0 b
     X(L_CALLING, "l_calling", 1) X(L_MASTERY, "l_mastery", 1) X(L_RITUAL, "l_ritual", 1) X(L_PROPHET, "l_prophet", 1) X(L_SCHISM, "l_schism", 1) X(L_FESTIVAL, "l_festival", 1) \
     X(L_TONGUE, "l_tongue", 1) X(L_BOOK, "l_book", 1) X(L_BURNED, "l_burned", 1) X(L_ABDUCT, "l_abduct", 1) X(L_OUTLAW, "l_outlaw", 1) X(L_WEDDED, "l_wedded", 1) \
     X(L_FOUNDED, "l_founded", 1) X(L_STRAIN, "l_strain", 1) X(L_BREACH, "l_breach", 1) X(L_REFUGEE, "l_refugee", 1) X(L_CROWNED, "l_crowned", 1) X(L_SUMMON, "l_summon", 1) \
-    X(L_RUNE, "l_rune", 1)
+    X(L_RUNE, "l_rune", 1) X(L_JUDGED, "l_judged", 1) X(L_ASCENDED, "l_ascended", 1) X(L_POSSESSED, "l_possessed", 1) X(L_FRACTURED, "l_fractured", 1) X(L_GIFTED, "l_gifted", 1) \
+    X(L_HANDSOME, "l_handsome", 1) X(L_COALITION, "l_coalition", 1) X(L_SOULS, "l_souls", 1) X(L_DOOMED, "l_doomed", 1) X(L_TOWER, "l_tower", 1)
 
 enum StatKey : int {
 #define X(n, s, c) SK_##n,
@@ -47,8 +49,8 @@ enum StatKey : int {
 #undef X
     SK_NAMED,
     SK_POP = SK_NAMED,       // + kind: the most of that kind ever alive at once
-    SK_USE = SK_POP + K_COUNT, // + power id (0..127): times that power was used
-    SK_SCN = SK_USE + 128,   // + scenario index (0..15): the best star rating there (0 = not won)
+    SK_USE = SK_POP + K_COUNT, // + power id (0..191): times that power was used
+    SK_SCN = SK_USE + 192,   // + scenario index (0..15): the best star rating there (0 = not won)
     SK_TOTAL = SK_SCN + 16
 };
 

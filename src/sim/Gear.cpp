@@ -275,7 +275,9 @@ void World::craftWork(Creature& c, Village& v) {
     if (rng.chance(0.25f)) addFx(FX_SPARK, sx, sy, 0.6f);
     if (rng.chance(0.002f)) c.steward = uint8_t(std::min(100, c.steward + 1));
     if (g.progress < workOf(o.slot, o.item)) return;
-    const float lk = 1.f + float(g.shops) + float(c.steward) / 100.f + std::min(3.f, v.rare / 15.f);
+    float lk = 1.f + float(g.shops) + float(c.steward) / 100.f + std::min(3.f, v.rare / 15.f);
+    if (v.kind == K_DWARF) lk *= 1.8f; // dwarves craft with skill 3 (wiki: Crafting)
+    if (v.culture && v.culture <= cultures.size()) lk += (cultures[v.culture - 1].traits >> (o.slot == SL_WEAPON ? CI_WEAPONSMITH : CI_ARMORSMITH) & 1) ? 1.5f : 0.f; // Weaponsmith and Armorsmith Mastery: more tries
     Stock s{};
     s.slot = o.slot, s.item = o.item, s.q = rollQ(rng, lk), s.seed = uint16_t(rng.below(65536));
     if (g.stock.size() >= 14) g.stock.erase(g.stock.begin());

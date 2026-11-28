@@ -227,18 +227,25 @@ void World::monolithsAct() {
     }
     if (!rules.monoliths) return;
     std::erase_if(monoliths_, [&](int i) { return bld[i] != B_MONOLITH; });
+    const bool month = (tick % YEAR) * 12 / YEAR == 3; // the month of the Monolith (April): it pulses red, stuns, pushes back and evolves up to three at a time (wiki)
     for (int i : monoliths_) {
-        if (!rng.chance(0.18f)) continue;
+        if (!rng.chance(month ? 0.6f : 0.18f)) continue;
         const float mx = float(i % W) + 0.5f, my = float(i / W) + 0.5f;
         Creature* pick = nullptr;
         int seen = 0;
-        forNear(mx, my, 6.f, [&](Creature& c) {
-            if (c.dead || std::hypot(c.x - mx, c.y - my) > 6.f) return;
+        const float reach = month ? 10.f : 6.f;
+        forNear(mx, my, reach, [&](Creature& c) {
+            if (c.dead || std::hypot(c.x - mx, c.y - my) > reach) return;
+            if (month && std::hypot(c.x - mx, c.y - my) < 5.f && c.st[ST_STUN] == 0) { // the red pulse shoves everything near away and stuns it
+                const float d = std::max(0.5f, std::hypot(c.x - mx, c.y - my)), nx = c.x + (c.x - mx) / d * 2.f, ny = c.y + (c.y - my) / d * 2.f;
+                if (passable(kinds[c.kind], nx, ny)) c.x = c.tx = nx, c.y = c.ty = ny;
+                c.st[ST_STUN] = 40;
+            }
             if (rng.below(++seen) == 0) pick = &c;
         });
-        addFx(FX_SPARK, mx, my, 3.f);
+        addFx(FX_BLAST, mx, my, month ? 6.f : 3.f);
         if (!pick) continue;
-        if (rng.chance(0.05f) && !isFolk(pick->kind) && !kinds[pick->kind].aquatic && pick->kind != K_DRAGON && pick->kind != K_GOLEM) { // evolution
+        if (rng.chance(month ? 0.5f : 0.05f) && !isFolk(pick->kind) && !kinds[pick->kind].aquatic && pick->kind != K_DRAGON && pick->kind != K_GOLEM) { // evolution
             static const Kind forms[] = {K_DEER, K_WOLF, K_BEAR, K_BOAR, K_TROLL};
             pick->kind = forms[rng.below(5)], pick->hp = maxHp(*pick);
             addLog(std::string("A monolith's glow evolved a creature into a ") + kinds[pick->kind].name, mx, my);

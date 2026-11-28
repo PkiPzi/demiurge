@@ -7,9 +7,9 @@
 
 namespace dm {
 
-const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded", "Frozen", "Starving", "In love", "Festive", "Good dream", "Nightmare", "Confused", "Tantrum", "Pregnant", "Soul harvested", "Caffeinated", "Possessed", "Follower", "Singing"};
+const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded", "Frozen", "Starving", "In love", "Festive", "Good dream", "Nightmare", "Confused", "Tantrum", "Pregnant", "Soul harvested", "Caffeinated", "Possessed", "Follower", "Singing", "Surprised", "On guard"};
 const char* const kStatusHelp[ST_COUNT] = {"Takes fire damage and spreads flames. Water puts it out.", "Loses health steadily.", "Takes about a third of the damage.", "Hits twice as hard.",
-                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet.", "Locked in a block of ice: cannot move or act.", "Nearly out of food: loses health and spirits.", "Head over heels: much happier.", "Launches fireworks and celebrates.", "Slept well: a lighter mood.", "A terrible night: a much darker mood.", "Wanders aimlessly.", "Throwing a fit: lashes out at whoever is nearest.", "Expecting: slower, and a little tired.", "Its soul is being harvested: it will turn into the undead.", "Buzzing: moves faster and feels better.", "Possessed: others follow it, and it will be sacrificed.", "Follows a possessed one.", "Singing round the fire: whoever hears it feels better."};
+                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet.", "Locked in a block of ice: cannot move or act.", "Nearly out of food: loses health and spirits.", "Head over heels: much happier.", "Launches fireworks and celebrates.", "Slept well: a lighter mood.", "A terrible night: a much darker mood.", "Wanders aimlessly.", "Throwing a fit: lashes out at whoever is nearest.", "Expecting: slower, and a little tired.", "Its soul is being harvested: it will turn into the undead.", "Buzzing: moves faster and feels better.", "Possessed: others follow it, and it will be sacrificed.", "Follows a possessed one.", "Singing round the fire: whoever hears it feels better.", "Caught off guard by a monster: frozen for a moment, and shaken.", "Wary: will not be startled again for a while."};
 
 void World::hurt(Creature& v, float damage) {
     damage *= defMul(v);
@@ -770,7 +770,7 @@ void World::step() {
             continue;
         }
         if ((c.traits & TR_STEP_MASK) || (c.sub && (genes & (GN_COLDRES | GN_SCAVENGE | GN_POLLEN)))) traitStep(c, mh);
-        if (c.st[ST_SLEEP] || c.st[ST_STUN] || c.st[ST_FROZEN]) continue; // asleep, stunned or frozen: nothing happens
+        if (c.st[ST_SLEEP] || c.st[ST_STUN] || c.st[ST_FROZEN] || c.st[ST_SURPRISED]) continue; // asleep, stunned or frozen: nothing happens
         if (c.kind == K_CRABZILLA && ((tick + c.id) & 15) == 0) { // it tramples whatever it stands on and the tiles beside it
             for (int oy = -1; oy <= 1; ++oy)
                 for (int ox = -1; ox <= 1; ++ox)

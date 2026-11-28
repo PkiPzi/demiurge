@@ -24,6 +24,12 @@ void World::statusStep(Creature& c, float mh, int ti) {
         else if (roll < nightmare + bad) c.st[ST_NIGHTMARE] = 100; // a bad dream: a shorter dark spell
         else c.st[ST_DREAM] = 450;
     }
+    if (c.traits & TR_MADPROOF) c.st[ST_CONFUSED] = c.st[ST_POSSESSED] = c.st[ST_FOLLOWER] = c.st[ST_TANTRUM] = c.st[ST_SURPRISED] = 0; // strong minded (wiki): nothing clouds the thinking
+    if (folk && c.job != J_SOLDIER && !c.st[ST_ONGUARD] && !c.st[ST_SURPRISED] && ((tick + c.id) & 15) == 0 && !(c.traits & TR_MADPROOF) && c.age >= kinds[c.kind].adultAge) { // a monster close by startles a villager (wiki: Surprised)
+        bool scare = false;
+        forNear(c.x, c.y, 5.f, [&](Creature& o) { scare |= !o.dead && isMonster(o.kind) && o.kind != K_UNDEAD && std::hypot(o.x - c.x, o.y - c.y) < 5.f; });
+        if (scare) c.st[ST_SURPRISED] = 36, c.st[ST_ONGUARD] = 600, bump(c, -10), addFx(FX_HIT, c.x, c.y - 0.5f, 0);
+    }
     // mana comes back slowly: faster with a well in the village, and on arcane desert (wiki: mana and stamina)
     if (((tick + c.id) & 7) == 0 && c.mana < 100) {
         const Village* hv = c.village && c.village <= villages.size() ? &villages[c.village - 1] : nullptr;

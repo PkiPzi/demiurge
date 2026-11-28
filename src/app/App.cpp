@@ -1428,6 +1428,8 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_POSSESSED: px::disc(dl, {x, y}, r, IM_COL32(80, 20, 100, a)), px::disc(dl, {x, y}, r * 0.5f, IM_COL32(255, 60, 255, a)); break;
             case ST_FOLLOWER: px::ring(dl, {x, y}, r, IM_COL32(180, 90, 220, a), 0, 1.4f); break;
             case ST_SING: px::disc(dl, {x - r * 0.3f, y + r * 0.45f}, r * 0.45f, IM_COL32(255, 230, 120, a)), px::line(dl, {x + r * 0.15f, y + r * 0.4f}, {x + r * 0.15f, y - r}, IM_COL32(255, 230, 120, a), std::max(1.f, r * 0.25f)), px::line(dl, {x + r * 0.15f, y - r}, {x + r * 0.9f, y - r * 0.6f}, IM_COL32(255, 230, 120, a), std::max(1.f, r * 0.25f)); break;
+            case ST_SURPRISED: px::line(dl, {x, y - r}, {x, y + r * 0.3f}, IM_COL32(255, 230, 60, a), std::max(1.5f, r * 0.45f)), px::disc(dl, {x, y + r * 0.85f}, r * 0.28f, IM_COL32(255, 230, 60, a)); break;
+            case ST_ONGUARD: px::ring(dl, {x, y}, r, IM_COL32(120, 190, 255, a), 0, 1.4f); break;
             case ST_FROZEN: { const ImVec2 q_[4] = {{x, y - r * 1.1f}, {x + r * 0.8f, y}, {x, y + r * 1.1f}, {x - r * 0.8f, y}}; px::poly(dl, q_, 4, IM_COL32(190, 235, 255, a)); px::line(dl, {x, y - r}, {x, y + r}, IM_COL32(255, 255, 255, a), std::max(1.f, r * 0.2f)); } break;
             case ST_STARVE: px::disc(dl, {x, y}, r, IM_COL32(150, 130, 100, a)), px::disc(dl, {x, y}, r * 0.45f, IM_COL32(40, 30, 20, a)); break;
             case ST_LOVE: px::disc(dl, {x - r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::disc(dl, {x + r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::tri(dl, {x - r, y}, {x + r, y}, {x, y + r * 1.1f}, IM_COL32(240, 80, 120, a)); break;
