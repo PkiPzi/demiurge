@@ -195,6 +195,8 @@ void World::ratKing() {
     const Village& v = *homes[size_t(rng.below(int(homes.size())))];
     power(P_PLAGUE, v.x, v.y, 8);
     addFx(FX_DUST, float(v.x), float(v.y), 5.f);
+    for (int k = 0, n = 0; k < 40 && n < 14; ++k) // the swarm itself: vermin (no rat kind yet, so raccoons stand in) pour out of the granaries
+        n += spawn(K_RACCOON, float(v.x) + rng.range(-5.f, 5.f), float(v.y) + rng.range(-5.f, 5.f)) != nullptr;
     addLog("A rat king's swarm spread plague through " + v.name, float(v.x), float(v.y));
 }
 
@@ -419,7 +421,8 @@ void World::stealBorders() {
             const float d2 = float((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
             if (d2 > 20.f * 20.f || float(a.pop) < float(b.pop) * 1.15f + 2.f || a.d(b.x, b.y) == 0xFFFF) continue;
             int taken = 0;
-            for (int n = 0; n < 60; ++n) {
+            const bool expand = a.kingdom && (kingdoms[a.kingdom - 1].customs & CU_EXPAND); // the Expansionists custom: this realm pushes its borders harder
+            for (int n = 0; n < (expand ? 110 : 60); ++n) {
                 const int x = a.x + rng.below(17) - 8, y = a.y + rng.below(17) - 8;
                 if (!in(x, y)) continue;
                 const int i = idx(x, y);

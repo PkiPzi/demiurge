@@ -431,6 +431,13 @@ void drawWorldFx(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
     const ImU32 night = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
     auto on = [&](ImVec2 p, float m) { return p.x > -m && p.y > -m && p.x < disp.x + m && p.y < disp.y + m; };
     // weather over the whole screen
+    if (w.rules.ages && x.worldAge == AG_TEARS) { // the Age of Tears: a fog, visual only, drifting in slow banks
+        dl->AddRectFilled({0, 0}, disp, IM_COL32(205, 214, 224, 26));
+        for (int s = 0; s < 16; ++s) {
+            const float mx = std::fmod(hash01(s, 1) * disp.x * 1.5f + time * (5.f + 9.f * hash01(s, 2)), disp.x * 1.5f) - disp.x * 0.25f, my = hash01(s, 3) * disp.y;
+            for (int k = 0; k < 4; ++k) px::disc(dl, {mx + float(k) * 70.f, my + std::sin(time * 0.3f + float(s + k)) * 12.f}, 80.f + 60.f * hash01(s, 4 + k), IM_COL32(228, 234, 242, 11));
+        }
+    }
     if (x.wx != WX_CLEAR) {
         const float f = std::clamp(float(std::min(x.wxLeft, x.wxLen - x.wxLeft)) / 40.f, 0.f, 1.f);
         if (x.wx == WX_HEAT) {

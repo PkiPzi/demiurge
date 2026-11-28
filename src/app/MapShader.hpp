@@ -87,6 +87,8 @@ vec4 ground(ivec2 t, vec2 wp) {
         else if (biome == 11) c = mix(c, vec3(206, 168, 130) * (0.9 + 0.2 * vn(wp * 1.8)) + vec3(150, 80, 220) * step(0.9, vn(wp * 3.0)) * 0.5, 0.88); // arcane desert: sand with violet glints
         else if (biome == 12) c = mix(c, vec3(120, 124, 132) * (0.85 + 0.3 * vn(wp * 3.0 + uTime * 0.3)), 0.92);                                          // grey goo
         else if (biome == 13) c = mix(c, mix(vec3(190, 90, 60), vec3(230, 210, 170), step(0.55, vn(wp * 2.2))), 0.85);                                    // MUSH: mottled red and cream
+        else if (biome == 14) c = mix(c, vec3(124, 38, 74) * (0.8 + 0.4 * vn(wp * 2.2 + uTime * 0.15)) + vec3(220, 90, 130) * step(0.84, vn(wp * 3.2 + uTime * 0.3)), 0.9);   // creep: dark flesh with wet veins
+        else if (biome == 15) c = mix(c, vec3(70, 60, 170) * (0.85 + 0.3 * vn(wp * 1.9)) + vec3(150, 230, 255) * step(0.9, vn(wp * 3.5 + uTime * 0.4)), 0.85);                  // enchanted ground: indigo with drifting sparks
         else if (biome == 7) c = mix(c, vec3(222, 238, 248) * (0.94 + 0.08 * vn(wp * 2.2)) + vec3(40, 70, 110) * step(0.9, vn(wp * 3.0 + 3.0)) * 0.3, 0.9); // permafrost: ice white
         if (tile == 14) c *= 0.8 + 0.4 * vn(wp * 2.3 + n); // blight: mottled
         if (tile == 16) { // the great wall: courses of dressed stone with dark mortar
@@ -191,6 +193,12 @@ void main() {
         float tt = a.b / 255.0;
         vec3 ramp = tt < 0.25 ? mix(vec3(70, 90, 220), vec3(80, 200, 235), tt / 0.25) : tt < 0.5 ? mix(vec3(80, 200, 235), vec3(110, 210, 90), (tt - 0.25) / 0.25) : tt < 0.75 ? mix(vec3(110, 210, 90), vec3(250, 220, 70), (tt - 0.5) / 0.25) : mix(vec3(250, 220, 70), vec3(230, 50, 30), (tt - 0.75) / 0.25);
         c = mix(c, ramp, a.r > 1.5 ? 0.62 : 0.35);
+    }
+    if (uOverlay == 4) { // borders: claimed land softly tinted, the edge of a claim bright, contested edges red (a.b carries it)
+        float bb = a.b;
+        if (bb > 200.0) c = mix(c, vec3(240, 50, 40), 0.7);
+        else if (bb > 120.0) c = mix(c, vec3(255, 240, 150), 0.55);
+        else if (bb > 40.0) c = mix(c, vec3(90, 160, 230), 0.22);
     }
     vec3 col = c / 255.0 * mix(uNight, vec3(1.0), glow);
     if (uZoom >= 3.0) { // bloom: lava, fire and glowwood light the ground around them
