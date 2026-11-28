@@ -14,9 +14,11 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant", "crashsite", "runestorm", "circle", "shipwreck", "whirlpool", "prophet", "festival", "tome", "babel", "tame", "horde", "evolve", "eggstorm",
                                           "boonbomb", "banebomb", "mutategene", "clonestrain", "purgestrain", "whisper_realm", "whisper_culture", "whisper_clan", "whisper_faith",
                                           "raiseruin", "planttreasure", "wanderhero", "cursesite", "teleport", "skeletons", "sever", "unity"};
+const char* const kBigPowerNames[PX_COUNT] = {"infernal", "corrupt", "permafrost", "freeze", "napalm", "atomic", "antimatter", "tsar", "infinity", "crabbomb", "zombie"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
+    if (p >= PX_INFERNAL && p < PX_END) return bigPower(p, cx, cy, r); // Toys.cpp
     if (p >= PW_BUILD0) return raiseBuilding(int(p) - PW_BUILD0, cx, cy); // the Build tab (Skyline.cpp)
     if (p >= GP_LOOTDROP) return gearPower(p, cx, cy, r);
     if (p >= PW_HOT) return worldPower(p, cx, cy, r); // Extras: weather, plagues, roads, cataclysms, map tools
@@ -601,6 +603,7 @@ void World::stepHazards() {
                     fire[i] = 0;
                     if ((tile[i] == T_GRASS || tile[i] == T_FOREST || tile[i] == T_SAND || tile[i] == T_SWAMP) && !bld[i] && rng.chance(0.05f)) tile[i] = T_TUNDRA;
                     else if (tile[i] == T_TUNDRA && rng.chance(0.02f)) tile[i] = T_SNOW;
+                    if (rng.chance(0.02f)) forNear(float(x), float(y), 1.5f, [&](Creature& c) { if (!c.dead && !c.st[ST_FROZEN] && !(c.traits & TR_FROSTHARDY) && !(genesOf(c) & GN_COLDRES) && c.kind != K_SNOWMAN && c.kind != K_FROSTWYRM && c.kind != K_FROSTBORN) c.st[ST_FROZEN] = 240; }); // caught in the snow
                 } else if (h.type == H_ACIDC) {
                     if (rng.chance(0.08f)) power(P_ACID, x, y, 1);
                 } else if (h.type == H_HELLC) {

@@ -163,6 +163,17 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_ORC, "Orcs", 0, "Green-skinned warbands. Breed fast, hit hard, start wars, and do not live long."},
      {TL_SPAWN, K_MAGI, "Magi", 0, "A people of sorcerers in pointed hats. Their realms start with the first arcane arts and raise sorcerers in numbers."},
      {TL_POWER, P_DISCORD, "Whisper of war", ICON_FLAG, "Whisper into a realm's ear: it goes to war with its nearest neighbour, a war no peace talk can end."},
+     {TL_POWER, P_INFERNAL, "Infernal seeds", ICON_FIRE, "Ground that lights its own fires but can never burn away. Creeps slowly outward. Terrain paint wipes it."},
+     {TL_POWER, P_CORRUPT, "Corrupted seeds", ICON_SKULL, "Ground that curses and confuses whoever lingers; people who die on it rise as spectres."},
+     {TL_POWER, P_PERMAFROST, "Permafrost seeds", ICON_STAR, "Ground that never thaws, whatever the season or the age; the people who live on it freeze."},
+     {TL_POWER, P_FREEZE, "Freeze", ICON_STAR, "Everyone under the brush is locked in a block of ice for a few seconds."},
+     {TL_POWER, P_NAPALM, "Napalm", ICON_FIRE, "A sea of fire over a wide area: it burns for a long time."},
+     {TL_POWER, P_ATOMIC, "Atomic bomb", ICON_BOMB, "A huge blast: the core melts to lava, the fireball turns to ash, fallout poisons the rest and the survivors fall sick."},
+     {TL_POWER, P_ANTIMATTER, "Antimatter bomb", ICON_BOMB, "Annihilates the land under it: buildings, trees, ground, all gone into deep water."},
+     {TL_POWER, P_TSAR, "Tsar bomb", ICON_BOMB, "The biggest bomb of all. Do not click near anything you want to keep."},
+     {TL_POWER, P_INFINITY, "Infinity coin", ICON_STAR, "Half of all life in the world snaps away at once."},
+     {TL_POWER, P_CRABBOMB, "Crab bomb", ICON_PAW, "Dozens of crabs rain down: it is rave time."},
+     {TL_POWER, P_ZOMBIE, "Zombie infection", ICON_SKULL, "Everyone under the brush rises as the undead and goes hunting the living."},
      {TL_POWER, P_SEVER, "Discord", ICON_FLAG, "Plant seeds of dispute: the realm under the brush breaks every alliance it has."},
      {TL_POWER, P_UNITY, "Unity", ICON_HEART, "Every realm with a village near the brush swears an alliance with the others (three each at most), even ending wars between them."},
      {TL_POWER, P_HARMONY, "Harmony", ICON_CHECK, "Click a realm: it makes peace with everyone."},
@@ -945,9 +956,9 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
             const ImVec2 a = toScreen(float(x), float(y));
             ImVec2 c(a.x + z * 0.5f, a.y + z * 0.5f);
             if (pixelArt && w.biome[i] && !w.bld[i] && z >= 8 && n < 0.3f && w.tile[i] != T_FOREST) { // biome decorations: acacias, jungle trees, crystals, lollipops
-                static const char* bn[] = {"", "b_bio_savanna", "b_bio_jungle", "b_bio_crystal"};
+                static const char* bn[] = {"", "b_bio_savanna", "b_bio_jungle", "b_bio_crystal", "", "b_bio_infernal", "b_bio_corrupted", "b_bio_permafrost"};
                 const int bm = w.biome[i];
-                const std::string nm = bm == 4 ? std::string("b_bio_candy_") + std::to_string(int(n * 10.f) % 3) : std::string(bn[bm % 4]);
+                const std::string nm = bm == 4 ? std::string("b_bio_candy_") + std::to_string(int(n * 10.f) % 3) : std::string(bn[bm & 7]);
                 PixelBuildings::instance().draw(dl, nm, {c.x + (n2 - 0.5f) * z * 0.4f, c.y + z * 0.45f}, z * (bm == 2 ? 1.2f : 1.f), IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);
             }
             if (pixelArt && w.ore[i] && !w.bld[i] && z >= 5) { // an ore deposit glinting on the hill
@@ -1388,6 +1399,13 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_SLEEP: dl->AddText(ImGui::GetFont(), r * 2.2f, {x - r * 0.6f, y - r * 1.2f - std::sin(time * 2.f) * r * 0.3f}, IM_COL32(200, 220, 255, a), "z"); break;
             case ST_SILENCE: px::disc(dl, {x, y}, r, IM_COL32(210, 210, 224, a)), px::line(dl, {x - r, y + r}, {x + r, y - r}, IM_COL32(220, 60, 60, a), std::max(1.5f, r * 0.3f)); break;
             case ST_SPELLREC: case ST_ACTREC: break; // timers only: no mark over the head
+            case ST_FROZEN: { const ImVec2 q_[4] = {{x, y - r * 1.1f}, {x + r * 0.8f, y}, {x, y + r * 1.1f}, {x - r * 0.8f, y}}; px::poly(dl, q_, 4, IM_COL32(190, 235, 255, a)); px::line(dl, {x, y - r}, {x, y + r}, IM_COL32(255, 255, 255, a), std::max(1.f, r * 0.2f)); } break;
+            case ST_STARVE: px::disc(dl, {x, y}, r, IM_COL32(150, 130, 100, a)), px::disc(dl, {x, y}, r * 0.45f, IM_COL32(40, 30, 20, a)); break;
+            case ST_LOVE: px::disc(dl, {x - r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::disc(dl, {x + r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::tri(dl, {x - r, y}, {x + r, y}, {x, y + r * 1.1f}, IM_COL32(240, 80, 120, a)); break;
+            case ST_FESTIVE: px::ngon(dl, {x, y}, r, IM_COL32(int(180 + 75 * std::sin(time * 7.f)), 90, int(160 + 90 * std::sin(time * 5.f + 2.f)), a), 6); break;
+            case ST_DREAM: px::ring(dl, {x, y}, r, IM_COL32(150, 200, 255, a), 0, 1.6f); px::disc(dl, {x + r * 0.25f, y - r * 0.2f}, r * 0.45f, IM_COL32(40, 50, 90, a)); break;
+            case ST_NIGHTMARE: px::disc(dl, {x, y}, r, IM_COL32(60, 20, 70, a)), px::disc(dl, {x - r * 0.35f, y - r * 0.15f}, r * 0.2f, IM_COL32(255, 80, 80, a)), px::disc(dl, {x + r * 0.35f, y - r * 0.15f}, r * 0.2f, IM_COL32(255, 80, 80, a)); break;
+            case ST_CONFUSED: px::ring(dl, {x + std::cos(time * 5.f) * r * 0.2f, y}, r, IM_COL32(255, 230, 90, a), 0, 1.5f), px::ring(dl, {x, y}, r * 0.5f, IM_COL32(255, 230, 90, a), 0, 1.5f); break;
             case ST_STUN:
                 for (int k = 0; k < 3; ++k) px::disc(dl, {x + std::cos(time * 6.f + float(k) * 2.1f) * r, y + std::sin(time * 6.f + float(k) * 2.1f) * r * 0.45f}, r * 0.3f, IM_COL32(255, 230, 90, a));
                 break;

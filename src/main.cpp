@@ -201,6 +201,7 @@ void runScript(World& w, const std::string& script) {
             int p = 0;
             while (p < P_COUNT && verb != kPowerNames[p]) ++p;
             if (p < P_COUNT) w.power(Power(p), x, y, r);
+            else if (int q = 0; [&] { while (q < PX_COUNT && verb != kBigPowerNames[q]) ++q; return q < PX_COUNT; }()) w.power(Power(PX_INFERNAL + q), x, y, r);
             else if (int q = 0; [&] { while (q < PW_COUNT && verb != kWorldPowerNames[q]) ++q; return q < PW_COUNT; }()) w.power(Power(PW_HOT + q), x, y, r);
             else if (int q = 0; [&] { while (q < GP_COUNT && verb != kGearPowerNames[q]) ++q; return q < GP_COUNT; }()) w.power(Power(GP_LOOTDROP + q), x, y, r);
             else if (verb == "policy") w.ex.policy.assign(w.kingdoms.size() + 1, uint8_t(std::clamp(x, 0, 2))); // policy N: every realm's call to arms (0 volunteers, 1 levy, 2 total war)
@@ -1560,6 +1561,43 @@ static int selfTest() {
         t.setWar(1, 2, true);
         CHECK(t.opinion(2, 1) < calm - 400);
         CHECK(t.maxVillages(t.kingdoms[0]) >= 7);
+    }
+    { // New biomes, freezing, and the big toys
+        World t; t.generateBlank(96, 96, 5, T_GRASS);
+        t.rules.ages = false, t.rules.events = false;
+        t.power(P_INFERNAL, 20, 20, 3);
+        t.power(P_CORRUPT, 40, 20, 3);
+        t.power(P_PERMAFROST, 60, 20, 3);
+        int b5 = 0, b6 = 0, b7 = 0;
+        for (uint8_t b : t.biome) b5 += b == 5, b6 += b == 6, b7 += b == 7;
+        CHECK(b5 > 5 && b6 > 5 && b7 > 5);
+        CHECK(t.tempAt(t.idx(60, 20)) < 0.f); // permafrost never thaws
+        Creature* d = t.spawn(K_DEER, 20.5f, 60.5f);
+        CHECK(d);
+        t.step(); // the spatial hash is built in step()
+        t.power(P_FREEZE, 20, 60, 2);
+        CHECK(d->st[ST_FROZEN] > 0);
+        for (int i = 0; i < 12; ++i) CHECK(t.spawn(K_RABBIT, 70.5f + float(i % 4), 70.5f + float(i / 4)));
+        t.step();
+        t.power(P_ATOMIC, 70, 70, 2);
+        t.step(); // deaths are counted in the step
+        int alive = 0;
+        for (const Creature& c : t.cr) alive += !c.dead && c.kind == K_RABBIT && std::hypot(c.x - 70.f, c.y - 70.f) < 10.f;
+        CHECK(alive <= 1); // a newborn may have appeared in the step
+        for (int i = 0; i < 40; ++i) t.spawn(K_RABBIT, 10.5f + float(i % 8), 10.5f + float(i / 8));
+        int before = 0, after = 0;
+        for (const Creature& c : t.cr) before += !c.dead;
+        t.step(); before = 0; for (const Creature& c : t.cr) before += !c.dead;
+        t.step();
+        t.power(P_INFINITY, 40, 40, 2);
+        for (const Creature& c : t.cr) after += !c.dead;
+        CHECK(after < before * 3 / 4 + 3 && after > before / 4 - 3);
+        CHECK(t.spawn(K_RABBIT, 30.5f, 80.5f));
+        t.step(), t.step(); // the first step clears the Infinity Coin's dead and the second rebuilds the spatial hash
+        t.power(P_ZOMBIE, 30, 80, 2);
+        int z = 0;
+        for (const Creature& c : t.cr) z += !c.dead && c.kind == K_UNDEAD && std::hypot(c.x - 30.f, c.y - 80.f) < 4.f;
+        CHECK(z >= 1);
     }
     std::puts("selftest ok");
     return 0;

@@ -7,9 +7,9 @@
 
 namespace dm {
 
-const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded"};
+const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded", "Frozen", "Starving", "In love", "Festive", "Good dream", "Nightmare", "Confused"};
 const char* const kStatusHelp[ST_COUNT] = {"Takes fire damage and spreads flames. Water puts it out.", "Loses health steadily.", "Takes about a third of the damage.", "Hits twice as hard.",
-                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet."};
+                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet.", "Locked in a block of ice: cannot move or act.", "Nearly out of food: loses health and spirits.", "Head over heels: much happier.", "Launches fireworks and celebrates.", "Slept well: a lighter mood.", "A terrible night: a much darker mood.", "Wanders aimlessly."};
 
 void World::hurt(Creature& v, float damage) {
     damage *= defMul(v);
@@ -418,7 +418,7 @@ void World::stepTiles() {
             continue;
         }
         if (fire[i] == 1) { // burnt out
-            if (tile[i] == T_GRASS || tile[i] == T_FOREST) tile[i] = T_ASH, veg[i] = 0;
+            if ((tile[i] == T_GRASS || tile[i] == T_FOREST) && biome[i] != 5) tile[i] = T_ASH, veg[i] = 0; // infernal ground cannot burn away
             if (bld[i] && razable(bld[i])) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
         }
         fire[i] = 0; // 0 already means rain put it out
@@ -683,6 +683,8 @@ void World::step() {
     adventureStep(); // the hash is fresh: ruins, parties, quests, mysteries
     caravanStep();
     agesStep();
+    biomeStep();
+    eventsStep();
     engineStep();
     warMachines();
     boatsStep(); // before the creature pass: it uses the spatial hash built above and may wound creatures
@@ -730,12 +732,13 @@ void World::step() {
                 if (rng.chance(0.015f)) ignite(int(c.x), int(c.y));
             }
         }
+        statusStep(c, mh, ti);
         if (c.st[ST_POISON] && ((tick + c.id) & 31) == 0) c.hp -= mh * 0.02f * resP;
         if (c.st[ST_ENCHANT] && c.hp < mh) c.hp += mh / 600;
         if (c.st[ST_CURSE]) c.food -= k.metab * 0.5f; // the cursed starve faster and do not mend
         if (((tick + c.id) & 31) == 0) { // mood
             float target = 55.f + (c.food > 0.7f ? 12.f : c.food < 0.3f ? -22.f : 0.f) + (c.sick ? -18.f : 0.f) + (c.st[ST_BURN] ? -12.f : 0.f) + (c.st[ST_CURSE] ? -14.f : 0.f) +
-                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + joyMod(c) + traitMod(c, MOD_JOY); // realm, culture, faith and clan moods
+                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (c.st[ST_LOVE] ? 25.f : 0.f) + (c.st[ST_FESTIVE] ? 15.f : 0.f) + (c.st[ST_DREAM] ? 12.f : 0.f) - (c.st[ST_NIGHTMARE] ? 28.f : 0.f) - (c.st[ST_STARVE] ? 18.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + joyMod(c) + traitMod(c, MOD_JOY); // realm, culture, faith and clan moods
             c.joy = uint8_t(std::clamp(float(c.joy) + (std::clamp(target, 0.f, 100.f) - float(c.joy)) * 0.15f, 0.f, 100.f));
             traitCreatureStep(c);
         }
@@ -764,7 +767,7 @@ void World::step() {
             continue;
         }
         if ((c.traits & TR_STEP_MASK) || (c.sub && (genes & (GN_COLDRES | GN_SCAVENGE | GN_POLLEN)))) traitStep(c, mh);
-        if (c.st[ST_SLEEP] || c.st[ST_STUN]) continue; // asleep or stunned: nothing happens
+        if (c.st[ST_SLEEP] || c.st[ST_STUN] || c.st[ST_FROZEN]) continue; // asleep, stunned or frozen: nothing happens
         if (c.kind == K_CRABZILLA && ((tick + c.id) & 15) == 0) { // it tramples whatever it stands on and the tiles beside it
             for (int oy = -1; oy <= 1; ++oy)
                 for (int ox = -1; ox <= 1; ++ox)
@@ -842,6 +845,7 @@ void World::step() {
         if (c.dead && isMenagerie(c.kind)) menagerieDeath(c);
         if (c.dead && isFolk(c.kind)) {
             graves.push_back({c.x, c.y, tick});
+            if (biome[idx(std::clamp(int(c.x), 0, W - 1), std::clamp(int(c.y), 0, H - 1))] == 6 && ghosts.size() < 16 && rng.chance(0.5f)) ghosts.push_back({c.x, c.y}); // the corrupted land keeps its dead
             for (int slot = 0; slot < 2; ++slot) { // a great weapon or armour is kept for the next worthy owner
                 const uint8_t item = slot ? c.armor : c.weapon, q = slot ? c.aq : c.wq;
                 if (item && q >= Q_EPIC && c.village && heirlooms.size() < 80) heirlooms.push_back({c.village, item, q, uint8_t(slot), slot ? c.aseed : c.wseed});

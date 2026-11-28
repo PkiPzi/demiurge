@@ -542,6 +542,38 @@ zWzzZzzzWz
 zZZzZZzZZz
 .ZZZZZZZZ.
 """
+BART['b_bio_infernal'] = """
+....f.....
+...fFf..f.
+..kkfkkfF.
+.kkkkkkkk.
+..kkekkk..
+...kekk...
+....ek....
+....ek....
+...kkkk...
+"""
+BART['b_bio_corrupted'] = """
+..p...p...
+.pPp.pPp..
+.pPPpPPp.P
+..pPPPpPp.
+...pPzPp..
+....pPp...
+....pPp...
+...pPPPp..
+"""
+BART['b_bio_permafrost'] = """
+....i.....
+...iWi....
+...iWi.i..
+.i.iWiiWi.
+iWiiWWiWWi
+iWWiWWiWWi
+.iWWWWWWi.
+"""
+for _n in ('infernal', 'corrupted', 'permafrost'):
+    BPAL['b_bio_' + _n] = dict(BP)
 _LOLLI = """
 ..qqqq..
 .qWqWqq.

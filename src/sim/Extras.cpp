@@ -91,6 +91,7 @@ void World::worldPower(int p, int cx, int cy, int r) {
             for (size_t i = 0; i + 1 < single.size(); i += 2) {
                 if (single[i]->village != single[i + 1]->village) continue;
                 ex.couples.push_back({single[i]->id, single[i + 1]->id, tick, single[i]->village, 0});
+                single[i]->st[ST_LOVE] = single[i + 1]->st[ST_LOVE] = 2700;
                 ++ex.weddings;
                 addFx(FX_SPARK, single[i]->x, single[i]->y, 1.4f);
             }

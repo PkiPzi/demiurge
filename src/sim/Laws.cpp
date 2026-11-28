@@ -23,6 +23,7 @@ const LawDef kLaws[] = {
     {"rebellions", "Diplomacy", "Rebellions", "Villages with low loyalty break away. Needs diplomacy.", &Rules::rebellions},
     {"bordertheft", "Diplomacy", "Border theft", "Strong villages creep their borders over weaker neighbours.", &Rules::borderTheft},
     // World and civilisation (Extras.hpp)
+    {"events", "World", "World events", "Now and then something rises or arrives: bandits, a dragon, a wild mage, a necromancer, snowmen, aliens, demons, moon horrors, madness, a meteorite.", &Rules::events},
     {"ages", "Weather", "World ages", "The world passes through ages: Hope, Sun, Chaos, Despair, Tears, Ash, Wonders, Moon. Each changes the heat, the weather, the harvests and what rises from the earth.", &Rules::ages},
     {"weather", "Weather", "Seasons and weather", "Heat waves, cold snaps, storm fronts and auroras roll in with the seasons; autumn brings a harvest.", &Rules::weather},
     {"hardwinters", "Weather", "Hard winters", "Villages burn wood to keep warm in winter; the unsheltered freeze in the far north.", &Rules::hardWinters},

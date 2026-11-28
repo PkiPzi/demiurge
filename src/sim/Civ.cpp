@@ -132,8 +132,11 @@ void World::setWar(uint16_t a, uint16_t b, bool war, uint8_t type) {
             if (o.name == w.name) w.name = "The Second " + w.name.substr(4);
         wars.push_back(w);
         addLog(w.name + " began between " + kingdoms[a - 1].name + " and " + kingdoms[b - 1].name, 0, 0);
-    } else if (!war)
+    } else if (!war) {
         if (War* w = activeWar(a, b)) w->end = tick;
+        for (Creature& c : cr) // the war is over: fireworks and feasting in both realms
+            if (!c.dead && isFolk(c.kind) && c.village && (kingdomOf(c) == a || kingdomOf(c) == b)) c.st[ST_FESTIVE] = 900;
+    }
     for (int side = 0; side < 2; ++side, std::swap(a, b)) {
         auto& w = kingdoms[a - 1].wars;
         std::erase(w, b);
@@ -754,7 +757,14 @@ void World::stepVillage(Village& v) {
         if (foeF > home) {
             if (v.captor != foeK) v.capture = std::max(0, v.capture - 4); // a new claimant starts over
             v.captor = foeK;
-            if (defenders == 0 || v.capture < 5) v.capture += 4;
+            if (v.towers > 0 && v.capture >= 5) { // a village cannot be taken while a watch tower stands (wiki): the attackers go for the towers first
+                for (int ti2 : v.blds) {
+                    if (bld[ti2] != B_TOWER || !rng.chance(0.3f)) continue;
+                    bool besieged = false;
+                    forNear(float(ti2 % W) + 0.5f, float(ti2 / W) + 0.5f, 3.f, [&](Creature& o) { besieged |= !o.dead && isFolk(o.kind) && o.job == J_SOLDIER && kingdomOf(o) == foeK; });
+                    if (besieged) { bld[ti2] = B_RUIN, addFx(FX_BLAST, float(ti2 % W) + 0.5f, float(ti2 / W) + 0.5f, 1.2f); if (rng.chance(0.5f)) addLog("A watch tower of " + v.name + " fell", float(ti2 % W), float(ti2 / W)); break; }
+                }
+            } else if (defenders == 0 || v.capture < 5) v.capture += 4;
         } else
             v.capture = std::max(0, v.capture - (foeF ? 4 : 3));
     }

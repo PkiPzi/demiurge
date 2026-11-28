@@ -20,6 +20,7 @@ float World::tempAt(int i) const {
     else t -= std::max(0.f, float(elev[i]) / 255.f - 0.42f) * 0.9f;
     t += std::sin(season() * TAU) * (0.08f + 0.1f * (1.f - lat)) + ex.wxTemp + ageTemp(); // summer is hottest at .25, winter coldest at .75
     if (!ex.heat.empty()) t += float(ex.heat[i]) * 0.005f;
+    if (biome[i] == 7) t = std::min(t, -0.05f); // permafrost stays frozen
     return t;
 }
 
@@ -64,7 +65,7 @@ void World::weatherStep() {
     for (int k = 0; k < 40 && !x.active.empty(); ++k) {
         const int i = x.active[size_t(rng.below(int(x.active.size())))];
         const int h = x.heat[i];
-        if (!rng.chance(0.05f) || h == 0 || tile[i] == T_WALL || tile[i] == T_LAVA || tile[i] == T_DEEP) continue;
+        if (!rng.chance(0.05f) || h == 0 || biome[i] == 7 || tile[i] == T_WALL || tile[i] == T_LAVA || tile[i] == T_DEEP) continue;
         Tile to = Tile(tile[i]);
         if (h >= 40) {
             switch (tile[i]) {

@@ -79,6 +79,9 @@ vec4 ground(ivec2 t, vec2 wp) {
         else if (biome == 2) c = mix(c, vec3(30, 130, 54) * (0.85 + 0.3 * vn(wp * 1.6 + n)), 0.85);     // jungle: deep, wet green
         else if (biome == 3) c = mix(c, vec3(150, 200, 232) + 40.0 * step(0.9, vn(wp * 3.0)), 0.85);    // crystal: pale blue with glints
         else if (biome == 4) c = mix(c, mix(vec3(246, 160, 208), vec3(255, 236, 246), step(0.5, fract((wp.x + wp.y) * 1.5))), 0.85); // candy: pink stripes
+        else if (biome == 5) c = mix(c, vec3(52, 26, 24) * (0.8 + 0.4 * vn(wp * 2.0)) + vec3(220, 80, 20) * step(0.86, vn(wp * 3.3 + 7.0)), 0.9);   // infernal: scorched, cracked with embers
+        else if (biome == 6) c = mix(c, vec3(70, 38, 90) * (0.8 + 0.4 * vn(wp * 1.7 + n)) + vec3(120, 50, 150) * step(0.88, vn(wp * 2.6)), 0.88);    // corrupted: bruise purple
+        else if (biome == 7) c = mix(c, vec3(222, 238, 248) * (0.94 + 0.08 * vn(wp * 2.2)) + vec3(40, 70, 110) * step(0.9, vn(wp * 3.0 + 3.0)) * 0.3, 0.9); // permafrost: ice white
         if (tile == 14) c *= 0.8 + 0.4 * vn(wp * 2.3 + n); // blight: mottled
         if (tile == 16) { // the great wall: courses of dressed stone with dark mortar
             vec2 q = wp * vec2(2.0, 3.0);

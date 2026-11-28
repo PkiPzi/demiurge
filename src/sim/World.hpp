@@ -67,7 +67,7 @@ struct KindDef {
 extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
-enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_COUNT };
+enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
 
@@ -379,6 +379,12 @@ enum Power : uint8_t {
     P_RAISERUIN, P_PLANTTREASURE, P_WANDERHERO, P_CURSESITE, P_TELEPORT, P_SKELETONS, P_SEVER, P_UNITY, P_COUNT
 };
 extern const char* const kPowerNames[P_COUNT];
+// More powers in their own id block (the main enum must stay under 100: ids from PW_HOT up belong to the world, gear and build powers). World::power() hands 125..135 to bigPower().
+enum PowerX : uint8_t { PX_INFERNAL = 125, PX_CORRUPT, PX_PERMAFROST, PX_FREEZE, PX_NAPALM, PX_ATOMIC, PX_ANTIMATTER, PX_TSAR, PX_INFINITY, PX_CRABBOMB, PX_ZOMBIE, PX_END };
+constexpr Power P_INFERNAL = Power(PX_INFERNAL), P_CORRUPT = Power(PX_CORRUPT), P_PERMAFROST = Power(PX_PERMAFROST), P_FREEZE = Power(PX_FREEZE), P_NAPALM = Power(PX_NAPALM), P_ATOMIC = Power(PX_ATOMIC),
+                P_ANTIMATTER = Power(PX_ANTIMATTER), P_TSAR = Power(PX_TSAR), P_INFINITY = Power(PX_INFINITY), P_CRABBOMB = Power(PX_CRABBOMB), P_ZOMBIE = Power(PX_ZOMBIE);
+constexpr int PX_COUNT = PX_END - PX_INFERNAL;
+extern const char* const kBigPowerNames[PX_COUNT]; // the script verbs
 extern const char* const kAgeNames[4];
 enum WorldAge : uint8_t { AG_HOPE, AG_SUN, AG_CHAOS, AG_DESPAIR, AG_TEARS, AG_ASH, AG_WONDERS, AG_MOON, AG_COUNT };
 extern const char* const kWorldAgeNames[AG_COUNT];
@@ -442,6 +448,7 @@ struct Rules {
     int maxPeople = 0; // 0 = no limit; otherwise villages stop having children and migrants stop arriving at this many people
     int gaia = 1;      // Gaia's covenant: 0 spares the land from explosions, fire and disasters, 1 normal, 2 amplified
     // World and civilisation (Extras.hpp)
+    bool events = true; // random world events: monster hordes, bandits, a wandering dragon (Events.cpp)
     bool ages = true; // world ages: Hope, Sun, Chaos, Despair, Tears, Ash, Wonders, Moon (Ages.cpp)
     bool weather = true, hardWinters = true, wildPlagues = true, roads = true, cityWalls = true, refugees = true, marriage = true;
     bool mysteries = true; // adventure layer (Adventure.cpp): strange events that open ruins and send merchants
@@ -643,6 +650,11 @@ struct World {
     void techStep(Village& v, int academies);
     bool mounted(const Creature& c) const; // a soldier of a realm that knows Horsemanship, from a village with a barracks: every third one rides
     void caravanStep();
+    void statusStep(Creature& c, float mh, int ti);        // Statuses.cpp: starving, dreams, festive spirit, confusion, the biomes' touch
+    void biomeStep();                                      // Biomes.cpp: infernal fires, corrupted ground, permafrost
+    void eventsStep();                                     // Events.cpp: random world events
+    void bigPower(Power p, int cx, int cy, int r);         // Toys.cpp: the three biome seeds, freeze, napalm, atomic, antimatter, Tsar bomb, Infinity Coin, crab bomb, zombie infection
+    std::vector<std::pair<float, float>> ghosts;           // where people died on corrupted ground: spectres rise there; never saved
     void agesStep();                                       // Ages.cpp: the world's era turns, and acts on the land, the weather and the peoples
     void setAge(uint8_t age, int years = 0);               // begin an age now (years 0 = a random length)
     float ageTemp() const;                                 // temperature the age adds to the whole world

@@ -64,6 +64,7 @@ void World::societyStep() {
             const Lineage *la = parentsOf(a->id), *lb = parentsOf(b->id);
             if (la && lb && (la->mother == lb->mother || la->father == lb->father)) continue; // siblings do not wed
             ex.couples.push_back({a->id, b->id, t, v.id, 0});
+            a->st[ST_LOVE] = b->st[ST_LOVE] = 2700;
             ++ex.weddings;
             addFx(FX_SPARK, a->x, a->y, 1.2f);
             if (isFolk(a->kind) && (a->relic || b->relic || rng.chance(0.15f))) addLog(nameOf(*a) + " and " + nameOf(*b) + " were wed in " + v.name, a->x, a->y);
