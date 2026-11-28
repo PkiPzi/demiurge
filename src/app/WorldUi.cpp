@@ -124,6 +124,7 @@ void armiesWindow(World& w, float scale) {
         if (ImGui::Combo("##pol", &p, pol, 3)) w.ex.policy[k.id] = uint8_t(p);
         ImGui::SetItemTooltip("Call to arms: how many adults answer. Volunteers: about two in five. A levy calls a fifth more, total war two fifths more. Fewer workers means less food.");
         if (open) {
+            if (const int seen = w.soldiersSeen(k.id)) ImGui::TextColored(ImVec4(0.7f, 0.85f, 1.f, 1.f), "  Spy report: %d soldiers counted in its villages", seen);
             for (const Village& v : w.villages) {
                 if (!v.alive || v.planned || v.kingdom != k.id) continue;
                 const VStat& s = w.ex.vs[v.id];
@@ -221,6 +222,7 @@ void historyWindow(World& w, float scale) {
             ImGui::TableNextColumn(), ImGui::TextColored(wr.type == WT_SPITE || wr.type == WT_DIVINE ? ImVec4(1.f, 0.5f, 0.45f, 1.f) : wr.type == WT_REBELLION ? ImVec4(1.f, 0.8f, 0.4f, 1.f) : ImVec4(0.8f, 0.82f, 0.9f, 1.f), "%s", kWarTypeNames[wr.type % WT_COUNT]);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip(wr.type == WT_SPITE || wr.type == WT_DIVINE ? "Forced by the gods: no peace talks can end it" : "Began on its own");
             ImGui::TableNextColumn(), ImGui::Text("%lld-%s", (long long)(wr.start / YEAR) + 1, wr.end < 0 ? "now" : std::to_string(wr.end / YEAR + 1).c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s, score %+d for %s", wr.end < 0 ? "Still raging" : kWarOutcomeNames[wr.outcome % WO_COUNT], wr.a == ui.realm ? w.warScore(wr) : -w.warScore(wr), w.kingdoms[ui.realm - 1].name.c_str());
             ImGui::TableNextColumn(), ImGui::Text("%d", wr.a == ui.realm ? wr.lossA : wr.lossB);
             ImGui::TableNextColumn(), ImGui::Text("%d", wr.a == ui.realm ? wr.lossB : wr.lossA);
         }

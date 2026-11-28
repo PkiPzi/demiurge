@@ -68,7 +68,7 @@ extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
 enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_SING, ST_SURPRISED, ST_ONGUARD,
-    ST_W1A, ST_W1B, ST_W2A, ST_W2B, ST_W3A, ST_W3B, ST_W4A, ST_W4B, ST_W5A, ST_W5B, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
+    ST_W1A, ST_W1B, ST_W2A, ST_W2B, ST_W3A, ST_W3B, ST_W4A, ST_W4B, ST_SPY, ST_CAPTIVE, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
     ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
@@ -81,7 +81,12 @@ struct War { // a war between two realms, kept for the record
     int64_t start = 0, end = -1; // end = -1 while it rages
     int lossA = 0, lossB = 0;    // people each side has lost
     std::string name;
+    int takenA = 0, takenB = 0;  // villages each side has captured (W5: war score)
+    int jailA = 0, jailB = 0;    // prisoners each side has taken
+    uint8_t outcome = 0;         // WarOutcome: how it ended
 };
+enum WarOutcome : uint8_t { WO_RAGING, WO_ATTACKERS, WO_DEFENDERS, WO_PEACE, WO_COUNT }; // the wiki's three ways a war ends: the attacker wins, the defender wins, or a white peace
+extern const char* const kWarOutcomeNames[WO_COUNT];
 struct Family { // a bloodline; with enough living members it becomes a clan
     std::string name;
     uint8_t kind = 0;
@@ -911,6 +916,26 @@ private:
     void stepTech(Village& v, Kingdom& realm); // Tech.cpp: wreck salvage, radar, power
     void diplomacy();
     void marchingOrders();
+public: // War, armies, navy and espionage (W5): WarW5.cpp, Navy.cpp
+    void warW5Step(const std::vector<int>& adults);                                  // every 32 ticks from armiesStep: healing, weariness, spies, sea hosts, fire arrows
+    bool seaReach(const Village& a, const Village& b); // a boat route links a's dock to b's coast
+    bool seaLanding(Village& from, Village& to);       // load soldiers on a transport and sail for an enemy coast
+    void seaLandingStep();                             // each tick: ride, land, return (Navy.cpp)
+    bool seaAboard(Creature& c);                       // a soldier on a boat: stays put
+    bool marineThink(Creature& c, Village& v);         // a landed soldier of a sea host
+    bool spareFoe(Creature& c, Creature& foe);         // Join or Die and prisoners: a fallen enemy soldier lives on
+    bool captiveThink(Creature& c);
+    bool spyThink(Creature& c);
+    bool sendSpy(uint16_t realm);
+    bool hireSoldier(Village& v);                      // true when the village may take another soldier now (cap, cooldown, not under attack)
+    int armyCap(const Village& v) const;
+    int warScore(const War& w) const;                  // > 0 favours side a
+    float warWeariness(uint16_t realm) const;          // 0..6 points off the loyalty of every village of a realm at war
+    void warTaken(uint16_t taker, uint16_t lost);      // a village changed hands
+    void warEnded(War& w);                             // fix the outcome, free prisoners
+    void freePrisoners(uint16_t a, uint16_t b, bool ransom);
+    int soldiersSeen(uint16_t realm) const;            // army counted by spies (0 if no fresh intel)
+private:
     void stepHazards();
     void wreck(int i) { if (rules.gaia != 0 && bld[i] && bld[i] != B_MONOLITH) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN; } // Gaia's covenant spares buildings from disasters
     void buildField(Village& v);

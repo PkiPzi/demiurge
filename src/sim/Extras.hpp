@@ -59,6 +59,10 @@ struct VStat { // per-village extras, indexed by village id (slot 0 unused)
     uint8_t quarantine = 0, gatesShut = 0, pad[2] = {};
     float capX = 0, capY = 0; // where the captain last stood: when he falls the soldier nearest that spot takes the standard
     int32_t sick = 0;
+    int64_t hireAt = 0, seaAt = 0, spyUntil = 0; // W5: next soldier may be hired / next sea host may sail / intel on this village's army lasts until
+    uint16_t spyBy = 0;                          // the realm that holds that intel
+    uint8_t barr = 0, tow = 0, walls = 0, pad5 = 0; // barracks, watch towers and wall tiles counted every 32 ticks (so per-creature code can read them after a load)
+    int16_t cap = 0;                             // how many soldiers it may keep
 };
 struct KSample { uint16_t kingdom, wars; int32_t year, pop, villages, soldiers; float wealth; };
 struct Couple { uint32_t a, b; int64_t since; uint16_t village, kids; };

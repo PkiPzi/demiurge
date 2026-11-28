@@ -466,6 +466,129 @@ void World::ferry(const Village& from, const Village& to) {
     b->x = float(from.x) + 0.5f, b->y = float(from.y) + 0.5f; // the first step snaps it onto the settlers
 }
 
+// Armies by sea (W5): a village at war with no enemy it can walk to loads soldiers on a transport, sails for the enemy coast and lands them. The riders are real
+// soldiers (sail = true, job soldier) carried along by the boat; ashore they march on the nearest enemy hall (World::marineThink, WarW5.cpp).
+bool World::seaReach(const Village& a, const Village& b) {
+    const int d = dockOf(*this, a), br = d >= 0 ? berthOf(*this, d) : -1;
+    if (br < 0) return false;
+    Boat t;
+    t.x = tcx(*this, br), t.y = tcy(*this, br);
+    return planNear(*this, t, float(b.x) + 0.5f, float(b.y) + 0.5f, 12.f, 60000);
+}
+
+bool World::seaLanding(Village& from, Village& to) {
+    if (boats.size() >= kBoatCap || !from.alive || !to.alive || !atWar(from.kingdom, to.kingdom)) return false;
+    int active = 0;
+    for (const Boat& o : boats) active += o.village == from.id && o.type == BT_TRANSPORT && o.task == BK_SAIL && o.hp > 0;
+    const int dock = dockOf(*this, from), br = dock >= 0 ? berthOf(*this, dock) : -1;
+    if (active >= 2 || br < 0) return false;
+    // the soldiers: those already under arms first, then willing adults
+    if (ex.vs.size() <= villages.size()) ex.vs.resize(villages.size() + 1);
+    const int want = std::min(10, 6 + (ex.vs[from.id].barr ? 2 : 0) + from.tier);
+    std::vector<Creature*> crew;
+    for (int pass = 0; pass < 2 && int(crew.size()) < want; ++pass)
+        for (Creature& c : cr) {
+            if (int(crew.size()) >= want) break;
+            if (c.dead || !isFolk(c.kind) || c.village != from.id || c.sail || c.st[ST_SPY] || c.st[ST_CAPTIVE] || c.age < kinds[c.kind].adultAge || c.hp < maxHp(c) * 0.6f || has(c, TR_GENTLE | TR_PEACEFUL | TR_PACIFIST)) continue;
+            if ((pass == 0) != (c.job == J_SOLDIER)) continue;
+            if (std::hypot(c.x - float(from.x), c.y - float(from.y)) > 14.f) continue;
+            crew.push_back(&c);
+        }
+    if (crew.size() < 3) return false;
+    Boat* b = nullptr;
+    for (auto& o : boats)
+        if (o.village == from.id && o.type == BT_TRANSPORT && o.task == BK_MOORED && o.hp > 0) b = &o;
+    const bool fresh = !b;
+    if (fresh) {
+        if (from.wood < 12.f) return false;
+        boats.emplace_back();
+        b = &boats.back();
+        b->id = nextId++, b->type = BT_TRANSPORT, b->village = from.id, b->dock = dock, b->hp = kBoatHpMax[BT_TRANSPORT], b->x = tcx(*this, br), b->y = tcy(*this, br);
+    }
+    b->task = BK_SAIL, b->path.clear();
+    if (!planNear(*this, *b, float(to.x) + 0.5f, float(to.y) + 0.5f, 12.f)) {
+        b->task = BK_MOORED;
+        if (fresh) boats.pop_back();
+        return false;
+    }
+    if (fresh) from.wood -= 8.f, ++boatsBuilt;
+    b->dest = to.id, b->cargo = uint8_t(crew.size()), b->timer = 0;
+    for (Creature* c : crew) { // aboard
+        c->sail = true, c->job = J_SOLDIER, c->follow = 0, c->carry = C_NONE;
+        c->x = c->tx = b->x + (float(c->id % 5) - 2.f) * 0.1f, c->y = c->ty = b->y;
+    }
+    addLog("A transport of " + from.name + " sailed with " + std::to_string(crew.size()) + " soldiers against " + to.name, b->x, b->y);
+    return true;
+}
+
+bool World::seaAboard(Creature& c) { // on water: a rider on a boat stays where the boat puts it
+    if (!in(int(c.x), int(c.y)) || tile[size_t(idx(int(c.x), int(c.y)))] > T_WATER) return false;
+    c.tx = c.x, c.ty = c.y, c.follow = 0;
+    return true;
+}
+
+void World::seaLandingStep() {
+    bool any = false;
+    for (Boat& b : boats) {
+        if (b.hp <= 0 || b.type != BT_TRANSPORT || b.task != BK_SAIL || !b.dest) continue;
+        any = true;
+        Village* hv = village(b.village);
+        Village* t = village(b.dest);
+        const bool over = !hv || !t || t->planned || !atWar(hv->kingdom, t->kingdom);
+        if (over) { // the war ended on the way: back to the dock with the host
+            const int br = hv && b.dock >= 0 ? berthOf(*this, b.dock) : -1;
+            b.dest = 0;
+            if (br >= 0) setGoal(*this, b, br, BK_HOME);
+            else b.task = BK_MOORED, b.timer = 200;
+            continue;
+        }
+        if (!b.path.empty() || std::hypot(b.tx - b.x, b.ty - b.y) >= 1.2f) continue; // still at sea
+        int best = -1;
+        float bd = 1e9f;
+        for (int oy = -10; oy <= 10; ++oy)
+            for (int ox = -10; ox <= 10; ++ox) {
+                const int x = int(b.x) + ox, y = int(b.y) + oy;
+                if (!in(x, y)) continue;
+                const int i = idx(x, y);
+                const uint8_t tl = tile[size_t(i)];
+                if (tl <= T_WATER || tl == T_MOUNTAIN || tl == T_LAVA || tl == T_WALL || isWallBld(bld[size_t(i)]) || t->d(x, y) == 0xFFFF) continue;
+                const float d = float(ox * ox + oy * oy);
+                if (d < bd) bd = d, best = i;
+            }
+        int landed = 0;
+        if (best >= 0)
+            for (Creature& c : cr)
+                if (!c.dead && c.sail && c.job == J_SOLDIER && c.village == b.village && std::hypot(c.x - b.x, c.y - b.y) < 6.f && in(int(c.x), int(c.y)) && tile[size_t(idx(int(c.x), int(c.y)))] <= T_WATER) {
+                    c.x = c.tx = float(best % W) + 0.5f + (float(c.id % 5) - 2.f) * 0.12f, c.y = c.ty = float(best / W) + 0.5f + (float(c.id % 3) - 1.f) * 0.12f;
+                    c.follow = t->id, ++landed;
+                }
+        if (landed) addLog("The host of " + hv->name + " landed at " + t->name + " (" + std::to_string(landed) + " soldiers)", float(best % W), float(best / W));
+        b.cargo = 0, b.dest = 0;
+        const int br = b.dock >= 0 ? berthOf(*this, b.dock) : -1;
+        if (br >= 0) setGoal(*this, b, br, BK_HOME);
+        else b.task = BK_MOORED, b.timer = 200;
+    }
+    if (!any && (tick & 31) != 0) return;
+    if ((tick & 3) != 0) return;
+    for (Creature& c : cr) { // riders follow their boat; with no boat under them they drown; home again they step ashore
+        if (c.dead || !c.sail || c.job != J_SOLDIER || !in(int(c.x), int(c.y)) || tile[size_t(idx(int(c.x), int(c.y)))] > T_WATER) continue;
+        Boat* ride = nullptr;
+        float bd = 36.f;
+        for (Boat& b : boats) {
+            if (b.hp <= 0 || b.type != BT_TRANSPORT || b.village != c.village) continue;
+            const float d = (b.x - c.x) * (b.x - c.x) + (b.y - c.y) * (b.y - c.y);
+            if (d < bd) bd = d, ride = &b;
+        }
+        if (!ride) { c.dead = true, c.hp = 0; continue; }
+        Village* hv = village(c.village);
+        if (ride->task == BK_MOORED && hv) { // the host came home: ashore at the hall
+            c.sail = false, c.job = J_HOME, c.x = c.tx = float(hv->x) + 0.5f + (float(c.id % 5) - 2.f) * 0.3f, c.y = c.ty = float(hv->y) + 1.5f;
+            continue;
+        }
+        c.x = c.tx = ride->x + (float(c.id % 5) - 2.f) * 0.1f, c.y = c.ty = ride->y;
+    }
+}
+
 int World::sinkBoats(float x, float y, float r, const char* why) {
     int n = 0;
     for (auto& b : boats)
@@ -483,6 +606,7 @@ void World::whirlpool(float x, float y, int r) {
 
 void World::boatsStep() {
     if (tick % 150 == 0) dockPass(*this);
+    seaLandingStep();
     for (size_t i = 0; i < boats.size(); ++i)
         if (boats[i].hp > 0) stepBoat(*this, boats[i]);
     for (const Hazard& h : hazards) { // whirlpools drag boats in and crush them at the eye

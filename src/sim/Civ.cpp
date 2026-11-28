@@ -136,7 +136,7 @@ void World::setWar(uint16_t a, uint16_t b, bool war, uint8_t type) {
         wars.push_back(w);
         addLog(w.name + " began between " + kingdoms[a - 1].name + " and " + kingdoms[b - 1].name, 0, 0);
     } else if (!war) {
-        if (War* w = activeWar(a, b)) w->end = tick;
+        if (War* w = activeWar(a, b)) w->end = tick, warEnded(*w);
         int lossA = 0, lossB = 0;
         for (const War& w : wars) if (w.end == tick && ((w.a == a && w.b == b) || (w.a == b && w.b == a))) lossA = w.a == a ? w.lossA : w.lossB, lossB = w.a == a ? w.lossB : w.lossA;
         for (Creature& c : cr) // the war is over: fireworks and feasting in both realms, joy for the victors and gloom for the beaten (+20 / -20)
@@ -616,7 +616,7 @@ void World::stepVillage(Village& v) {
     {
         const Kingdom& kr = kingdoms[v.kingdom - 1];
         float target = 52.f + float(kr.dip) * 0.25f + 6.f * float(v.tier) - 0.7f * float(std::min(kr.villages, 20));
-        if (!kr.wars.empty()) target -= 8.f;
+        if (!kr.wars.empty()) target -= 8.f + warWeariness(kr.id); // a long, losing war wears the realm out
         if (kr.tax == 2) target -= 7.f; else if (kr.tax == 0) target += 5.f; // high tax angers, low tax pleases
         if (kr.crownAt > tick) target -= 6.f;                                // an empty throne unsettles everyone
         if (kr.villages > maxVillages(kr)) target -= 4.f * float(kr.villages - maxVillages(kr)); // an overstretched realm loses its grip on every village
@@ -798,6 +798,7 @@ void World::stepVillage(Village& v) {
             if (o.job == J_SOLDIER) o.job = J_HOME;
             if (o.id == lost.king) addLog(lost.kingName + " fled the fall of " + v.name, o.x, o.y), lost.king = 0;
         }
+        warTaken(v.captor, v.kingdom);
         v.kingdom = v.captor, v.capture = 0, v.attack = 0;
     }
 }
@@ -887,13 +888,13 @@ void World::diplomacy() {
                 addLog(k.name + " adopted the " + kCreedNames[k.creed] + " of " + kingdoms[o - 1].name, 0, 0);
             }
         // The nearest village of another realm that fits, within marching distance.
-        auto neighbour = [&](auto&& fits) {
+        auto neighbour = [&](auto&& fits, bool sea = false) { // `sea`: villages across the water count too, when a boat route links the two docks
             const Village* found = nullptr;
             int bd = 90 * 90;
             for (auto& v : villages)
                 for (auto& u : villages) {
                     int d = (v.x - u.x) * (v.x - u.x) + (v.y - u.y) * (v.y - u.y);
-                    if (v.alive && u.alive && !u.planned && v.kingdom == k.id && u.kingdom != k.id && d < bd && reachable(v, u) && fits(u.kingdom)) bd = d, found = &u;
+                    if (v.alive && u.alive && !u.planned && v.kingdom == k.id && u.kingdom != k.id && d < bd && (reachable(v, u) || (sea && fits(u.kingdom) && seaReach(v, u))) && fits(u.kingdom)) bd = d, found = &u;
                 }
             return found;
         };
@@ -940,7 +941,7 @@ void World::diplomacy() {
         if (!rules.war || !k.wars.empty() || k.pop < 12 || sinceWar(k.id) < 3 * YEAR || renown(k.id) < 12) continue; // a realm rests between wars and needs some standing
         if (!rng.chance(aggression[k.kind - K_HUMAN] * (k.creed == 4 ? 0.4f : 1.f) * std::max(0.05f, 1.f + k.fx[MOD_WAR]) * (1.4f - float(k.dip) / 100.f) * warLust(k) * ageWar())) continue;
         // Only a realm whose court thinks ill of the target (opinion under 20) and whose host, with its allies, is nearly a match goes to war.
-        if (const Village* target = neighbour([&](uint16_t o) { return !allied(k.id, o) && k.overlord != o && kingdoms[o - 1].overlord != k.id && opinion(k.id, o) < 20 && allyStrength(k.id) * 5 >= allyStrength(o) * 4; })) {
+        if (const Village* target = neighbour([&](uint16_t o) { return !allied(k.id, o) && k.overlord != o && kingdoms[o - 1].overlord != k.id && opinion(k.id, o) < 20 && allyStrength(k.id) * 5 >= allyStrength(o) * 4; }, true)) {
             const uint16_t foe = target->kingdom;
             if (rules.diplomacy && rules.plots) { // war is plotted first
                 startPlot(PL_WAR, k.id, foe);
@@ -1011,13 +1012,16 @@ void World::thinkFolk(Creature& c) {
         else roam(8);
         return;
     }
+    if (c.st[ST_CAPTIVE] && captiveThink(c)) return; // a prisoner of war, or a spy abroad (WarW5.cpp)
+    if (c.st[ST_SPY] && spyThink(c)) return;
     if (!adv.pmap.empty() && adventureThink(c)) return; // on an expedition (or a wandering merchant): steered by Adventure.cpp
     if (!v) c.sail = false; // the colony it sailed for is gone
     if (!c.sail && !passable(k, c.x, c.y)) {
         c.hp -= maxHp(c) * 0.05f, c.follow = 0;
         return roam(4);
     }
-    if (c.sail) { // at sea: make for the new shore and nothing else
+    if (c.sail && c.job == J_SOLDIER && seaAboard(c)) return; // a rider on a transport (Navy.cpp)
+    if (c.sail && c.job != J_SOLDIER) { // at sea: make for the new shore and nothing else
         if (v->d(int(c.x), int(c.y)) != 0xFFFF) c.follow = v->id;
         else c.follow = 0, c.tx = v->x + 0.5f, c.ty = v->y + 0.5f; // the first boat has landed and the chart is put away: steer by eye
         if (std::hypot(c.x - (v->x + 0.5f), c.y - (v->y + 0.5f)) >= 2.5f) return;
@@ -1059,6 +1063,7 @@ void World::thinkFolk(Creature& c) {
         float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
         if (o.dead || d >= bd) return;
         if (isFolk(o.kind)) {
+            if (o.st[ST_CAPTIVE] || (o.st[ST_SPY] && d > 2.25f)) return; // prisoners are not fought, and a disguised spy passes unless close
             if (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o)) && (rules.angryVillagers || o.job == J_SOLDIER)) || (rules.raceWars && o.kind != c.kind)) bd = d, foe = &o; // race wars: other peoples are enemies on sight
         } else if (o.bound) {
             if (wars && o.bound != mine && atWar(mine, o.bound)) bd = d, foe = &o; // an enemy realm's bound guardians and spectres
@@ -1128,7 +1133,7 @@ void World::thinkFolk(Creature& c) {
             }
             if (isFolk(foe->kind) && foe->armor && itemDoctrine(foe->armor) == DO_ARCANE && rng.chance(0.08f * float(itemTier(foe->armor) + 1))) foe->st[ST_SHIELD] = 120; // wards flare
         }
-        if (shoot && foe->hp <= 0) {
+        if (shoot && foe->hp <= 0 && !spareFoe(c, *foe)) { // (Join or Die and prisoners may spare him)
             foe->dead = true, ++c.kills, c.warfare = uint8_t(std::min(100, c.warfare + 2)), onKill(c, *foe);
             if (isFolk(foe->kind) && !foe->st[ST_OUTLAW]) warLoss(kingdomOf(*foe), mine);
             else if (foe->bound) warLoss(foe->bound, mine);
@@ -1155,6 +1160,7 @@ void World::thinkFolk(Creature& c) {
     }
     switch (c.job) {
         case J_SOLDIER: {
+            if (c.sail) return void(marineThink(c, *v)); // landed from a sea host
             Village* t = village(v->attack);
             if (!t || !atWar(mine, t->kingdom) || armyBroken(*v)) { // no war to march to, or the army has broken and fled
                 c.job = J_HOME;
@@ -1220,7 +1226,7 @@ void World::thinkFolk(Creature& c) {
         c.job = J_HOME;
         return;
     }
-    if (rules.armies && v->attack && (c.id % 100 < unsigned(armyQuota(*v)) || (c.traits & TR_FIERCE)) && !has(c, TR_GENTLE | TR_PEACEFUL | TR_PACIFIST) && v->pop >= 6 && !armyBroken(*v)) {
+    if (rules.armies && v->attack && (c.id % 100 < unsigned(armyQuota(*v)) || (c.traits & TR_FIERCE)) && !has(c, TR_GENTLE | TR_PEACEFUL | TR_PACIFIST) && v->pop >= 6 && !armyBroken(*v) && hireSoldier(*v)) {
         c.job = J_SOLDIER;
         return;
     }

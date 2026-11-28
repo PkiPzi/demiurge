@@ -49,7 +49,7 @@ void World::armiesStep() { // every 32 ticks
         }
         const bool marching = n > 0 && v.attack;
         { // the host marches only once most of its quota has gathered (70%), and keeps going until losses cut it below 40%
-            const int maxArmy = std::max(3, adults[v.id] * armyQuota(v) / 100);
+            const int maxArmy = std::max(3, std::min(adults[v.id] * armyQuota(v) / 100, s.cap > 0 ? int(s.cap) : 1000)); // (the host never has to be bigger than the village may keep)
             s.pad[0] = v.attack && n > 0 && (s.pad[0] ? n * 10 >= maxArmy * 4 : n * 10 >= maxArmy * 7);
         }
         if (s.routUntil > tick) { s.soldiers = n; continue; }
@@ -62,6 +62,7 @@ void World::armiesStep() { // every 32 ticks
             if (s.soldiers > n) m -= 4.f * float(s.soldiers - n);           // every fallen comrade shakes the rest
             if (const Village* t = village(v.attack); t && t->id < ex.vs.size() && ex.vs[t->id].gatesShut) m -= 0.3f; // a walled town is hard to stomach
             if (kingdoms[v.kingdom - 1].creed == 1) m += 0.6f;              // the War Cult never tires of it
+            if (const Village* t = village(v.attack); t && ex.vs[t->id].spyUntil > tick && ex.vs[t->id].spyBy == v.kingdom) m += 0.5f; // spies have counted the enemy's host
             if (kingdoms[v.kingdom - 1].persona == 2) m += 0.4f;            // a militarist ruler's host fights with more nerve
         }
         s.morale = std::clamp(m, 0.f, 100.f);
@@ -71,6 +72,7 @@ void World::armiesStep() { // every 32 ticks
             addLog("The host of " + v.name + " broke and fled", float(v.x), float(v.y));
         }
     }
+    warW5Step(adults); // army cap, watch towers, healing at home, sea hosts, spies, oil and fire arrows (WarW5.cpp)
     battleStep();
     selectionStep();
     for (Creature& c : cr) { // a captain's presence steadies the soldiers beside him

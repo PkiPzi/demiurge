@@ -197,6 +197,11 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_SEVER, "Discord", ICON_FLAG, "Plant seeds of dispute: the realm under the brush breaks every alliance it has."},
      {TL_POWER, P_UNITY, "Unity", ICON_HEART, "Every realm with a village near the brush swears an alliance with the others (three each at most), even ending wars between them."},
      {TL_POWER, P_HARMONY, "Harmony", ICON_CHECK, "Click a realm: it makes peace with everyone."},
+     {TL_POWER, Power(245), "Raise levy", ICON_FLAG, "Click a village: its realm calls its people to arms one step higher (volunteers, levy, total war) and every village may hire at once."},
+     {TL_POWER, Power(246), "Send spy", ICON_EYE, "Click a village: its realm sends a spy to the nearest enemy village. The spy counts the host, may burn a granary, break a gate or kill, and is hanged if caught."},
+     {TL_POWER, Power(247), "Call ceasefire", ICON_CHECK, "Click a village: its realm ends every war the gods did not force. Prisoners are ransomed or freed."},
+     {TL_POWER, Power(248), "Land host", ICON_FLAG, "Click a village: it loads soldiers on a transport and sails them to the nearest enemy coast it can reach by boat."},
+     {TL_POWER, Power(249), "Rally host", ICON_TROPHY, "Click a village: its realm's soldiers mend and take heart, and a broken host is whole again."},
      {TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
      {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Inspiration: click a village that is not its realm's only one and it breaks away as a new realm, at war with its old one."},
      {TL_POWER, P_GIFT, "Gift traits", ICON_GIFT, "Gives the traits picked below to everyone under the brush. Their children inherit them."},
@@ -1431,6 +1436,8 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_FOLLOWER: px::ring(dl, {x, y}, r, IM_COL32(180, 90, 220, a), 0, 1.4f); break;
             case ST_SING: px::disc(dl, {x - r * 0.3f, y + r * 0.45f}, r * 0.45f, IM_COL32(255, 230, 120, a)), px::line(dl, {x + r * 0.15f, y + r * 0.4f}, {x + r * 0.15f, y - r}, IM_COL32(255, 230, 120, a), std::max(1.f, r * 0.25f)), px::line(dl, {x + r * 0.15f, y - r}, {x + r * 0.9f, y - r * 0.6f}, IM_COL32(255, 230, 120, a), std::max(1.f, r * 0.25f)); break;
             case ST_SURPRISED: px::line(dl, {x, y - r}, {x, y + r * 0.3f}, IM_COL32(255, 230, 60, a), std::max(1.5f, r * 0.45f)), px::disc(dl, {x, y + r * 0.85f}, r * 0.28f, IM_COL32(255, 230, 60, a)); break;
+            case ST_SPY: px::disc(dl, {x, y}, r, IM_COL32(40, 40, 52, a)), px::disc(dl, {x, y}, r * 0.45f, IM_COL32(255, 230, 120, a)), px::disc(dl, {x, y}, r * 0.2f, IM_COL32(20, 20, 30, a)); break;
+            case ST_CAPTIVE: px::line(dl, {x - r, y - r * 0.6f}, {x + r, y - r * 0.6f}, IM_COL32(170, 170, 180, a), std::max(1.2f, r * 0.3f)), px::line(dl, {x - r, y + r * 0.6f}, {x + r, y + r * 0.6f}, IM_COL32(170, 170, 180, a), std::max(1.2f, r * 0.3f)), px::line(dl, {x, y - r}, {x, y + r}, IM_COL32(170, 170, 180, a), std::max(1.2f, r * 0.3f)); break;
             case ST_ONGUARD: px::ring(dl, {x, y}, r, IM_COL32(120, 190, 255, a), 0, 1.4f); break;
             case ST_FROZEN: { const ImVec2 q_[4] = {{x, y - r * 1.1f}, {x + r * 0.8f, y}, {x, y + r * 1.1f}, {x - r * 0.8f, y}}; px::poly(dl, q_, 4, IM_COL32(190, 235, 255, a)); px::line(dl, {x, y - r}, {x, y + r}, IM_COL32(255, 255, 255, a), std::max(1.f, r * 0.2f)); } break;
             case ST_STARVE: px::disc(dl, {x, y}, r, IM_COL32(150, 130, 100, a)), px::disc(dl, {x, y}, r * 0.45f, IM_COL32(40, 30, 20, a)); break;
@@ -3116,6 +3123,7 @@ void App::drawAffairs() {
                 ImGui::SameLine();
                 ImGui::TextDisabled("%s  vs  %s", ka.name.c_str(), kb.name.c_str());
                 ImGui::Text("   %s war, year %lld to %s, lost %d vs %d", kWarTypeNames[x.type % WT_COUNT], (long long)(x.start / YEAR) + 1, live ? "now" : std::to_string((long long)(x.end / YEAR) + 1).c_str(), x.lossA, x.lossB);
+                ImGui::TextDisabled("   score %+d  (villages taken %d / %d, prisoners %d / %d)  %s", w.warScore(x), x.takenA, x.takenB, x.jailA, x.jailB, live ? (std::abs(w.warScore(x)) >= 10 ? (w.warScore(x) > 0 ? "attackers ahead" : "defenders ahead") : "undecided") : kWarOutcomeNames[x.outcome % WO_COUNT]);
                 ImGui::PopID();
             }
             ImGui::EndChild();
