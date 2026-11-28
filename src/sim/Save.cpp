@@ -167,6 +167,7 @@ bool World::load(const std::string& path) {
     for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;
     ok &= w.extrasValid() && w.gearValid() && w.advValid();
     if (!ok) { std::fprintf(stderr, "save check: village or realm table is out of range\n"); return false; }
+    w.hashFresh = false;
     w.gw = (w.W + CS - 1) / CS, w.gh = (w.H + CS - 1) / CS;
     w.cellStart.assign(size_t(w.gw) * w.gh + 1, 0);
     *this = std::move(w);

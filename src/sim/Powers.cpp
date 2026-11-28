@@ -19,6 +19,7 @@ const char* const kBigPowerNames[PX_COUNT] = {"infernal", "corrupt", "permafrost
     "icetower", "flametower", "angletower", "biomass", "pumpkin", "hive", "desire", "goldbrain", "corrbrain", "reforge", "goo", "mush", "possess", "dispel", "divine", "poke"};
 
 void World::power(Power p, int cx, int cy, int r) {
+    hashFresh = false;
     if (!in(cx, cy)) return;
     if (isBigPower(p)) return bigPower(p, cx, cy, r); // Toys.cpp
     if (p >= PW_BUILD0) return raiseBuilding(int(p) - PW_BUILD0, cx, cy); // the Build tab (Skyline.cpp)

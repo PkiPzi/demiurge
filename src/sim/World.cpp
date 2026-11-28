@@ -192,6 +192,7 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
     road.assign(tile.size(), 0);
     ore.assign(tile.size(), 0);
     biome.assign(tile.size(), 0);
+    hashFresh = false;
     gw = (W + CS - 1) / CS, gh = (H + CS - 1) / CS;
     cellStart.assign(size_t(gw) * gh + 1, 0);
 
@@ -275,6 +276,7 @@ Creature* World::spawn(Kind k, float x, float y, bool adult) {
     c.age = adult ? kinds[k].adultAge : 0.f;
     c.cool = rng.below(kinds[k].breedCool);
     cr.push_back(c);
+    hashFresh = false;
     return &cr.back();
 }
 
@@ -537,13 +539,13 @@ void World::think(Creature& c) {
     const bool hungry = c.food < 0.7f;
     const float hit = k.attack * atkMul(c) * dmgMul(c);
     const uint32_t genes = c.sub ? genesOf(c) : 0;
-    uint64_t preyMask = k.prey; // diet genes rewrite it: herbivores hunt nothing, carnivores and omnivores hunt what is well under their own weight
+    KMask preyMask = k.prey; // diet genes rewrite it: herbivores hunt nothing, carnivores and omnivores hunt what is well under their own weight
     if (genes & (GN_HERB | GN_CARN | GN_OMNI)) {
         preyMask = (genes & GN_HERB) ? 0 : preyMask;
         if (!(genes & GN_HERB)) {
             const float cap = maxHp(c) * ((genes & GN_CARN) ? 0.8f : 0.4f);
             for (int j = 0; j < K_COUNT; ++j)
-                if (j != c.kind && !isFolk(j) && !isMonster(j) && kinds[j].diet != D_NONE && kinds[j].maxHp < cap) preyMask |= 1ull << j;
+                if (j != c.kind && !isFolk(j) && !isMonster(j) && kinds[j].diet != D_NONE && kinds[j].maxHp < cap) preyMask |= KMask(1) << j;
         }
     }
     if (preyMask && !rules.peacefulMonsters && !has(c, TR_GENTLE | TR_PEACEFUL | TR_PACIFIST) && (c.food < 0.5f || c.kind == K_UNDEAD || has(c, TR_FIERCE | TR_BLOODLUST))) { // hunters only kill when properly hungry; the undead always do
@@ -679,7 +681,8 @@ void World::move(Creature& c) {
 
 void World::step() {
     ++tick;
-    buildHash();
+    if (!hashFresh) buildHash();
+    hashFresh = false;
     lawsStep();
     if ((tick & 7) == 0 && !scaffolds.empty()) constructStep();
     adventureStep(); // the hash is fresh: ruins, parties, quests, mysteries
@@ -874,6 +877,8 @@ void World::step() {
         for (int i = int(subspecies.size()) - 1; i >= 0; --i)
             if (size_t(i) < subCount.size() && subCount[size_t(i)] == 0) removeStrain(i);
     for (int k = 0; k < K_COUNT; ++k) seenKinds |= KMask(pop[k] > 0) << k;
+    buildHash(); // the list was compacted: the old indexes no longer point at the same creatures
+    hashFresh = true;
     stepTiles();
     stepCiv();
     stepHazards();

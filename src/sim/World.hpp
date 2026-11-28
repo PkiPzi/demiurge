@@ -882,13 +882,15 @@ struct World {
     static constexpr int CS = 8;
     int gw = 0, gh = 0;
     std::vector<int> cellStart, cellItems;
+    bool hashFresh = false; // true only right after step() rebuilt the hash over the compacted creature list; any outside change to cr clears it
     std::vector<int> hostile; // indices of creatures that hunt people (dragons, trolls...): a short list for peaceful villagers to check
     template <class F> void forNear(float x, float y, float r, F&& f) {
         int x0 = std::max(0, int(x - r) / CS), x1 = std::min(gw - 1, int(x + r) / CS);
         int y0 = std::max(0, int(y - r) / CS), y1 = std::min(gh - 1, int(y + r) / CS);
         for (int cy = y0; cy <= y1; ++cy)
             for (int cx = x0; cx <= x1; ++cx)
-                for (int i = cellStart[cy * gw + cx]; i < cellStart[cy * gw + cx + 1]; ++i) f(cr[cellItems[i]]);
+                for (int i = cellStart[cy * gw + cx]; i < cellStart[cy * gw + cx + 1]; ++i)
+                    if (size_t(cellItems[i]) < cr.size()) f(cr[cellItems[i]]); // the guard covers a list edited since the build
     }
 
     // Upgrades: a house becomes a townhouse, a library an academy... up to two levels, each with a cost and a bonus the village step applies.
