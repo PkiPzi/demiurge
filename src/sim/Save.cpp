@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 58; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 59; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -76,7 +76,7 @@ static bool archive(World& w, Archive& a) {
     a.vec(w.scaffolds), a.vec(w.blvl), a.vec(w.caravans), a.vec(w.kWarriors), a.vec(w.capitals), a.pod(w.supreme), a.vec(w.engines), a.pod(w.nextEngine), a.vec(w.strikes), a.pod(w.nextCaravan), a.pod(w.tripsDone), a.pod(w.caravansLost), a.vec(w.lineage), a.vec(w.heirlooms), a.vec(w.plots), a.vec(w.wrecks);
     a.each(w.families, [&](Family& f) { a.str(f.name), a.pod(f.kind), a.pod(f.members), a.pod(f.clan), a.pod(f.traits), a.pod(f.chief), a.pod(f.seat); });
     a.each(w.religions, [&](Religion& r) { a.str(r.name), a.pod(r.creed), a.pod(r.followers), a.pod(r.traits), a.pod(r.holy), a.pod(r.parent); });
-    a.each(w.cultures, [&](Culture& c) { a.str(c.name), a.pod(c.kind), a.pod(c.traits), a.pod(c.festSeason), a.pod(c.parent), a.pod(c.founded), a.vec(c.eras), a.vec(c.eraFrom), a.pod(c.villages), a.pod(c.people); });
+    a.each(w.cultures, [&](Culture& c) { a.str(c.name), a.pod(c.kind), a.pod(c.traits), a.pod(c.festSeason), a.pod(c.lang), a.pod(c.parent), a.pod(c.founded), a.vec(c.eras), a.vec(c.eraFrom), a.pod(c.villages), a.pod(c.people); });
     a.each(w.books, [&](Book& b) { a.str(b.title), a.pod(b.author), a.pod(b.home), a.pod(b.at), a.pod(b.culture), a.pod(b.topic), a.pod(b.state), a.pod(b.kind), a.pod(b.written), a.pod(b.arrive); });
     a.each(w.relics, [&](std::string& n) { a.str(n); });
     a.each(w.log, [&](LogEntry& e) { a.pod(e.tick), a.str(e.text), a.pod(e.x), a.pod(e.y); });
@@ -89,6 +89,8 @@ static bool archive(World& w, Archive& a) {
 void World::syncCaches() {
     refreshMods(); // realm effects are not saved
     for (Village& v : villages) if (v.alive && v.kingdom >= 1 && v.kingdom <= kingdoms.size()) v.fx = villageMods(v);
+    spawners.clear();
+    for (size_t i = 0; i < bld.size(); ++i) if (isSpawner(bld[i])) spawners.push_back(int(i)); // the spawner list is rebuilt, never saved
 }
 
 bool World::save(const std::string& path) {
@@ -119,7 +121,7 @@ bool World::load(const std::string& path) {
     if (!ok) std::fprintf(stderr, "save check: bad tile\n");
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
     for (const Scaffold& s : w.scaffolds) ok &= s.tile >= 0 && size_t(s.tile) < n && s.type < 255;
-    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || b == B_WORKSHOP || isSky(b) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
+    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || b == B_WORKSHOP || isSky(b) || isSpawner(b) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
     for (const Caravan& c : w.caravans) ok &= c.from >= 1 && c.from <= w.villages.size() && c.to >= 1 && c.to <= w.villages.size() && c.x >= 0 && c.y >= 0 && c.x < float(w.W) && c.y < float(w.H);
     for (const Engine& e : w.engines) ok &= e.from >= 1 && e.from <= w.villages.size() && e.to >= 1 && e.to <= w.villages.size() && e.type < EN_COUNT && e.x >= 0 && e.y >= 0 && e.x < float(w.W) && e.y < float(w.H);
     for (const Strike& t : w.strikes) ok &= t.x >= 0 && t.y >= 0 && t.x < float(w.W) && t.y < float(w.H) && t.kingdom <= w.kingdoms.size();

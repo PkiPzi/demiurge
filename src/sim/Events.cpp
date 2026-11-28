@@ -24,7 +24,7 @@ void World::eventsStep() {
         return placed;
     };
     const float vx = float(v.x), vy = float(v.y);
-    switch (rng.below(10)) {
+    switch (rng.below(12)) {
         case 0: // ash bandits: a gang hidden in the ash fall
             if (age != AG_ASH && !rng.chance(0.25f)) return;
             if (towns >= 2 && ring(14.f, 24.f, K_BANDITLORD, 1, vx, vy)) addLog("Hidden behind the acrid fog, bandits came for " + v.name, vx, vy);
@@ -61,6 +61,23 @@ void World::eventsStep() {
             for (Creature& c : cr)
                 if (!c.dead && c.village == v.id && isFolk(c.kind) && rng.chance(0.2f)) c.mad = 900, c.st[ST_CONFUSED] = 300, ++n;
             if (n) addLog("Thoughts of living in a box drove " + std::to_string(n) + " people of " + v.name + " mad", vx, vy);
+            break;
+        }
+        case 9: { // a tower or mound rises in the wild, far from any village
+            const int type = age == AG_DESPAIR ? B_SP_ICE - B_SP0 : age == AG_CHAOS ? B_SP_FLAME - B_SP0 : age == AG_WONDERS || age == AG_HOPE ? B_SP_ANGLE - B_SP0 : rng.below(6);
+            for (int t = 0; t < 40; ++t) {
+                const int x = rng.below(W), y = rng.below(H);
+                bool far = true;
+                for (const Village* h : homes) far &= std::hypot(float(h->x - x), float(h->y - y)) > 22.f;
+                if (far && raiseSpawner(type, x, y)) { addLog(std::string("A ") + kSpawners[type].name + " rose in the wilds", float(x), float(y)); break; }
+            }
+            break;
+        }
+        case 10: { // a cult: one person is possessed and the village follows
+            Creature* pick = nullptr;
+            int seen = 0;
+            for (Creature& c : cr) if (!c.dead && c.village == v.id && isFolk(c.kind) && c.age >= kinds[c.kind].adultAge && rng.below(++seen) == 0) pick = &c;
+            if (pick && towns >= 2) power(P_POSSESS, int(pick->x), int(pick->y), 1);
             break;
         }
         default: // an unlucky meteorite finds a village

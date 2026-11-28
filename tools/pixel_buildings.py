@@ -941,6 +941,162 @@ for _n, _g in _ENG.items():
     BART['b_siege_%s_r' % _n] = '\n'.join(_rows) + '\n'
     BART['b_siege_%s_l' % _n] = '\n'.join(r[::-1] for r in _rows) + '\n'
 
+# --- spawner and desire buildings (b_sp_<name>) and the extra biome decorations (b_bio_*); the exporter outlines them --------------------------------------
+_SP = {
+'ice': """
+.....z.....
+....zWz....
+....zWz....
+...zWWWz...
+...zZWZz...
+..zzZWZzz..
+..zZZWZZz..
+.zzZZZZZzz.
+.zZZZZZZZz.
+zzZZZZZZZzz
+""",
+'flame': """
+....fF.....
+...fFFf....
+..fFfFFf...
+...fFFf....
+..eeeeee...
+..ehhhhe...
+..ehkkhe...
+..ehhhhe...
+..ehkkhe...
+.eeeeeeee..
+""",
+'angle': """
+.....yy.....
+.....yy.....
+....nnnn....
+....nWWn....
+...nnWWnn...
+...nWWWWn...
+...nWjjWn...
+..nnWjjWnn..
+..nWWWWWWn..
+.nnnnnnnnnn.
+""",
+'biomass': """
+...rr..rr...
+..rfrrfrr...
+.rrrrfrrrr..
+rrfrrrrrfrr.
+rrrrfrrrrrr.
+.rrrrrrrrr..
+""",
+'pumpkin': """
+......vv....
+.....cvv....
+..ffFffFff..
+.fFfffffFff.
+fFfkfffkfFff
+fFffkkkkffFf
+fFfkfkfkfFff
+.fFffffffFf.
+..ffffffff..
+""",
+'hive': """
+....yy....
+...yYYy...
+..yYYYYy..
+..YyyyyY..
+.yYYYYYYy.
+.yYkkkkYy.
+..yYYYYy..
+...yyyy...
+""",
+'desire': """
+....pp....
+...pPPp...
+...pzzp...
+..pPzWzPp.
+..pPPPPPp.
+..pPPPPPp.
+.pPPPPPPPp
+.pPPkkPPPp
+pPPPPPPPPPp
+""",
+'goldbrain': """
+..yyYyyY..
+.yYyyYyyYy
+yyyYyyYyyY
+.yYyyYyyy.
+..yYYyYy..
+....cc....
+...cccc...
+""",
+'corrbrain': """
+..ppPpp...
+.pPppPppP.
+pppPppPppp
+.pPppPpp..
+..ppPpr...
+....cc....
+...cccc...
+""",
+}
+for _n, _g in _SP.items():
+    BART['b_sp_' + _n] = _g
+    BPAL['b_sp_' + _n] = dict(BP)
+_BIO2 = {
+'paradox': """
+.nnnnnn.
+..pPPp..
+...pp...
+...yy...
+..yYYy..
+.yYYYYy.
+.nnnnnn.
+""",
+'singularity': """
+...zzz...
+..zZZZz..
+.zZkkkZz.
+.zZkWkZz.
+.zZkkkZz.
+..zZZZz..
+...zzz...
+""",
+'lemon': """
+...vv.....
+..vVVv.yy.
+.vVvvVyYYy
+..vvvVyYYy
+...cc..yy.
+...cc.....
+""",
+'arcane': """
+...p...
+..pPp..
+.pPzPp.
+.pPzPp.
+..PzP..
+.sSSSs.
+""",
+'goo': """
+.gg..gg.
+gghhggh.
+hggggggg
+.hhggghh
+..hhhh..
+""",
+'mush': """
+..rrrr..
+.rWrrWr.
+rrrWrrrr
+rWrrrWrr
+.nnnnnn.
+...nn...
+...nn...
+""",
+}
+for _n, _g in _BIO2.items():
+    BART['b_bio_' + _n] = _g
+    BPAL['b_bio_' + _n] = dict(BP)
+
 # --- a horse for the mounted soldiers (b_horse_<r|l>_<frame>): the blanket in the realm's colour ----------------------------------------------------
 _HORSE = ["""
 ...........cc...

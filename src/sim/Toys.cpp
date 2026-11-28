@@ -32,6 +32,51 @@ void World::bigPower(Power p, int cx, int cy, int r) {
             each(float(r), [&](Creature& c) { if (!(c.traits & TR_FROSTHARDY) && !(genesOf(c) & GN_COLDRES)) c.st[ST_FROZEN] = 450; });
             addFx(FX_DUST, float(cx), float(cy), float(r));
             break;
+        case P_PARADOX: case P_SINGULAR: case P_LEMON: case P_ARCANE: case P_GOO: case P_MUSH: { // more biomes, and the two that spread and consume
+            const uint8_t id = uint8_t(p == P_PARADOX ? 8 : p == P_SINGULAR ? 9 : p == P_LEMON ? 10 : p == P_ARCANE ? 11 : p == P_GOO ? 12 : 13);
+            disc(r, [&](int i, int) {
+                const Tile tl = Tile(tile[i]);
+                if (tl > T_WATER && tl != T_WALL && tl != T_LAVA && tl != T_MOUNTAIN && tl != T_GLOW && tl != T_FUNGUS && rng.chance(0.75f)) {
+                    biome[i] = id;
+                    if (p == P_ARCANE && (tl == T_GRASS || tl == T_FOREST) && !bld[i] && rng.chance(0.6f)) tile[i] = T_DESERT;
+                    if (p == P_SINGULAR && (tl == T_GRASS || tl == T_FOREST) && !bld[i] && rng.chance(0.6f)) tile[i] = T_SWAMP;
+                }
+            });
+            addFx(FX_SPARK, float(cx), float(cy), float(r));
+            if (p == P_GOO) addLog("Grey goo was released", float(cx), float(cy));
+            break;
+        }
+        case Power(PY_ICE): case Power(PY_FLAME): case Power(PY_ANGLE): case Power(PY_BIOMASS): case Power(PY_PUMPKIN): case Power(PY_HIVE): case Power(PY_DESIRE): case Power(PY_GOLDBRAIN): case Power(PY_CORRBRAIN): {
+            const int type = int(p) - PY_ICE;
+            bool ok = raiseSpawner(type, cx, cy);
+            for (int k = 0; k < 12 && !ok; ++k) ok = raiseSpawner(type, cx + rng.below(7) - 3, cy + rng.below(7) - 3);
+            if (ok) addLog(std::string("A ") + kSpawners[type].name + " rose from the ground", float(cx), float(cy));
+            break;
+        }
+        case P_REFORGE: // the weapon and armour of everyone under the brush are reforged: a new quality, and fresh from the forge
+            each(float(r) + 1.f, [&](Creature& c) {
+                if (!isFolk(c.kind)) return;
+                const float roll = rng.uniform();
+                const uint8_t q = roll < 0.02f ? uint8_t(Q_LEGEND) : roll < 0.1f ? uint8_t(Q_EPIC) : roll < 0.3f ? uint8_t(Q_RARE) : roll < 0.6f ? uint8_t(Q_FINE) : uint8_t(Q_COMMON);
+                if (c.weapon) c.wq = q, c.wear[SL_WEAPON] = 0;
+                if (c.armor) c.aq = q, c.wear[SL_ARMOR] = 0;
+                addFx(FX_SPARK, c.x, c.y, 0.8f);
+            });
+            break;
+        case P_POSSESS: { // one person is possessed: the people of the village follow them, and at the end of it they are sacrificed
+            Creature* best = nullptr;
+            float bd = 16.f;
+            each(4.f, [&](Creature& c) {
+                const float d = (c.x - float(cx)) * (c.x - float(cx)) + (c.y - float(cy)) * (c.y - float(cy));
+                if (isFolk(c.kind) && d < bd) bd = d, best = &c;
+            });
+            if (!best) break;
+            best->st[ST_POSSESSED] = 1800;
+            const uint16_t vid = best->village;
+            forNear(best->x, best->y, 14.f, [&](Creature& c) { if (!c.dead && c.village == vid && &c != best && isFolk(c.kind)) c.st[ST_FOLLOWER] = 1800; });
+            addLog(nameOf(*best) + " was possessed and the people began to follow", best->x, best->y);
+            break;
+        }
         case P_NAPALM: { // a sea of fire: everything in a wide ring burns for a long time
             const int R = std::max(7, r * 2 + 3);
             addFx(FX_BLAST, float(cx), float(cy), float(R));

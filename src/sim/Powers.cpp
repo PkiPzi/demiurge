@@ -14,11 +14,13 @@ const char* const kPowerNames[P_COUNT] = {"lightning", "fire",  "rain",   "bless
                                           "verdant",   "oasis", "enchant", "cleanse", "resurrect", "shape", "banish", "mutate", "stasis", "timewarp", "ward", "charm", "flood", "monolith", "aegis", "fury", "muse", "venom", "hex", "snowcloud", "acidcloud", "hellcloud", "lifecloud", "loot", "legend", "clone", "ragecloud", "magiccloud", "ashcloud", "lavacloud", "geyser", "acidgeyser", "savanna", "jungle", "crystal", "candy", "bush", "friendship", "spite", "gold", "silver", "mythril", "adamant", "crashsite", "runestorm", "circle", "shipwreck", "whirlpool", "prophet", "festival", "tome", "babel", "tame", "horde", "evolve", "eggstorm",
                                           "boonbomb", "banebomb", "mutategene", "clonestrain", "purgestrain", "whisper_realm", "whisper_culture", "whisper_clan", "whisper_faith",
                                           "raiseruin", "planttreasure", "wanderhero", "cursesite", "teleport", "skeletons", "sever", "unity"};
-const char* const kBigPowerNames[PX_COUNT] = {"infernal", "corrupt", "permafrost", "freeze", "napalm", "atomic", "antimatter", "tsar", "infinity", "crabbomb", "zombie"};
+const char* const kBigPowerNames[PX_COUNT] = {"infernal", "corrupt", "permafrost", "freeze", "napalm", "atomic", "antimatter", "tsar", "infinity", "crabbomb", "zombie",
+    "paradox", "singular", "lemon", "arcane", "", "", "", "",
+    "icetower", "flametower", "angletower", "biomass", "pumpkin", "hive", "desire", "goldbrain", "corrbrain", "reforge", "goo", "mush", "possess"};
 
 void World::power(Power p, int cx, int cy, int r) {
     if (!in(cx, cy)) return;
-    if (p >= PX_INFERNAL && p < PX_END) return bigPower(p, cx, cy, r); // Toys.cpp
+    if (isBigPower(p)) return bigPower(p, cx, cy, r); // Toys.cpp
     if (p >= PW_BUILD0) return raiseBuilding(int(p) - PW_BUILD0, cx, cy); // the Build tab (Skyline.cpp)
     if (p >= GP_LOOTDROP) return gearPower(p, cx, cy, r);
     if (p >= PW_HOT) return worldPower(p, cx, cy, r); // Extras: weather, plagues, roads, cataclysms, map tools

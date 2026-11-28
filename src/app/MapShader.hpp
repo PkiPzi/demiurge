@@ -48,7 +48,7 @@ vec4 realm(ivec2 p) {
 // Bare ground of one tile. wp is the pixel's own position, so water, dunes and lava ripple finer than a tile.
 vec4 ground(ivec2 t, vec2 wp) {
     vec4 a = A(t);
-    int raw = int(a.r + 0.5), biome = raw >> 5, tile = raw & 31; // the biome skin rides in the high bits of the tile id
+    int raw = int(a.r + 0.5), biome = (raw >> 5) + ((int(a.a + 0.5) & 1) << 3), tile = raw & 31; // the biome skin rides in the high bits of the tile id, a fourth bit in the alpha's low bit
     float n = tn(t), glow = 0.0;
     vec3 c = kTile[tile];
     if (tile <= 1) {
@@ -81,6 +81,12 @@ vec4 ground(ivec2 t, vec2 wp) {
         else if (biome == 4) c = mix(c, mix(vec3(246, 160, 208), vec3(255, 236, 246), step(0.5, fract((wp.x + wp.y) * 1.5))), 0.85); // candy: pink stripes
         else if (biome == 5) c = mix(c, vec3(52, 26, 24) * (0.8 + 0.4 * vn(wp * 2.0)) + vec3(220, 80, 20) * step(0.86, vn(wp * 3.3 + 7.0)), 0.9);   // infernal: scorched, cracked with embers
         else if (biome == 6) c = mix(c, vec3(70, 38, 90) * (0.8 + 0.4 * vn(wp * 1.7 + n)) + vec3(120, 50, 150) * step(0.88, vn(wp * 2.6)), 0.88);    // corrupted: bruise purple
+        else if (biome == 8) c = mix(c, mix(vec3(210, 170, 70), vec3(90, 60, 150), 0.5 + 0.5 * sin(uTime * 0.8 + wp.x * 1.3 + wp.y * 0.9)) * (0.85 + 0.3 * vn(wp * 2.0)), 0.85); // paradox: shifting gold and violet
+        else if (biome == 9) c = mix(c, vec3(14, 22, 40) + vec3(40, 220, 230) * step(0.82, vn(wp * 2.4 + uTime * 0.2)), 0.9);                                // singularity swamp: black water, cyan ripples
+        else if (biome == 10) c = mix(c, vec3(226, 232, 90) * (0.9 + 0.2 * vn(wp * 2.0)), 0.85);                                                          // lemon: bright yellow-green
+        else if (biome == 11) c = mix(c, vec3(206, 168, 130) * (0.9 + 0.2 * vn(wp * 1.8)) + vec3(150, 80, 220) * step(0.9, vn(wp * 3.0)) * 0.5, 0.88); // arcane desert: sand with violet glints
+        else if (biome == 12) c = mix(c, vec3(120, 124, 132) * (0.85 + 0.3 * vn(wp * 3.0 + uTime * 0.3)), 0.92);                                          // grey goo
+        else if (biome == 13) c = mix(c, mix(vec3(190, 90, 60), vec3(230, 210, 170), step(0.55, vn(wp * 2.2))), 0.85);                                    // MUSH: mottled red and cream
         else if (biome == 7) c = mix(c, vec3(222, 238, 248) * (0.94 + 0.08 * vn(wp * 2.2)) + vec3(40, 70, 110) * step(0.9, vn(wp * 3.0 + 3.0)) * 0.3, 0.9); // permafrost: ice white
         if (tile == 14) c *= 0.8 + 0.4 * vn(wp * 2.3 + n); // blight: mottled
         if (tile == 16) { // the great wall: courses of dressed stone with dark mortar
@@ -156,12 +162,12 @@ void main() {
         c = mix(c, vec3(150, 146, 142) * (0.88 + 0.2 * tn(ivec2(q) + t)), 0.82);
     }
     if (bld == 4 || bld == 10) c = mix(c, vec3(110, 104, 98), 0.55);
-    if (a.a > 0.5) {
+    if (a.a > 127.5) {
         float fl = tn(ivec2(floor(wp * 3.0)) + ivec2(int(uTime * 12.0), 0));
         c = vec3(255.0, mix(90.0, 220.0, fl), mix(20.0, 70.0, fl));
         glow = 1.0;
     }
-    if (a.r > 1.5 && a.a < 0.5 && uZoom > 0.0) { // relief: light from the north-west, cool shade in the lee, warm light on the slopes
+    if (a.r > 1.5 && a.a < 127.5 && uZoom > 0.0) { // relief: light from the north-west, cool shade in the lee, warm light on the slopes
         float dx = H(wp + vec2(0.7, 0.0)) - H(wp - vec2(0.7, 0.0)), dy = H(wp + vec2(0.0, 0.7)) - H(wp - vec2(0.0, 0.7));
         float lit = clamp(-(dx + dy) * 0.016, -0.42, 0.42);
         c *= 1.0 + lit;
@@ -192,7 +198,7 @@ void main() {
         for (int i = 0; i < 8; ++i) {
             float ang = float(i) * 0.7854;
             vec4 n = A(ivec2(floor(wp + 1.3 * vec2(cos(ang), sin(ang)))));
-            if (n.a > 0.5 || n.r > 7.5 && n.r < 8.5) lightSum += vec3(1.0, 0.5, 0.16);
+            if (n.a > 127.5 || n.r > 7.5 && n.r < 8.5) lightSum += vec3(1.0, 0.5, 0.16);
             else if (n.r > 12.5 && n.r < 13.5) lightSum += vec3(0.25, 0.9, 0.8) * 0.6;
         }
         float dark = clamp((1.0 - uNight.r) / 0.44, 0.0, 1.0);

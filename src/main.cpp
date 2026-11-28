@@ -201,7 +201,7 @@ void runScript(World& w, const std::string& script) {
             int p = 0;
             while (p < P_COUNT && verb != kPowerNames[p]) ++p;
             if (p < P_COUNT) w.power(Power(p), x, y, r);
-            else if (int q = 0; [&] { while (q < PX_COUNT && verb != kBigPowerNames[q]) ++q; return q < PX_COUNT; }()) w.power(Power(PX_INFERNAL + q), x, y, r);
+            else if (int q = 0; [&] { while (q < PX_COUNT && (!*kBigPowerNames[q] || verb != kBigPowerNames[q])) ++q; return q < PX_COUNT; }()) w.power(Power(PX_INFERNAL + q), x, y, r);
             else if (int q = 0; [&] { while (q < PW_COUNT && verb != kWorldPowerNames[q]) ++q; return q < PW_COUNT; }()) w.power(Power(PW_HOT + q), x, y, r);
             else if (int q = 0; [&] { while (q < GP_COUNT && verb != kGearPowerNames[q]) ++q; return q < GP_COUNT; }()) w.power(Power(GP_LOOTDROP + q), x, y, r);
             else if (verb == "policy") w.ex.policy.assign(w.kingdoms.size() + 1, uint8_t(std::clamp(x, 0, 2))); // policy N: every realm's call to arms (0 volunteers, 1 levy, 2 total war)
@@ -377,7 +377,7 @@ static int selfTest() {
     // Peoples: a few humans on open grass found a village, build, and multiply.
     World c;
     c.generate(96, 96, 3, false);
-    c.rules.storms = false, c.rules.mysteries = false; // (the statue count below must not meet relics from ruins)
+    c.rules.storms = false, c.rules.mysteries = false, c.rules.ages = false, c.rules.events = false; // (the statue count below must not meet relics from ruins; ages and events are tested apart)
     c.paint(48, 48, 40, T_GRASS);
     c.paint(60, 48, 8, T_FOREST);
     for (int i = 0; i < 8; ++i) CHECK(c.spawn(K_HUMAN, 46.f + i % 3, 47.f + i / 3));
@@ -1019,7 +1019,7 @@ static int selfTest() {
         for (auto& c : b.cr) if (c.kind == K_DEER) CHECK(c.hp < vhp);
         World l; // a leech takes a host (mad), the host is freed by Cleanse
         l.generate(80, 60, 13, false);
-        l.rules.storms = false;
+        l.rules.storms = false, l.rules.ages = false, l.rules.events = false;
         l.paint(40, 30, 12, T_GRASS);
         l.spawn(K_LEECH, 40.5f, 30.5f);
         Creature* host = l.spawn(K_DEER, 41.f, 30.5f);
@@ -1598,6 +1598,32 @@ static int selfTest() {
         int z = 0;
         for (const Creature& c : t.cr) z += !c.dead && c.kind == K_UNDEAD && std::hypot(c.x - 30.f, c.y - 80.f) < 4.f;
         CHECK(z >= 1);
+    }
+    { // Spawners, possession, languages, mana
+        World t; t.generateBlank(96, 96, 6, T_GRASS);
+        t.rules.ages = false, t.rules.events = false;
+        CHECK(t.raiseSpawner(B_SP_ICE - B_SP0, 40, 40));
+        CHECK(t.bld[size_t(t.idx(40, 40))] == B_SP_ICE && !t.raiseSpawner(B_SP_ICE - B_SP0, 40, 40));
+        for (int i = 0; i < 400; ++i) t.step();
+        int snow = 0;
+        for (const Creature& c : t.cr) snow += !c.dead && c.kind == K_SNOWMAN;
+        CHECK(snow >= 2);
+        CHECK(t.spawn(K_HUMAN, 20.5f, 20.5f) && t.spawn(K_HUMAN, 21.5f, 20.5f));
+        t.step();
+        t.power(P_POSSESS, 20, 20, 1);
+        int poss = 0, fol = 0;
+        for (const Creature& c : t.cr) poss += c.st[ST_POSSESSED] > 0, fol += c.st[ST_FOLLOWER] > 0;
+        CHECK(poss == 1);
+        CHECK(t.cr[0].mana == 100);
+        t.cultures.push_back(Culture{});
+        t.cultures.back().lang = 1;
+        CHECK(t.langMods(t.cultures.back())[MOD_BOOK] > 0.f);
+        const Power pw[] = {P_PARADOX, P_SINGULAR, P_LEMON, P_ARCANE, P_GOO, P_MUSH};
+        for (int i = 0; i < 6; ++i) t.power(pw[i], 20 + 12 * i, 70, 2);
+        bool seen[14] = {};
+        for (uint8_t b : t.biome) seen[b] = true;
+        CHECK(seen[8] && seen[9] && seen[10] && seen[11] && seen[12] && seen[13]);
+        for (int i = 0; i < 60; ++i) t.step(); // goo and spores spread without trouble
     }
     std::puts("selftest ok");
     return 0;

@@ -609,7 +609,7 @@ MAP = {
                  AXELOVERS='axe', BOWLOVERS='bow', HIVESOC='grid', SOLITUDE='mountain', XENOPHILES='hand', XENOPHOBIC='skull', JOINORDIE='banner', TINYLEGENDS='leaf', WHISPERERS='paw',
                  LEGACYKEEP='scroll', TRUEROOTS='tree'),
  'clan': dict(WARRIORS='sword', MERCHANTS='coin', SCHOLARS='book', HEALERS='heart', SMITHS='anvil', FARMERS='wheat', SAILORS='boat', MYSTICS='star', IRONWILL='shield', FERTILE='cradle',
-              STONEKIN='mountain', PIOUS='candle', DIPLOMATS='scroll', LUCKY='dice', GIANTS='paw', HEROLINE='crown'),
+              STONEKIN='mountain', PIOUS='candle', DEATHBOUND='skull', BLOODPACT='drop', DIPLOMATS='scroll', LUCKY='dice', GIANTS='paw', HEROLINE='crown'),
  'faith': dict(HARVEST='wheat', RAIN='drop', MARTYR='cross', HEALING='hand', TEXTS='book', WARD='shield', HEARTHVOWS='house', FASTING='leaf', WARSAINTS='sword', GENTLECREED='feather',
                ANCESTORCULT='candle', SUNRITES='sun', MOONMYSTERIES='moon', TITHES='coin', PILGRIMROAD='arrow', DIVINESCHOLARS='eye', PENANCE='chain', SACREDFIRE='flame', SEABLESSING='wave',
                JOYWORSHIP='bell'),

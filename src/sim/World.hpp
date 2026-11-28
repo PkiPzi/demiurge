@@ -67,7 +67,7 @@ struct KindDef {
 extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
-enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_COUNT };
+enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
 
@@ -95,7 +95,7 @@ struct Lineage { // who a villager's parents were; only people born in villages 
 };
 // Plots (from the wiki): realms scheme in secret before they act. With the plots law on, alliances, wars and peace talks are plots that
 // take a few years to ripen; a ruler's diplomacy speeds them, and they fail if circumstances change.
-enum PlotType : uint8_t { PL_ALLIANCE, PL_WAR, PL_PEACE, PL_COUNT };
+enum PlotType : uint8_t { PL_ALLIANCE, PL_WAR, PL_PEACE, PL_BREAK, PL_COUNT }; // PL_BREAK: a strong realm plots to break its own alliance
 extern const char* const kPlotNames[PL_COUNT];
 struct Plot {
     uint8_t type = 0;
@@ -124,6 +124,7 @@ struct Culture {
     uint8_t kind = 0;            // the people it belongs to
     uint64_t traits = 0;         // CultureTrait bits (2-4 at the start; the god may add more)
     uint8_t festSeason = 0;      // season (0 spring .. 3 winter) of its festival
+    uint8_t lang = 0;            // index into kLangs (Lang.cpp): the quality of its language
     uint16_t parent = 0;         // 1-based culture it branched from
     int64_t founded = 0;
     std::vector<Tongue> eras;    // the language, one entry per drift; a person's name uses the era they were born in
@@ -229,6 +230,7 @@ struct Creature {
     uint16_t bound;        // a summoned guardian or spectre: the realm that bound it (0 = free)
     uint8_t rune, arune;   // RU_*: the rune graven on the weapon and on the armour
     uint8_t cd[3];         // a sorcerer's spell cooldowns, in casts
+    uint8_t mana = 100;    // spells cost mana; it comes back slowly, faster in wells' villages and on arcane desert
     uint8_t gear[EXTRA_SLOTS], gq[EXTRA_SLOTS]; // helm, boots, ring, amulet: item ids and Quality (Gear.hpp)
     uint16_t gseed[EXTRA_SLOTS];
     uint8_t wear[6];       // condition of the six slots, 0 new .. 100 broken (Gear.cpp: fights wear it, workshops mend it)
@@ -383,7 +385,18 @@ extern const char* const kPowerNames[P_COUNT];
 enum PowerX : uint8_t { PX_INFERNAL = 125, PX_CORRUPT, PX_PERMAFROST, PX_FREEZE, PX_NAPALM, PX_ATOMIC, PX_ANTIMATTER, PX_TSAR, PX_INFINITY, PX_CRABBOMB, PX_ZOMBIE, PX_END };
 constexpr Power P_INFERNAL = Power(PX_INFERNAL), P_CORRUPT = Power(PX_CORRUPT), P_PERMAFROST = Power(PX_PERMAFROST), P_FREEZE = Power(PX_FREEZE), P_NAPALM = Power(PX_NAPALM), P_ATOMIC = Power(PX_ATOMIC),
                 P_ANTIMATTER = Power(PX_ANTIMATTER), P_TSAR = Power(PX_TSAR), P_INFINITY = Power(PX_INFINITY), P_CRABBOMB = Power(PX_CRABBOMB), P_ZOMBIE = Power(PX_ZOMBIE);
-constexpr int PX_COUNT = PX_END - PX_INFERNAL;
+// Spawner and desire buildings (Spawners.cpp), in their own building id block.
+enum BldSp : uint8_t { B_SP0 = 110, B_SP_ICE = 110, B_SP_FLAME, B_SP_ANGLE, B_SP_BIOMASS, B_SP_PUMPKIN, B_SP_HIVE, B_SP_DESIRE, B_SP_GOLDBRAIN, B_SP_CORRBRAIN, B_SP_END };
+inline bool isSpawner(uint8_t b) { return b >= B_SP0 && b < B_SP_END; }
+struct SpawnDef { const char* name; const char* sprite; const char* help; uint8_t kind; int every, cap, batch; };
+constexpr int SPAWNERS = B_SP_END - B_SP0;
+extern const SpawnDef kSpawners[SPAWNERS];
+// More powers: biome seeds 136-139 and spawners and oddities 144-156 (ids 140-143 are the gear powers).
+enum PowerZ : uint8_t { PZ_PARADOX = 136, PZ_SINGULAR, PZ_LEMON, PZ_ARCANE, PZ_END = 140 };
+enum PowerY : uint8_t { PY_ICE = 144, PY_FLAME, PY_ANGLE, PY_BIOMASS, PY_PUMPKIN, PY_HIVE, PY_DESIRE, PY_GOLDBRAIN, PY_CORRBRAIN, PY_REFORGE, PY_GOO, PY_MUSH, PY_POSSESS, PY_END };
+constexpr Power P_PARADOX = Power(PZ_PARADOX), P_SINGULAR = Power(PZ_SINGULAR), P_LEMON = Power(PZ_LEMON), P_ARCANE = Power(PZ_ARCANE), P_ICETOWER = Power(PY_ICE), P_FLAMETOWER = Power(PY_FLAME), P_ANGLETOWER = Power(PY_ANGLE), P_BIOMASS = Power(PY_BIOMASS), P_PUMPKIN = Power(PY_PUMPKIN), P_HIVE = Power(PY_HIVE), P_DESIRE = Power(PY_DESIRE), P_GOLDBRAIN = Power(PY_GOLDBRAIN), P_CORRBRAIN = Power(PY_CORRBRAIN), P_REFORGE = Power(PY_REFORGE), P_GOO = Power(PY_GOO), P_MUSH = Power(PY_MUSH), P_POSSESS = Power(PY_POSSESS);
+inline bool isBigPower(int p) { return (p >= PX_INFERNAL && p < PX_END) || (p >= PZ_PARADOX && p < PZ_END) || (p >= PY_ICE && p < PY_END); }
+constexpr int PX_COUNT = PY_END - PX_INFERNAL; // names are indexed by id - 125; unused slots are empty strings
 extern const char* const kBigPowerNames[PX_COUNT]; // the script verbs
 extern const char* const kAgeNames[4];
 enum WorldAge : uint8_t { AG_HOPE, AG_SUN, AG_CHAOS, AG_DESPAIR, AG_TEARS, AG_ASH, AG_WONDERS, AG_MOON, AG_COUNT };
@@ -397,6 +410,8 @@ struct LoreDef { const char* name; const char* help; uint8_t theme; ModEff eff[2
 constexpr int MOTTOS = 24, INNOS = 24;
 extern const LoreDef kMottos[MOTTOS];
 extern const LoreDef kInnos[INNOS];
+const char* langName(int i); // Lang.cpp
+const char* langHelp(int i);
 extern const char* const kPersonaNames[5];
 extern const char* const kPersonaHelp[5];
 // Customs (Traits.hpp): a realm's traits, Kingdom::customs. With none of the succession customs the deadliest adult rules.
@@ -448,6 +463,7 @@ struct Rules {
     int maxPeople = 0; // 0 = no limit; otherwise villages stop having children and migrants stop arriving at this many people
     int gaia = 1;      // Gaia's covenant: 0 spares the land from explosions, fire and disasters, 1 normal, 2 amplified
     // World and civilisation (Extras.hpp)
+    bool angryVillagers = true; // off: soldiers ignore the enemy's civilians
     bool events = true; // random world events: monster hordes, bandits, a wandering dragon (Events.cpp)
     bool ages = true; // world ages: Hope, Sun, Chaos, Despair, Tears, Ash, Wonders, Moon (Ages.cpp)
     bool weather = true, hardWinters = true, wildPlagues = true, roads = true, cityWalls = true, refugees = true, marriage = true;
@@ -651,6 +667,13 @@ struct World {
     bool mounted(const Creature& c) const; // a soldier of a realm that knows Horsemanship, from a village with a barracks: every third one rides
     void caravanStep();
     void statusStep(Creature& c, float mh, int ti);        // Statuses.cpp: starving, dreams, festive spirit, confusion, the biomes' touch
+    std::vector<int> spawners;                             // tiles holding a spawner building: rebuilt on load and when one is raised; never saved
+    bool raiseSpawner(int type, int x, int y);             // Spawners.cpp: a spawner or desire building at a tile
+    void spawnersStep();                                   // every spawner makes its creatures, every desire tower pulls minds
+    void clanJudge();                                      // Deathbound and Blood Pact clans deal with kin who side with the enemy; the Rite of Ascension
+    void reproStep(Creature& c);                           // Repro.cpp: budding (Rootwalkers)
+    Mods langMods(const Culture& c) const;                 // Lang.cpp: what a culture's language gives its speakers
+    void languageStep();                                   // Lang.cpp: yearly, a language may divide
     void biomeStep();                                      // Biomes.cpp: infernal fires, corrupted ground, permafrost
     void eventsStep();                                     // Events.cpp: random world events
     void bigPower(Power p, int cx, int cy, int r);         // Toys.cpp: the three biome seeds, freeze, napalm, atomic, antimatter, Tsar bomb, Infinity Coin, crab bomb, zombie infection

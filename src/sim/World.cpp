@@ -7,9 +7,9 @@
 
 namespace dm {
 
-const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded", "Frozen", "Starving", "In love", "Festive", "Good dream", "Nightmare", "Confused"};
+const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded", "Frozen", "Starving", "In love", "Festive", "Good dream", "Nightmare", "Confused", "Tantrum", "Pregnant", "Soul harvested", "Caffeinated", "Possessed", "Follower"};
 const char* const kStatusHelp[ST_COUNT] = {"Takes fire damage and spreads flames. Water puts it out.", "Loses health steadily.", "Takes about a third of the damage.", "Hits twice as hard.",
-                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet.", "Locked in a block of ice: cannot move or act.", "Nearly out of food: loses health and spirits.", "Head over heels: much happier.", "Launches fireworks and celebrates.", "Slept well: a lighter mood.", "A terrible night: a much darker mood.", "Wanders aimlessly."};
+                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet.", "Locked in a block of ice: cannot move or act.", "Nearly out of food: loses health and spirits.", "Head over heels: much happier.", "Launches fireworks and celebrates.", "Slept well: a lighter mood.", "A terrible night: a much darker mood.", "Wanders aimlessly.", "Throwing a fit: lashes out at whoever is nearest.", "Expecting: slower, and a little tired.", "Its soul is being harvested: it will turn into the undead.", "Buzzing: moves faster and feels better.", "Possessed: others follow it, and it will be sacrificed.", "Follows a possessed one."};
 
 void World::hurt(Creature& v, float damage) {
     damage *= defMul(v);
@@ -605,6 +605,8 @@ void World::think(Creature& c) {
         };
         Creature* mate = nullptr;
         count(k.sight * 1.5f, mate);
+        const bool solo = near == 0 && (c.kind == K_CRAB || c.kind == K_SNAKE || c.kind == K_FROG || c.kind == K_ANT) && rng.chance(0.35f); // parthenogenesis: no partner needed
+        if (solo) near = 1;
         if (near == 0) { // alone: go looking for company instead of dying out one by one
             count(32, mate);
             if (mate) {
@@ -646,7 +648,7 @@ void World::move(Creature& c) {
     }
     float dx = c.tx - c.x, dy = c.ty - c.y, d = std::sqrt(dx * dx + dy * dy);
     if (d < 0.05f) return;
-    float sp = k.speed * mod(c, &CrMods::speed) * (1.f + gearMod(c, GF_SPEED)) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f) * (c.job == J_SOLDIER && mounted(c) ? 1.5f : 1.f);
+    float sp = k.speed * mod(c, &CrMods::speed) * (1.f + gearMod(c, GF_SPEED)) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_CAFF] ? 1.25f : 1.f) * (c.st[ST_PREGNANT] ? 0.8f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f) * (c.job == J_SOLDIER && mounted(c) ? 1.5f : 1.f);
     const uint32_t mg = c.sub ? genesOf(c) : 0;
     if (c.traits & TR_COLDBLOOD) sp *= season() > 0.75f ? 0.66f : season() > 0.2f && season() < 0.45f ? 1.15f : 1.f; // sluggish in winter, brisk in summer
     if (!k.aquatic && !k.flying && !(mg & GN_HOVER)) {
@@ -684,6 +686,7 @@ void World::step() {
     caravanStep();
     agesStep();
     biomeStep();
+    spawnersStep();
     eventsStep();
     engineStep();
     warMachines();
@@ -738,7 +741,7 @@ void World::step() {
         if (c.st[ST_CURSE]) c.food -= k.metab * 0.5f; // the cursed starve faster and do not mend
         if (((tick + c.id) & 31) == 0) { // mood
             float target = 55.f + (c.food > 0.7f ? 12.f : c.food < 0.3f ? -22.f : 0.f) + (c.sick ? -18.f : 0.f) + (c.st[ST_BURN] ? -12.f : 0.f) + (c.st[ST_CURSE] ? -14.f : 0.f) +
-                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (c.st[ST_LOVE] ? 25.f : 0.f) + (c.st[ST_FESTIVE] ? 15.f : 0.f) + (c.st[ST_DREAM] ? 12.f : 0.f) - (c.st[ST_NIGHTMARE] ? 28.f : 0.f) - (c.st[ST_STARVE] ? 18.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + joyMod(c) + traitMod(c, MOD_JOY); // realm, culture, faith and clan moods
+                           (c.st[ST_ENCHANT] ? 10.f : 0.f) + (c.st[ST_INSPIRED] ? 14.f : 0.f) + (c.st[ST_LOVE] ? 25.f : 0.f) + (c.st[ST_FESTIVE] ? 15.f : 0.f) + (c.st[ST_DREAM] ? 14.f : 0.f) - (c.st[ST_NIGHTMARE] ? 20.f : 0.f) - (c.st[ST_STARVE] ? 18.f : 0.f) + (c.st[ST_CAFF] ? 8.f : 0.f) - (c.st[ST_POSSESSED] ? 20.f : 0.f) + (tile[ti] == T_GLOW ? 8.f : 0.f) + (c.hp < mh * 0.4f ? -10.f : 0.f) + joyMod(c) + traitMod(c, MOD_JOY); // realm, culture, faith and clan moods
             c.joy = uint8_t(std::clamp(float(c.joy) + (std::clamp(target, 0.f, 100.f) - float(c.joy)) * 0.15f, 0.f, 100.f));
             traitCreatureStep(c);
         }

@@ -163,6 +163,23 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_ORC, "Orcs", 0, "Green-skinned warbands. Breed fast, hit hard, start wars, and do not live long."},
      {TL_SPAWN, K_MAGI, "Magi", 0, "A people of sorcerers in pointed hats. Their realms start with the first arcane arts and raise sorcerers in numbers."},
      {TL_POWER, P_DISCORD, "Whisper of war", ICON_FLAG, "Whisper into a realm's ear: it goes to war with its nearest neighbour, a war no peace talk can end."},
+     {TL_POWER, P_PARADOX, "Paradox seeds", ICON_STAR, "Ground where time runs wild: creatures age a year now and then just by standing on it."},
+     {TL_POWER, P_SINGULAR, "Singularity seeds", ICON_STAR, "A black swamp that teleports whoever steps in it to another singularity tile."},
+     {TL_POWER, P_LEMON, "Lemon seeds", ICON_LEAF, "Bright lemon groves that heal and restore stamina."},
+     {TL_POWER, P_ARCANE, "Arcane desert seeds", ICON_MAGIC, "Violet-flecked sand that restores mana fast."},
+     {TL_POWER, P_GOO, "Grey goo", ICON_FLASK, "A spreading goo that eats buildings, plants and ground and hurts everything in it."},
+     {TL_POWER, P_MUSH, "Mush spores", ICON_FLASK, "Spreading spores: whoever lingers has their soul harvested and rises as the undead."},
+     {TL_POWER, P_ICETOWER, "Ice tower", ICON_STAR, "A cold spire that spawns snowmen and Cold Ones now and then."},
+     {TL_POWER, P_FLAMETOWER, "Flame tower", ICON_FIRE, "A tower of living flame: fire elementals step out of it."},
+     {TL_POWER, P_ANGLETOWER, "Angle tower", ICON_HEART, "A white spire: healers come out of it and mend everyone near."},
+     {TL_POWER, P_BIOMASS, "Biomass", ICON_FLASK, "A growing mass of flesh that throws out mutants."},
+     {TL_POWER, P_PUMPKIN, "Super pumpkin", ICON_GIFT, "A giant pumpkin that hatches swarms of little ones, which blast when they die."},
+     {TL_POWER, P_HIVE, "Beehive", ICON_LEAF, "A hive of bees that pollinate the land around it."},
+     {TL_POWER, P_DESIRE, "Desire tower", ICON_MAGIC, "Everyone who comes near is lured in and dazed."},
+     {TL_POWER, P_GOLDBRAIN, "Golden brain", ICON_STAR, "Calls animals from far away."},
+     {TL_POWER, P_CORRBRAIN, "Corrupted brain", ICON_SKULL, "Drives everyone near it mad."},
+     {TL_POWER, P_REFORGE, "Reforge", ICON_COG, "Everyone under the brush has their weapon and armour reforged: a new quality, fresh from the forge."},
+     {TL_POWER, P_POSSESS, "Possess", ICON_SKULL, "One person is possessed: the village follows them, and in the end they are sacrificed."},
      {TL_POWER, P_INFERNAL, "Infernal seeds", ICON_FIRE, "Ground that lights its own fires but can never burn away. Creeps slowly outward. Terrain paint wipes it."},
      {TL_POWER, P_CORRUPT, "Corrupted seeds", ICON_SKULL, "Ground that curses and confuses whoever lingers; people who die on it rise as spectres."},
      {TL_POWER, P_PERMAFROST, "Permafrost seeds", ICON_STAR, "Ground that never thaws, whatever the season or the age; the people who live on it freeze."},
@@ -705,7 +722,7 @@ void App::uploadWorld() {
     static int tempFrame = 0;
     if (overlay == 3 && (temp.size() != n || ++tempFrame % 20 == 0)) { const uint8_t* t = w.tempPicture(); temp.assign(t, t + n); } // temperature overlay: recomputed every 20 frames
     for (size_t i = 0; i < n; ++i) {
-        bufA[i] = uint32_t(w.tile[i] | w.biome[i] << 5) | uint32_t(w.elev[i]) << 8 | uint32_t(overlay == 3 && !temp.empty() ? temp[i] : w.veg[i]) << 16 | (w.fire[i] ? 0xFF000000u : 0u);
+        bufA[i] = uint32_t(w.tile[i] | (w.biome[i] & 7) << 5) | uint32_t(w.elev[i]) << 8 | uint32_t(overlay == 3 && !temp.empty() ? temp[i] : w.veg[i]) << 16 | ((w.fire[i] ? 0x80u : 0u) | (w.biome[i] >> 3 & 1u)) << 24; // fire is the alpha's top bit, the biome's fourth bit its lowest
         bufB[i] = uint32_t(w.own[i]) | uint32_t(w.bld[i]) << 16 | (w.road[i] ? (w.road[i] == kRoadPaved ? 0xFF000000u : 0x80000000u) : 0u);
     }
     const size_t nv = std::min<size_t>(w.villages.size(), 65535);
@@ -934,6 +951,7 @@ static float buildingScale(uint8_t b, const std::string& nm) {
         case B_WELL: case B_DUMMY: case B_BONFIRE: case B_RUIN: case B_WRECK: return 1.1f;
         default: break;
     }
+    if (isSpawner(b)) return 1.7f;
     if (isSky(b)) return (b == B_SKYSCRAPER || b == B_LAUNCHPAD || b == B_CATHEDRAL) ? 2.2f : 1.8f;
     if (b >= B_ADV0 && b < B_ADV_END) return 1.6f;
     return 1.f; // walls, gates, scaffolds, mounds, nests, infirmaries
@@ -956,9 +974,9 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
             const ImVec2 a = toScreen(float(x), float(y));
             ImVec2 c(a.x + z * 0.5f, a.y + z * 0.5f);
             if (pixelArt && w.biome[i] && !w.bld[i] && z >= 8 && n < 0.3f && w.tile[i] != T_FOREST) { // biome decorations: acacias, jungle trees, crystals, lollipops
-                static const char* bn[] = {"", "b_bio_savanna", "b_bio_jungle", "b_bio_crystal", "", "b_bio_infernal", "b_bio_corrupted", "b_bio_permafrost"};
+                static const char* bn[] = {"", "b_bio_savanna", "b_bio_jungle", "b_bio_crystal", "", "b_bio_infernal", "b_bio_corrupted", "b_bio_permafrost", "b_bio_paradox", "b_bio_singularity", "b_bio_lemon", "b_bio_arcane", "b_bio_goo", "b_bio_mush", "", ""};
                 const int bm = w.biome[i];
-                const std::string nm = bm == 4 ? std::string("b_bio_candy_") + std::to_string(int(n * 10.f) % 3) : std::string(bn[bm & 7]);
+                const std::string nm = bm == 4 ? std::string("b_bio_candy_") + std::to_string(int(n * 10.f) % 3) : std::string(bn[bm & 15]);
                 PixelBuildings::instance().draw(dl, nm, {c.x + (n2 - 0.5f) * z * 0.4f, c.y + z * 0.45f}, z * (bm == 2 ? 1.2f : 1.f), IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);
             }
             if (pixelArt && w.ore[i] && !w.bld[i] && z >= 5) { // an ore deposit glinting on the hill
@@ -1025,7 +1043,8 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_MOUND3: nm = "b_mound3"; break;
                         case B_NEST: nm = "b_nest"; break;
                         default:
-                            if (isSky(b)) { // skyline works (Skyline.cpp): a second frame flips for smoke, flame, beams and blinking lights
+                            if (isSpawner(b)) nm = std::string("b_sp_") + kSpawners[b - B_SP0].sprite; // spawner and desire buildings (Spawners.cpp)
+                            else if (isSky(b)) { // skyline works (Skyline.cpp): a second frame flips for smoke, flame, beams and blinking lights
                                 const SkyDef& sd = kSky[b - B_SKY0];
                                 nm = std::string("b_sky_") + sd.sprite;
                                 if (pkey != "human") nm += "__" + pkey; // the people's own stone and timber
@@ -1399,6 +1418,12 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_SLEEP: dl->AddText(ImGui::GetFont(), r * 2.2f, {x - r * 0.6f, y - r * 1.2f - std::sin(time * 2.f) * r * 0.3f}, IM_COL32(200, 220, 255, a), "z"); break;
             case ST_SILENCE: px::disc(dl, {x, y}, r, IM_COL32(210, 210, 224, a)), px::line(dl, {x - r, y + r}, {x + r, y - r}, IM_COL32(220, 60, 60, a), std::max(1.5f, r * 0.3f)); break;
             case ST_SPELLREC: case ST_ACTREC: break; // timers only: no mark over the head
+            case ST_TANTRUM: px::tri(dl, {x - r, y + r}, {x + r, y + r}, {x, y - r}, IM_COL32(255, 90, 60, a)), px::disc(dl, {x, y + r * 0.25f}, r * 0.22f, IM_COL32(255, 255, 255, a)); break;
+            case ST_PREGNANT: px::disc(dl, {x, y}, r, IM_COL32(255, 200, 220, a)), px::disc(dl, {x, y}, r * 0.4f, IM_COL32(255, 150, 190, a)); break;
+            case ST_SOUL: px::ring(dl, {x, y}, r, IM_COL32(120, 255, 170, a), 0, 1.6f), px::disc(dl, {x, y + std::sin(time * 4.f) * r * 0.3f}, r * 0.4f, IM_COL32(200, 255, 220, a)); break;
+            case ST_CAFF: px::ngon(dl, {x, y}, r, IM_COL32(150, 90, 40, a), 5), px::disc(dl, {x, y}, r * 0.4f, IM_COL32(60, 30, 10, a)); break;
+            case ST_POSSESSED: px::disc(dl, {x, y}, r, IM_COL32(80, 20, 100, a)), px::disc(dl, {x, y}, r * 0.5f, IM_COL32(255, 60, 255, a)); break;
+            case ST_FOLLOWER: px::ring(dl, {x, y}, r, IM_COL32(180, 90, 220, a), 0, 1.4f); break;
             case ST_FROZEN: { const ImVec2 q_[4] = {{x, y - r * 1.1f}, {x + r * 0.8f, y}, {x, y + r * 1.1f}, {x - r * 0.8f, y}}; px::poly(dl, q_, 4, IM_COL32(190, 235, 255, a)); px::line(dl, {x, y - r}, {x, y + r}, IM_COL32(255, 255, 255, a), std::max(1.f, r * 0.2f)); } break;
             case ST_STARVE: px::disc(dl, {x, y}, r, IM_COL32(150, 130, 100, a)), px::disc(dl, {x, y}, r * 0.45f, IM_COL32(40, 30, 20, a)); break;
             case ST_LOVE: px::disc(dl, {x - r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::disc(dl, {x + r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::tri(dl, {x - r, y}, {x + r, y}, {x, y + r * 1.1f}, IM_COL32(240, 80, 120, a)); break;
@@ -2308,6 +2333,7 @@ void App::drawUi() {
         if (c.bound) ImGui::TextColored(ImVec4(0.7f, 0.6f, 1.f, 1.f), ICON_LINK "  Bound to %s", c.bound <= w.kingdoms.size() ? w.kingdoms[c.bound - 1].name.c_str() : "a realm");
         if (c.fam && c.fam <= w.families.size()) ImGui::TextDisabled("House %s%s", w.families[c.fam - 1].name.c_str(), w.families[c.fam - 1].clan ? " (clan)" : "");
         if (c.relic && c.relic <= w.relics.size()) ImGui::TextColored(ImVec4(0.99f, 0.82f, 0.25f, 1), ICON_STAR "  Wields %s", w.relics[c.relic - 1].c_str());
+        if (isFolk(c.kind) && (c.calling || c.mana < 100)) ImGui::TextDisabled("Mana %d / 100", c.mana), ImGui::SetItemTooltip("Spells cost mana. It returns slowly, faster in a village with a well and on arcane desert.");
         for (int sidx = 0; sidx < ST_COUNT; ++sidx)
             if (c.st[sidx]) {
                 ImGui::TextColored(ImVec4(1.f, 0.82f, 0.4f, 1.f), "%s", kStatusNames[sidx]);
@@ -2415,6 +2441,7 @@ void App::drawUi() {
             }
         }
         if (v->culture && v->culture <= w.cultures.size()) ImGui::TextDisabled(ICON_FLAG "  %s culture%s", w.cultures[v->culture - 1].name.c_str(), v->festival ? "  (festival)" : "");
+        if (v->culture && v->culture <= w.cultures.size()) ImGui::TextDisabled("      Language: %s", langName(w.cultures[v->culture - 1].lang)), ImGui::SetItemTooltip("%s", langHelp(w.cultures[v->culture - 1].lang));
         if (v->faith && v->faith <= w.religions.size()) ImGui::TextDisabled(ICON_STAR "  %s", w.religions[v->faith - 1].name.c_str());
         ImGui::Text("Loyalty");
         ImGui::ProgressBar(clamp01(v->loyalty / 100.f), {-1, 0}, v->loyalty < 25.f ? "restless" : v->loyalty < 50.f ? "uneasy" : "loyal");

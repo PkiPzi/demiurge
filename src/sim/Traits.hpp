@@ -165,6 +165,8 @@ struct TraitInfo {
     X(DIPLOMATS, "Diplomat Clan", "Smooth tongues: loyal villages and silver-tongued children.", CAT_HARMONY, R_UNCOMMON, G_NONE, {MOD_LOYAL, 0.3f}, {MOD_JOY, 2.f}) \
     X(LUCKY, "Lucky Clan", "Fortune follows the bloodline: kin heal fast and are born lucky.", CAT_FATE, R_RARE, G_NONE, {MOD_HEAL, 0.2f}, {MOD_FOOD, 0.1f}) \
     X(GIANTS, "Giant-Blooded", "Towering kin, born giants, who hit harder.", CAT_KIN, R_RARE, G_NONE, {MOD_DMG, 0.1f}) \
+    X(DEATHBOUND, "Deathbound Clan", "Their chief judges any kin who sides with an enemy kingdom, and kills them (wiki: Deathbound).", CAT_WARFARE, R_RARE, G_NONE, {MOD_DEF, 0.02f}) \
+    X(BLOODPACT, "Blood Pact Clan", "Kin who side with an enemy kingdom are banished from the clan (wiki: Blood Pact).", CAT_HARMONY, R_UNCOMMON, G_NONE, {MOD_LOYAL, 0.05f}) \
     X(HEROLINE, "Hero Line", "A line of legends: stronger, tougher and happier than their neighbours.", CAT_FATE, R_EPIC, G_NONE, {MOD_DMG, 0.12f}, {MOD_DEF, 0.08f}, {MOD_JOY, 2.f})
 
 #define FAITH_TRAITS(X) \

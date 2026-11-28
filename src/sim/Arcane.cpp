@@ -46,6 +46,7 @@ void World::runeStrike(Creature& att, Creature& def, float dmg) {
             case RU_FROST:
                 if (rng.chance(0.5f)) def.st[ST_CURSE] = std::max<uint16_t>(def.st[ST_CURSE], 150), addFx(FX_FROST, def.x, def.y, 0.8f);
                 if (rng.chance(0.1f)) def.st[ST_STUN] = std::max<uint16_t>(def.st[ST_STUN], 24);
+                if (rng.chance(0.2f)) def.st[ST_FROZEN] = std::max<uint16_t>(def.st[ST_FROZEN], 90); // ice freezes (wiki: Ice weapons)
                 break;
             case RU_VAMP: att.hp = std::min(maxHp(att), att.hp + dmg * 0.25f); break;
             case RU_WARD: if (rng.chance(0.12f)) att.st[ST_SHIELD] = std::max<uint16_t>(att.st[ST_SHIELD], 90); break;

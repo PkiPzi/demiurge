@@ -139,7 +139,7 @@ float World::gearMod(const Creature& c, int fx) const {
 float World::guardOf(const Creature& c) const { return std::min(0.85f, armorGuard(c.armor, c.aq) * condMul(c, SL_ARMOR) + gearMod(c, GF_GUARD)); }
 
 void World::wearItem(Creature& c, int slot, int amount) {
-    if (!itemOf(c, slot)) return;
+    if (!itemOf(c, slot) || qualOf(c, slot) >= Q_LEGEND) return; // legendary items are eternal: they never wear (wiki: Eternal)
     uint8_t& w = c.wear[slot];
     w = uint8_t(std::min(100, int(w) + amount));
     if (w < 100) return;

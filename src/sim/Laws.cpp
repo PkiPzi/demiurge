@@ -23,6 +23,7 @@ const LawDef kLaws[] = {
     {"rebellions", "Diplomacy", "Rebellions", "Villages with low loyalty break away. Needs diplomacy.", &Rules::rebellions},
     {"bordertheft", "Diplomacy", "Border theft", "Strong villages creep their borders over weaker neighbours.", &Rules::borderTheft},
     // World and civilisation (Extras.hpp)
+    {"angryvillagers", "Diplomacy", "Angry villagers", "When off, soldiers ignore the enemy's civilians and only fight soldiers.", &Rules::angryVillagers},
     {"events", "World", "World events", "Now and then something rises or arrives: bandits, a dragon, a wild mage, a necromancer, snowmen, aliens, demons, moon horrors, madness, a meteorite.", &Rules::events},
     {"ages", "Weather", "World ages", "The world passes through ages: Hope, Sun, Chaos, Despair, Tears, Ash, Wonders, Moon. Each changes the heat, the weather, the harvests and what rises from the earth.", &Rules::ages},
     {"weather", "Weather", "Seasons and weather", "Heat waves, cold snaps, storm fronts and auroras roll in with the seasons; autumn brings a harvest.", &Rules::weather},
@@ -290,7 +291,7 @@ void World::mintOutlaws() {
     }
 }
 
-const char* const kPlotNames[PL_COUNT] = {"Alliance", "War", "Peace talks"};
+const char* const kPlotNames[PL_COUNT] = {"Alliance", "War", "Peace talks", "Break pact"};
 
 bool World::startPlot(PlotType type, uint16_t kingdom, uint16_t target) {
     Kingdom& k = kingdoms[kingdom - 1];
@@ -301,7 +302,7 @@ bool World::startPlot(PlotType type, uint16_t kingdom, uint16_t target) {
     p.type = type, p.kingdom = kingdom, p.target = target, p.plotter = k.king, p.start = tick;
     plots.push_back(p);
     const std::string& other = kingdoms[target - 1].name;
-    addLog(k.kingName + " of " + k.name + (type == PL_ALLIANCE ? " plots an alliance with " : type == PL_WAR ? " plots war on " : " seeks peace talks with ") + other, 0, 0);
+    addLog(k.kingName + " of " + k.name + (type == PL_ALLIANCE ? " plots an alliance with " : type == PL_WAR ? " plots war on " : type == PL_BREAK ? " plots to break its pact with " : " seeks peace talks with ") + other, 0, 0);
     return true;
 }
 
@@ -311,7 +312,7 @@ void World::plotsStep() {
         Kingdom& k = kingdoms[p.kingdom - 1];
         Kingdom& o = kingdoms[p.target - 1];
         const bool war = atWar(k.id, o.id);
-        const bool fails = !k.alive || !o.alive || !k.king || k.king != p.plotter || (p.type == PL_PEACE ? !war : war) || (p.type == PL_ALLIANCE && (allied(k.id, o.id) || k.allies.size() >= 2 || o.allies.size() >= 2));
+        const bool fails = (p.type == PL_BREAK && !allied(k.id, o.id)) || !k.alive || !o.alive || !k.king || k.king != p.plotter || (p.type == PL_PEACE ? !war : p.type == PL_BREAK ? war : war) || (p.type == PL_ALLIANCE && (allied(k.id, o.id) || k.allies.size() >= 2 || o.allies.size() >= 2));
         if (fails) {
             plots.erase(plots.begin() + long(i));
             continue;
@@ -319,7 +320,8 @@ void World::plotsStep() {
         p.progress += 6.f + float(k.dip) / 20.f; // a silver-tongued ruler plots faster
         if (p.progress < 60.f) continue;
         const std::string a = k.name, b = o.name;
-        if (p.type == PL_ALLIANCE) setAlly(k.id, o.id, true), addLog(a + " and " + b + " swore " + pactName(k.id, o.id) + ", long in the making", 0, 0);
+        if (p.type == PL_BREAK) setAlly(k.id, o.id, false), addLog(a + " broke " + pactName(k.id, o.id) + " with " + b + ", as plotted", 0, 0);
+        else if (p.type == PL_ALLIANCE) setAlly(k.id, o.id, true), addLog(a + " and " + b + " swore " + pactName(k.id, o.id) + ", long in the making", 0, 0);
         else if (p.type == PL_WAR) {
             setWar(k.id, o.id, true);
             addLog(a + " declared war on " + b + ", as plotted", 0, 0);
@@ -337,6 +339,17 @@ void World::plotsStep() {
         plots.erase(plots.begin() + long(i));
     }
     if (!rules.diplomacy || !rules.plots) return;
+    { // Destroy Alliance (wiki): the strongest or second strongest realm in a pact may plot to break it
+        uint16_t first = 0, second = 0;
+        for (const Kingdom& q : kingdoms) {
+            if (!q.alive) continue;
+            if (!first || strength(q.id) > strength(first)) second = first, first = q.id;
+            else if (!second || strength(q.id) > strength(second)) second = q.id;
+        }
+        for (uint16_t id : {first, second})
+            if (id && kingdoms[id - 1].king && !kingdoms[id - 1].allies.empty() && kingdoms[id - 1].wars.empty() && rng.chance(0.02f))
+                startPlot(PL_BREAK, id, kingdoms[id - 1].allies[size_t(rng.below(int(kingdoms[id - 1].allies.size())))]);
+    }
     for (auto& k : kingdoms) { // wars that have dragged on turn rulers toward the table
         if (!k.alive || !k.king) continue;
         for (uint16_t o : k.wars)

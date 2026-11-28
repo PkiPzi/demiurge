@@ -170,3 +170,24 @@ def _(c): c.disc(7.5, 7.5, 6.6, 'Y'); c.disc(7.5, 7.5, 5.4, 'y'); ring(c, 4.6, 7
 def _(c): c.rect(4, 6, 11, 10, 'r'); c.rect(5, 5, 10, 5, 'r'); c.p(5, 4, 'W'); c.p(10, 4, 'W'); c.rect(1, 4, 3, 7, 'r'); c.rect(12, 4, 14, 7, 'r'); c.line(3, 11, 1, 13, 'r'); c.line(5, 11, 4, 14, 'r'); c.line(10, 11, 11, 14, 'r'); c.line(12, 11, 14, 13, 'r'); c.p(7, 7, 'k'); c.p(8, 7, 'k')
 @tool('zombie_infection')
 def _(c): c.disc(8, 6, 5, 'v'); c.disc(8, 6, 3.6, 'V'); c.rect(5, 5, 6, 6, 'k'); c.rect(9, 5, 10, 6, 'k'); c.rect(6, 9, 10, 9, 'k'); c.line(7, 9, 7, 10, 'W'); c.line(9, 9, 9, 10, 'W'); c.rect(4, 11, 11, 15, 'V'); c.rect(2, 11, 3, 13, 'v'); c.rect(12, 11, 13, 13, 'v')
+
+from pixel_buildings import BART as _BART
+for _tool, _sp in (('ice_tower', 'ice'), ('flame_tower', 'flame'), ('angle_tower', 'angle'), ('biomass', 'biomass'), ('super_pumpkin', 'pumpkin'), ('beehive', 'hive'),
+                   ('desire_tower', 'desire'), ('golden_brain', 'goldbrain'), ('corrupted_brain', 'corrbrain')):
+    pixel_icons.icon(_tool, _BART['b_sp_' + _sp])
+@tool('reforge')
+def _(c): c.rect(2, 9, 13, 11, 'g'); c.rect(4, 11, 11, 14, 'h'); c.rect(3, 14, 12, 15, 'e'); c.rect(9, 2, 10, 8, 'o'); c.rect(7, 1, 12, 3, 'M'); c.p(5, 7, 'F'); c.p(4, 5, 'y'); c.p(6, 4, 'F'); c.p(12, 6, 'f')
+@tool('possess')
+def _(c): c.disc(8, 7, 5.5, 'P'); c.disc(8, 7, 4, 'p'); c.rect(5, 6, 6, 7, 'r'); c.rect(9, 6, 10, 7, 'r'); c.rect(6, 10, 10, 10, 'k'); c.line(2, 14, 5, 12, 'p'); c.line(13, 14, 10, 12, 'p'); c.p(8, 1, 'P'); c.p(3, 3, 'p'); c.p(13, 3, 'p')
+@tool('paradox_seeds')
+def _(c): c.rect(3, 1, 12, 2, 'W'); c.rect(3, 13, 12, 14, 'W'); tri(c, [(3, 2), (12, 2), (8, 7)], 'y'); tri(c, [(3, 13), (12, 13), (8, 8)], 'p'); c.rect(8, 7, 8, 8, 'F')
+@tool('singularity_seeds')
+def _(c): c.disc(8, 8, 6.5, 'k'); c.disc(8, 8, 4.5, 'Z'); c.disc(8, 8, 2.6, 'k'); c.p(8, 8, 'z'); ring(c, 8, 8, 6, 'z', 1)
+@tool('lemon_seeds')
+def _(c): c.disc(7.5, 8, 5.5, 'y'); c.disc(7.5, 8, 4.2, 'F'); c.rect(7, 1, 8, 3, 'V'); tri(c, [(8, 2), (13, 1), (10, 4)], 'v'); c.p(5, 6, 'W'); c.p(6, 5, 'W')
+@tool('arcane_desert_seeds')
+def _(c): c.rect(0, 11, 15, 15, 's'); c.rect(0, 11, 15, 11, 'S'); tri(c, [(8, 1), (4, 11), (12, 11)], 'p'); tri(c, [(8, 3), (6, 11), (10, 11)], 'P'); c.p(8, 5, 'z'); c.p(3, 8, 'p'); c.p(13, 8, 'p')
+@tool('grey_goo')
+def _(c): c.disc(8, 9, 6, 'h'); c.disc(5, 6, 3, 'g'); c.disc(11, 7, 3, 'g'); c.disc(8, 10, 3.5, 'g'); c.p(6, 8, 'k'); c.p(10, 8, 'k'); c.rect(7, 12, 9, 12, 'k'); c.p(3, 14, 'h'); c.p(13, 14, 'h')
+@tool('mush_spores')
+def _(c): c.rect(4, 3, 11, 7, 'r'); c.rect(5, 2, 10, 2, 'r'); c.p(6, 4, 'W'); c.p(9, 5, 'W'); c.p(8, 3, 'W'); c.rect(6, 8, 9, 13, 'n'); c.p(2, 10, 'F'); c.p(13, 11, 'F'); c.p(3, 14, 'f'); c.p(12, 14, 'f')

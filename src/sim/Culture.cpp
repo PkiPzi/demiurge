@@ -56,6 +56,7 @@ uint16_t World::newCulture(uint8_t kind, uint16_t parent) {
         shiftOne(t, rng, -1), shiftOne(t, rng, -1);
         c.traits = rollTraits(TS_CULTURE, 2 + rng.below(3));
     }
+    c.lang = parent && parent <= cultures.size() && rng.chance(0.6f) ? cultures[parent - 1].lang : uint8_t(rng.below(9));
     c.eras.push_back(t), c.eraFrom.push_back(0);
     static const char* suffix[] = {"ish", "ic", "an", "ene", "ar", "ite"};
     for (int tries = 0; tries < 12; ++tries) {

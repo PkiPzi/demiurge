@@ -145,6 +145,7 @@ Mods World::villageMods(const Village& v) const {
             fx += c;
         }
     fx += loreMods(v); // the village's motto and innovations (Mottos.cpp)
+    if (v.culture && v.culture <= cultures.size()) fx += langMods(cultures[v.culture - 1]); // its language's gift (Lang.cpp)
     return fx;
 }
 

@@ -953,7 +953,7 @@ void World::stepCiv() {
     if (tick % (YEAR / 2) == 0) diplomacy(), plotsStep();
     if (rules.diplomacy && rules.borderTheft && tick % (YEAR / 2) == 0) stealBorders();
     if (tick % (YEAR / 4) == 0) trade();
-    if (tick % YEAR == 0) yearlyRecords(), researchAll();
+    if (tick % YEAR == 0) yearlyRecords(), researchAll(), clanJudge(), languageStep();
     cultureStep();
     if (log.size() > 400) log.erase(log.begin(), log.begin() + 200);
 }
@@ -1030,7 +1030,7 @@ void World::thinkFolk(Creature& c) {
         float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
         if (o.dead || d >= bd) return;
         if (isFolk(o.kind)) {
-            if (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o))) || (rules.raceWars && o.kind != c.kind)) bd = d, foe = &o; // race wars: other peoples are enemies on sight
+            if (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o)) && (rules.angryVillagers || o.job == J_SOLDIER)) || (rules.raceWars && o.kind != c.kind)) bd = d, foe = &o; // race wars: other peoples are enemies on sight
         } else if (o.bound) {
             if (wars && o.bound != mine && atWar(mine, o.bound)) bd = d, foe = &o; // an enemy realm's bound guardians and spectres
         } else if (!rules.peacefulMonsters && (kinds[o.kind].prey >> c.kind & 1) && d < (c.relic ? 45.f : 16.f)) bd = d, foe = &o; // a named hero rides out far after monsters
@@ -1070,7 +1070,7 @@ void World::thinkFolk(Creature& c) {
                 const int tier = itemTier(c.weapon);
                 forNear(foe->x, foe->y, 2.5f, [&](Creature& o) {
                     if (&o == foe || o.dead || extra <= 0) return;
-                    const bool enemy = isFolk(o.kind) ? (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o)))) : (kinds[o.kind].prey >> c.kind & 1) != 0;
+                    const bool enemy = isFolk(o.kind) ? (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o)) && (rules.angryVillagers || o.job == J_SOLDIER))) : (kinds[o.kind].prey >> c.kind & 1) != 0;
                     if (!enemy) return;
                     --extra, o.hp -= dmg * 0.5f;
                     if (tier >= 1) o.st[ST_BURN] = std::max<uint16_t>(o.st[ST_BURN], 120);
@@ -1086,7 +1086,7 @@ void World::thinkFolk(Creature& c) {
                     int extra = tier - 1;
                     forNear(foe->x, foe->y, 3.f, [&](Creature& o) {
                         if (&o == foe || o.dead || extra <= 0) return;
-                        const bool enemy = isFolk(o.kind) ? (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o)))) : (kinds[o.kind].prey >> c.kind & 1) != 0;
+                        const bool enemy = isFolk(o.kind) ? (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o)) && (rules.angryVillagers || o.job == J_SOLDIER))) : (kinds[o.kind].prey >> c.kind & 1) != 0;
                         if (enemy) --extra, o.hp -= dmg * 0.6f;
                     });
                 }

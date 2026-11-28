@@ -20,10 +20,10 @@ void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
     const int doc = c.weapon ? itemDoctrine(c.weapon) : -1, wtier = c.weapon ? itemTier(c.weapon) : 0;
     const int sl = sorcLevel(c); // a line bred for sorcery casts without a staff, harder and more often
     const float power = (1.f + 0.1f * float(kingdoms[mine - 1].age) + 0.08f * float(kingdoms[mine - 1].arcana)) * (1.f + 0.12f * float(sl));
-    auto enemyOf = [&](const Creature& o) { return !o.dead && (isFolk(o.kind) ? (o.st[ST_OUTLAW] || atWar(mine, kingdomOf(o))) : (kinds[o.kind].prey >> c.kind & 1) != 0); };
+    auto enemyOf = [&](const Creature& o) { return !o.dead && (isFolk(o.kind) ? (o.st[ST_OUTLAW] || (atWar(mine, kingdomOf(o)) && (rules.angryVillagers || o.job == J_SOLDIER))) : (kinds[o.kind].prey >> c.kind & 1) != 0); };
     // --- spells: a sorcerer's staff or blade; a third of the time a spell comes before the blow ---------------------------------------------------------
     const int bredTier = sl >= 7 ? 3 : sl >= 5 ? 2 : sl >= 3 ? 1 : 0;
-    if ((doc == DO_ARCANE || sl >= 1) && !c.st[ST_SILENCE] && !c.st[ST_SPELLREC] && rng.chance(0.33f + 0.03f * float(sl))) {
+    if ((doc == DO_ARCANE || sl >= 1) && !c.st[ST_SILENCE] && !c.st[ST_SPELLREC] && c.mana >= 10 && rng.chance(0.33f + 0.03f * float(sl))) {
         const int tier = std::max(doc == DO_ARCANE ? itemTier(c.weapon) : 0, bredTier);
         int pool[CS_COUNT], n = 0;
         pool[n++] = CS_FIRE, pool[n++] = CS_SHIELD;
@@ -87,6 +87,7 @@ void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
             }
         }
         if (done) {
+            c.mana = uint8_t(std::max(0, int(c.mana) - 10)); // a spell costs mana
             c.st[ST_SPELLREC] = uint16_t(150 - 8 * sl);
             addFx(FX_CAST, c.x, c.y, float(kCastBase + sp));
             return;
