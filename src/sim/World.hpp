@@ -68,7 +68,7 @@ extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
 enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_SING, ST_SURPRISED, ST_ONGUARD,
-    ST_W1A, ST_W1B, ST_W2A, ST_W2B, ST_W3A, ST_W3B, ST_W4A, ST_W4B, ST_W5A, ST_W5B, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
+    ST_W1A, ST_W1B, ST_W2A, ST_W2B, ST_SUSPICIOUS, ST_PAIDTAX, ST_W4A, ST_W4B, ST_W5A, ST_W5B, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
     ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
@@ -307,6 +307,8 @@ struct Village {
     std::string name;
     int64_t founded = 0, lastBirth = 0, lastSettle = 0, lastMigrant = 0;
     float loyalty = 70;   // 0..100: below about 25 the village may break away
+    float money = 10;     // treasury in coins (Economy.cpp): taxes, markets, mines and caravans fill it; crafting, mending, walls and army pay drain it; saved
+    float mat[4] = {};    // leather, bones, dragon scales, gems in store (MT_LEATHER-1 ..); saved
     float rare = 0;       // value of rare metals in store: better odds of fine kit (spent as it is forged)
     uint16_t metal[4] = {0, 0, 0, 0}; // gold, silver, mythril and adamantine mined here, ever
     float arms = 0;       // forged from stone and wood in towns and mining villages; 0..60
@@ -830,6 +832,17 @@ struct World {
     void gearPower(int p, int cx, int cy, int r);          // loot drop, relic rain, full kit
     void giveRandomKit(Creature& c);                       // loot rain: all six slots
     bool gearValid() const;
+    // Coins, materials, item modifiers and thieves (Economy.cpp)
+    uint16_t itemSeed(int q);                              // a fresh item seed: name bits, no material, and one in fifty non-legendary items cursed
+    float econDmgMul(const Creature& c) const;             // cursed weapon +25%, bone weapon +8%
+    float econMood(const Creature& c) const;               // paid taxes (-5, -10 under high tax) and the weight of a cursed item (-10)
+    void modStrike(Creature& att, Creature& def);          // Flame, Ice, Slowness and Stun weapons
+    void econYear();                                       // taxes, markets, mines, army pay, desperate thieves; yearly
+    void econKill(const Creature& dead);                   // animals and dragons near a village yield leather, bones, scales and gems; a slain thief is chronicled
+    bool thiefFlee(Creature& c);                           // a suspicious thief runs from soldiers (thinkFolk)
+    void stealFrom(Creature& thief, Village& v, float coin, float food); // the theft itself: coin and food leave the stores, the thief turns suspicious
+    float realmMoney(uint16_t kingdomId) const;            // the sum of its villages' treasuries
+    void powersW3Reforge(int cx, int cy, int r, int rolls);
     bool placeShop(Village& v) { return place(v, Bld(B_WORKSHOP)); }
     bool canUse(const Creature& c, int item) const;
     // Adventure layer (Adventure.cpp): ruins and dungeons, hero parties and quest boards, the Hall of Heroes, mysteries

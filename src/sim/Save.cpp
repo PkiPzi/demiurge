@@ -65,7 +65,7 @@ static bool archive(World& w, Archive& a) {
         a.pod(v.id), a.pod(v.kingdom), a.pod(v.kind), a.pod(v.alive), a.pod(v.planned), a.pod(v.overseas), a.pod(v.tier), a.pod(v.x), a.pod(v.y);
         a.pod(v.pop), a.pod(v.adults), a.pod(v.houses), a.pod(v.farms), a.pod(v.food), a.pod(v.wood), a.pod(v.stone);
         a.str(v.name), a.pod(v.founded), a.pod(v.lastBirth), a.pod(v.lastSettle), a.pod(v.lastMigrant), a.pod(v.loyalty), a.pod(v.books), a.pod(v.arms);
-        a.pod(v.culture), a.pod(v.faith), a.pod(v.motto), a.pod(v.mottoTier), a.pod(v.inno), a.pod(v.festival), a.pod(v.rare), a.pod(v.metal), a.pod(v.parent), a.pod(v.attack), a.pod(v.captor), a.pod(v.capture), a.vec(v.blds), a.vec(v.dist), a.pod(v.distTick);
+        a.pod(v.culture), a.pod(v.faith), a.pod(v.motto), a.pod(v.mottoTier), a.pod(v.inno), a.pod(v.festival), a.pod(v.rare), a.pod(v.money), a.pod(v.mat), a.pod(v.alert), a.pod(v.metal), a.pod(v.parent), a.pod(v.attack), a.pod(v.captor), a.pod(v.capture), a.vec(v.blds), a.vec(v.dist), a.pod(v.distTick);
     });
     a.each(w.kingdoms, [&](Kingdom& k) {
         a.pod(k.id), a.pod(k.kind), a.pod(k.alive), a.pod(k.r), a.pod(k.g), a.pod(k.b);

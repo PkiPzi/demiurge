@@ -79,10 +79,10 @@ std::string gearLabel(int slot, int item, int q, uint16_t seed, int rune) {
     const std::string base = kNames[slot - 2][item - 1];
     if (q >= Q_LEGEND) {
         const uint32_t h = uint32_t(seed) * 2654435761u + uint32_t(slot) * 977u;
-        return std::string(kPre[(h >> 6) % 12]) + kPost[slot - 2][(h >> 14) % 5] + " (" + base + ")";
+        return std::string(kPre[(h >> 6) % 12]) + kPost[slot - 2][(h >> 14) % 5] + " (" + base + ")" + itemTags(slot, q, seed);
     }
     static const char* qn[] = {"", "fine ", "rare ", "epic "};
-    return std::string(qn[std::clamp(q, 0, 3)]) + base;
+    return std::string(qn[std::clamp(q, 0, 3)]) + base + itemTags(slot, q, seed);
 }
 
 float gearMag(int slot, int item, int q, int fx) {
@@ -129,17 +129,26 @@ std::string gearEffectText(int slot, int item, int q) {
 float World::gearMod(const Creature& c, int fx) const {
     uint32_t any;
     std::memcpy(&any, c.gear, 4);
-    if (!any || !isFolk(c.kind)) return 0.f;
+    if ((!any && !c.armor) || !isFolk(c.kind)) return 0.f;
     float m = 0.f;
-    for (int s = 0; s < EXTRA_SLOTS; ++s)
-        if (c.gear[s]) m += gearMag(s + 2, c.gear[s], c.gq[s], fx) * condMul(c, s + 2);
+    if (any)
+        for (int s = 0; s < EXTRA_SLOTS; ++s)
+            if (c.gear[s]) m += gearMag(s + 2, c.gear[s], c.gq[s], fx) * condMul(c, s + 2) * (s + 2 == SL_RING && itemMat(c.gseed[s]) == MT_GEM ? 1.25f : 1.f); // gem rings
+    if (c.armor) { // dragon-scale armour shrugs off fire, leather is light on the feet
+        const int mt = itemMat(c.aseed);
+        if (mt == MT_SCALES && fx == GF_RESBURN) m += 0.5f * condMul(c, SL_ARMOR);
+        if (mt == MT_LEATHER && fx == GF_SPEED) m += 0.04f;
+    }
     return m;
 }
 
-float World::guardOf(const Creature& c) const { return std::min(0.85f, armorGuard(c.armor, c.aq) * condMul(c, SL_ARMOR) + gearMod(c, GF_GUARD)); }
+float World::guardOf(const Creature& c) const {
+    const int mt = c.armor ? itemMat(c.aseed) : 0;
+    return std::min(0.85f, (armorGuard(c.armor, c.aq) + (mt == MT_SCALES ? 0.10f : mt == MT_LEATHER ? 0.04f : 0.f)) * condMul(c, SL_ARMOR) + gearMod(c, GF_GUARD));
+}
 
 void World::wearItem(Creature& c, int slot, int amount) {
-    if (!itemOf(c, slot) || qualOf(c, slot) >= Q_LEGEND) return; // legendary items are eternal: they never wear (wiki: Eternal)
+    if (!itemOf(c, slot) || qualOf(c, slot) >= Q_LEGEND || itemModOf(slot, qualOf(c, slot), seedOf(c, slot)) == IM_ETERNAL) return; // legendary items (and Eternal ones) never wear (wiki: Eternal)
     uint8_t& w = c.wear[slot];
     w = uint8_t(std::min(100, int(w) + amount));
     if (w < 100) return;
@@ -216,6 +225,10 @@ void World::gearOnDeath(Creature& c) {
         const int item = itemOf(c, s), q = qualOf(c, s);
         if (!item) continue;
         const uint16_t seed = seedOf(c, s);
+        if (itemCursed(seed)) { // a curse cannot be dropped: it goes to the grave with its bearer
+            noteEvent(s, item, q, seed, "Lost with " + nameOf(c) + ", curse and all", 3, 0);
+            continue;
+        }
         const bool great = q >= Q_EPIC && c.village;
         if (s >= SL_HELM && great && heirlooms.size() < 80) {
             heirlooms.push_back({c.village, uint8_t(item), uint8_t(q), uint8_t(s), seed});
@@ -265,11 +278,15 @@ void World::craftWork(Creature& c, Village& v) {
     if (!g.started) { // pay for the materials when the work begins
         const Cost k = craftCost(o.slot, o.item);
         const float wood = std::min(v.wood, k.wood), stone = k.stone + 1.5f * (k.wood - wood); // a village short of timber pays the rest in stone
-        if (v.stone < stone + 15.f || v.rare < k.rare) { // cannot afford it now: put it back
+        const float coin = 1.5f + 1.5f * float(itemTier(o.item)); // the smith is paid in coin
+        const float need = o.mat == MT_SCALES || o.mat == MT_GEM ? 1.f : 2.f;
+        if (o.mat && v.mat[o.mat - 1] < need) g.queue.front().mat = 0; // the material ran out: make it plain
+        if (v.stone < stone + 15.f || v.rare < k.rare || v.money < coin) { // cannot afford it now: put it back
             g.queue.erase(g.queue.begin());
             return done();
         }
-        v.stone -= stone, v.wood -= wood, v.rare -= k.rare, g.started = 1, g.progress = 0;
+        if (g.queue.front().mat) v.mat[o.mat - 1] -= need;
+        v.stone -= stone, v.wood -= wood, v.rare -= k.rare, v.money -= coin, g.started = 1, g.progress = 0;
     }
     g.progress += 1.5f + float(c.steward) / 100.f;
     if (rng.chance(0.25f)) addFx(FX_SPARK, sx, sy, 0.6f);
@@ -279,7 +296,8 @@ void World::craftWork(Creature& c, Village& v) {
     if (v.kind == K_DWARF) lk *= 1.8f; // dwarves craft with skill 3 (wiki: Crafting)
     if (v.culture && v.culture <= cultures.size()) lk += (cultures[v.culture - 1].traits >> (o.slot == SL_WEAPON ? CI_WEAPONSMITH : CI_ARMORSMITH) & 1) ? 1.5f : 0.f; // Weaponsmith and Armorsmith Mastery: more tries
     Stock s{};
-    s.slot = o.slot, s.item = o.item, s.q = rollQ(rng, lk), s.seed = uint16_t(rng.below(65536));
+    s.slot = o.slot, s.item = o.item, s.q = rollQ(rng, lk), s.seed = itemSeed(s.q);
+    s.seed = seedWith(s.seed, g.queue.front().mat, itemCursed(s.seed));
     if (g.stock.size() >= 14) g.stock.erase(g.stock.begin());
     g.stock.push_back(s);
     ++g.crafted, ++gs.crafted;
@@ -344,9 +362,10 @@ static void villageGear(World& w, Pass& pass) {
             Creature* pick = nullptr;
             float gain = 0.f;
             for (Creature* c : people) {
-                if (!w.canUse(*c, st.item)) continue;
+                if (!w.canUse(*c, st.item) || (itemOf(*c, st.slot) && itemCursed(seedOf(*c, st.slot)))) continue;
                 const float have = fit(*c, st.slot, itemOf(*c, st.slot), qualOf(*c, st.slot)), now = fit(*c, st.slot, st.item, st.q);
-                if (now > have * 1.1f && now - have > gain) gain = now - have, pick = c;
+                const float g2 = (now - have) * (c->job == J_SOLDIER ? 1.4f : 1.f); // soldiers, new ones above all, are kitted first
+                if (now > have * 1.1f && g2 > gain) gain = g2, pick = c;
             }
             if (!pick) { ++si; continue; }
             const int oldItem = itemOf(*pick, st.slot), oldQ = qualOf(*pick, st.slot);
@@ -362,15 +381,19 @@ static void villageGear(World& w, Pass& pass) {
         if (g.shops) {
             for (Creature* c : people)
                 for (int s = 0; s < SL_COUNT; ++s)
-                    if (c->wear[s] && itemOf(*c, s) && v.stone >= 2.f && w.rng.chance(0.3f * float(g.shops))) c->wear[s] = uint8_t(std::max(0, int(c->wear[s]) - 8)), v.stone -= 0.4f, ++w.gs.mended;
-            while (g.stock.size() > 10) { // too many pieces on the shelf: the plainest is sold for stone
-                size_t worst = 0;
-                for (size_t si = 1; si < g.stock.size(); ++si)
-                    if (gearScore(g.stock[si].slot, g.stock[si].item, g.stock[si].q) < gearScore(g.stock[worst].slot, g.stock[worst].item, g.stock[worst].q)) worst = si;
-                v.stone += 5.f + 4.f * float(g.stock[worst].q);
-                g.stock.erase(g.stock.begin() + long(worst));
-                ++w.gs.sold;
-            }
+                    if (c->wear[s] && itemOf(*c, s) && v.money >= 0.5f && w.rng.chance(0.3f * float(g.shops))) c->wear[s] = uint8_t(std::max(0, int(c->wear[s]) - 8)), v.money -= 0.25f, ++w.gs.mended; // repairs are paid in coin
+            const int cap = 3 + 3 * int(v.books >= 8 || v.arms >= 40); // storage: three of each kind, six with a library's learning or a full armoury
+            for (int s = 0; s < SL_COUNT; ++s)
+                for (;;) { // too many of one kind on the shelf: the plainest is sold for coin
+                    int n = 0;
+                    size_t worst = g.stock.size();
+                    for (size_t si = 0; si < g.stock.size(); ++si)
+                        if (g.stock[si].slot == s && ++n && (worst == g.stock.size() || gearScore(s, g.stock[si].item, g.stock[si].q) < gearScore(s, g.stock[worst].item, g.stock[worst].q))) worst = si;
+                    if (n <= cap) break;
+                    v.money += 2.f + 2.5f * float(g.stock[worst].q) + 1.5f * float(itemTier(g.stock[worst].item));
+                    g.stock.erase(g.stock.begin() + long(worst));
+                    ++w.gs.sold;
+                }
         }
         // 2. heirlooms of fallen trinket-bearers
         for (size_t hi = 0; hi < w.heirlooms.size(); ++hi) {
@@ -406,7 +429,12 @@ static void villageGear(World& w, Pass& pass) {
         if (wt[doc] <= 0.f) doc = DO_MARTIAL;
         for (int t = std::max(0, availTier(k, doc)); t >= 0; --t) { // the best tier whose rare metal the village can spare
             const int item = 1 + doc * 4 + t;
-            if (craftCost(slot, item).rare <= v.rare || t == 0) { g.queue.push_back({uint8_t(slot), uint8_t(item)}); break; }
+            if (craftCost(slot, item).rare <= v.rare || t == 0) {
+                const uint8_t mat = slot == SL_WEAPON && v.mat[MT_BONE - 1] >= 2.f ? MT_BONE : slot == SL_ARMOR ? (v.mat[MT_SCALES - 1] >= 1.f ? MT_SCALES : v.mat[MT_LEATHER - 1] >= 2.f ? MT_LEATHER : MT_NONE)
+                                  : slot == SL_RING && v.mat[MT_GEM - 1] >= 1.f ? MT_GEM : MT_NONE; // bone blades, scale and leather armour, gem rings
+                g.queue.push_back({uint8_t(slot), uint8_t(item), mat, 0});
+                break;
+            }
         }
         if (g.queue.size() == 1) g.started = 0, g.progress = 0;
     }
@@ -428,7 +456,7 @@ static void lootPickups(World& w) {
                     if (!l.item || (c.x - l.x) * (c.x - l.x) + (c.y - l.y) * (c.y - l.y) > 2.25f || !w.canUse(c, l.item)) continue;
                     const int s = l.slot, oi = itemOf(c, s), oq = qualOf(c, s);
                     const uint16_t os = seedOf(c, s);
-                    if (fit(c, s, l.item, l.q) <= fit(c, s, oi, oq) * 1.1f) continue;
+                    if ((oi && itemCursed(os)) || fit(c, s, l.item, l.q) <= fit(c, s, oi, oq) * 1.1f) continue;
                     w.equip(c, s, l.item, l.q, l.seed, "Picked up by");
                     ++w.gs.looted;
                     if (l.q >= Q_EPIC) w.addLog(w.nameOf(c) + " picked up " + gearLabel(s, l.item, l.q, l.seed), c.x, c.y);
@@ -476,7 +504,8 @@ static void yearlyGear(World& w) {
                 if (has) continue;
                 const Stock moved = from[i];
                 from.erase(from.begin() + long(i)), to.push_back(moved), ++w.gs.traded;
-                a.stone += 1.f + float(itemTier(moved.item)), b.stone -= std::min(b.stone, 1.f);
+                const float price = std::min(b.money, 2.f + 1.5f * float(itemTier(moved.item)) + float(moved.q)); // the buyer pays in coin
+                a.money += price, b.money -= price;
                 if (moved.q >= Q_RARE || w.rng.chance(0.2f)) w.addLog("Caravans from " + a.name + " carried " + gearLabel(moved.slot, moved.item, moved.q, moved.seed) + " to " + b.name, float(b.x), float(b.y));
                 if (moved.q >= Q_EPIC) w.noteEvent(moved.slot, moved.item, moved.q, moved.seed, "Carried by caravan from " + a.name + " to " + b.name, 2, 0);
                 break;
@@ -493,7 +522,7 @@ void World::gearStep() {
         Pass pass;
         villageGear(*this, pass);
     }
-    if (tick % YEAR == 5) yearlyGear(*this);
+    if (tick % YEAR == 5) yearlyGear(*this), econYear();
 }
 
 // ---- powers and kit -------------------------------------------------------------------------------------------------------------------------
@@ -503,7 +532,7 @@ void World::giveRandomKit(Creature& c) { // loot rain: every slot, any doctrine,
         const int item = 1 + rng.below(DO_COUNT) * 4 + rng.below(4);
         const float roll = rng.range(0.f, 1.f);
         const int q = roll < 0.01f ? Q_LEGEND : roll < 0.07f ? Q_EPIC : roll < 0.2f ? Q_RARE : roll < 0.45f ? Q_FINE : Q_COMMON;
-        const uint16_t seed = uint16_t(rng.below(65536));
+        const uint16_t seed = itemSeed(q);
         if (s == SL_WEAPON) c.rune = 0;
         if (s == SL_ARMOR) c.arune = 0;
         itemRef(c, s) = uint8_t(item), qualRef(c, s) = uint8_t(q), seedRef(c, s) = seed;
@@ -521,7 +550,7 @@ void World::gearPower(int p, int cx, int cy, int r) {
                 const float roll = rng.range(0.f, 1.f);
                 const int q = roll < 0.02f ? Q_EPIC : roll < 0.12f ? Q_RARE : roll < 0.4f ? Q_FINE : Q_COMMON;
                 const int s = rng.below(SL_COUNT), item = 1 + rng.below(DO_COUNT) * 4 + rng.below(4);
-                const uint16_t seed = uint16_t(rng.below(65536));
+                const uint16_t seed = itemSeed(q);
                 dropLoot(x, y, s, item, q, seed);
                 noteEvent(s, item, q, seed, "Fell from the sky", 1, 0);
                 ++n;
@@ -533,7 +562,7 @@ void World::gearPower(int p, int cx, int cy, int r) {
                 const float x = float(cx) + rng.range(-float(r), float(r)), y = float(cy) + rng.range(-float(r), float(r));
                 if (!in(int(x), int(y)) || !passable(kinds[K_HUMAN], x, y)) continue;
                 const int q = rng.chance(0.3f) ? Q_LEGEND : Q_EPIC, s = rng.below(SL_COUNT), item = 1 + rng.below(DO_COUNT) * 4 + 2 + rng.below(2);
-                const uint16_t seed = uint16_t(rng.below(65536));
+                const uint16_t seed = itemSeed(q);
                 dropLoot(x, y, s, item, q, seed);
                 noteMake(s, item, q, seed, 0, 0, "Fell from the heavens");
                 addLog("A relic fell from the sky: " + gearLabel(s, item, q, seed), x, y);
@@ -549,8 +578,8 @@ void World::gearPower(int p, int cx, int cy, int r) {
                 for (int d = DO_COUNT - 1; d > 0 && k; --d)
                     if (availTier(*k, d) >= 0 && canUse(c, 1 + d * 4)) { doc = d, tier = availTier(*k, d); break; }
                 for (int s = 0; s < SL_COUNT; ++s) {
-                    const uint16_t seed = uint16_t(rng.below(65536));
                     const int q = rng.chance(0.15f) ? Q_EPIC : rng.chance(0.5f) ? Q_RARE : Q_FINE, item = 1 + doc * 4 + tier;
+                    const uint16_t seed = itemSeed(q);
                     equip(c, s, item, q, seed, "Issued to");
                 }
                 addFx(FX_SPARK, c.x, c.y, 0.8f);
@@ -593,7 +622,7 @@ void World::giftStep() {
     for (const Village& v : villages) {
         if (!v.alive || v.planned) continue;
         Creature *e = elder[v.id], *y = young[v.id];
-        if (!e || !y || e == y || y->age >= e->age || y->wq <= e->wq) continue;
+        if (!e || !y || e == y || y->age >= e->age || y->wq <= e->wq || (e->weapon && itemCursed(e->wseed)) || itemCursed(y->wseed)) continue; // a curse cannot be gifted
         const bool reveres = v.culture && v.culture <= cultures.size() && (cultures[v.culture - 1].traits >> CI_ELDERREV & 1);
         if (!rng.chance(reveres ? 0.7f : 0.12f)) continue;
         std::swap(e->weapon, y->weapon), std::swap(e->wq, y->wq), std::swap(e->wseed, y->wseed), std::swap(e->rune, y->rune), std::swap(e->wear[SL_WEAPON], y->wear[SL_WEAPON]);

@@ -495,7 +495,8 @@ void World::stepVillage(Village& v) {
                 const int ox = bx + rng.below(15) - 7, oy = by + rng.below(15) - 7;
                 if (in(ox, oy) && ore[idx(ox, oy)] >= 1 && ore[idx(ox, oy)] <= 4) {
                     const int type = ore[idx(ox, oy)];
-                    ore[idx(ox, oy)] = 0, ++v.metal[type - 1], v.rare += oreValue(type, v.kind);
+                    ore[idx(ox, oy)] = 0, ++v.metal[type - 1], v.rare += oreValue(type, v.kind), v.money += 3.f * float(type); // ore sold for coin
+                    if (cataRand(0x6E3u, uint32_t(tick), uint32_t(ox * 4099 + oy)) < 0.2f) v.mat[MT_GEM - 1] += 1.f; // and now and then a gem
                     break;
                 }
             }
@@ -994,6 +995,7 @@ void World::thinkFolk(Creature& c) {
         if (passable(k, x, y)) c.tx = x, c.ty = y;
     };
     Village* v = village(c.village);
+    if (c.st[ST_SUSPICIOUS] && thiefFlee(c)) return; // a thief runs from the soldiers
     if (c.st[ST_OUTLAW]) { // a bandit: drifts toward the nearest hall that is not its own, eats what it can carry off, and keeps clear of the soldiers
         Village* mark = nullptr;
         float md = 45.f * 45.f;
@@ -1005,6 +1007,7 @@ void World::thinkFolk(Creature& c) {
         if (mark && md < 16.f) { // at the hall: take food, then slip away
             const float take = std::min(mark->food, mark->stockpiles ? 0.8f : 2.f); // a stockpile guards the stores
             mark->food -= take, c.food = std::min(1.f, c.food + 0.4f), mark->loyalty = std::max(0.f, mark->loyalty - 0.8f);
+            stealFrom(c, *mark, mark->stockpiles ? 0.5f : 2.f, 0.f); // and coin from the treasury; the outlaw turns suspicious
             if (take > 0.5f && rng.chance(0.08f)) addLog("Outlaws raided the stores of " + mark->name, c.x, c.y);
             roam(12);
         } else if (mark && rng.chance(0.7f)) c.tx = mark->x + rng.range(-2.f, 2.f), c.ty = mark->y + rng.range(-2.f, 2.f);
@@ -1059,7 +1062,7 @@ void World::thinkFolk(Creature& c) {
         float d = (o.x - c.x) * (o.x - c.x) + (o.y - c.y) * (o.y - c.y);
         if (o.dead || d >= bd) return;
         if (isFolk(o.kind)) {
-            if (o.st[ST_OUTLAW] || (wars && atWar(mine, kingdomOf(o)) && (rules.angryVillagers || o.job == J_SOLDIER)) || (rules.raceWars && o.kind != c.kind)) bd = d, foe = &o; // race wars: other peoples are enemies on sight
+            if (o.st[ST_OUTLAW] || o.st[ST_SUSPICIOUS] || (wars && atWar(mine, kingdomOf(o)) && (rules.angryVillagers || o.job == J_SOLDIER)) || (rules.raceWars && o.kind != c.kind)) bd = d, foe = &o; // race wars: other peoples are enemies on sight
         } else if (o.bound) {
             if (wars && o.bound != mine && atWar(mine, o.bound)) bd = d, foe = &o; // an enemy realm's bound guardians and spectres
         } else if (!rules.peacefulMonsters && (kinds[o.kind].prey >> c.kind & 1) && d < (c.relic ? 45.f : 16.f)) bd = d, foe = &o; // a named hero rides out far after monsters
@@ -1082,7 +1085,7 @@ void World::thinkFolk(Creature& c) {
             const bool alien = c.weapon && itemDoctrine(c.weapon) == DO_ALIEN;
             const float guard = (isFolk(foe->kind) ? guardOf(*foe) : 0.f) * (alien && itemTier(c.weapon) == 3 ? 0.5f : 1.f); // disintegrators eat through armour
             float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * defMul(*foe) * dmgMul(c) * k.attack * atkMul(c) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
-                              (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * condMul(c, SL_WEAPON) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (rng.chance(gearMod(c, GF_CRIT)) ? 2.f : 1.f);
+                              (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * condMul(c, SL_WEAPON) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (rng.chance(gearMod(c, GF_CRIT)) ? 2.f : 1.f) * econDmgMul(c);
             float dealt = dmg;
             if (defend(c, *foe, dealt, rangeT > 2.f)) dmg = 0; // dodged, blocked or deflected: nothing lands
             if (mounted(c)) { // horsemen hit harder, and the opening charge on an unhurt enemy hits harder still
@@ -1093,6 +1096,7 @@ void World::thinkFolk(Creature& c) {
             addFx(FX_HIT, foe->x, foe->y, dealt); // r carries the damage, for the floating number
             onHit(c, *foe, dmg);
             if (c.rune || (isFolk(foe->kind) && foe->arune)) runeStrike(c, *foe, dmg);
+            if (c.weapon && c.wq >= Q_FINE) modStrike(c, *foe); // Flame, Ice, Slowness and Stun weapons
             if (rng.chance(0.01f * (1.f + 0.15f * float(intelLevel(c))))) c.warfare = uint8_t(std::min(100, c.warfare + 1)); // practice: quick minds learn it faster
             if (c.weapon && itemDoctrine(c.weapon) == DO_ARCANE) { // spells spill onto the enemies around the target, scorching them from the second rank up
                 int extra = itemTier(c.weapon) + 1;
@@ -1130,7 +1134,7 @@ void World::thinkFolk(Creature& c) {
         }
         if (shoot && foe->hp <= 0) {
             foe->dead = true, ++c.kills, c.warfare = uint8_t(std::min(100, c.warfare + 2)), onKill(c, *foe);
-            if (isFolk(foe->kind) && !foe->st[ST_OUTLAW]) warLoss(kingdomOf(*foe), mine);
+            if (isFolk(foe->kind) && !foe->st[ST_OUTLAW] && !foe->st[ST_SUSPICIOUS]) warLoss(kingdomOf(*foe), mine);
             else if (foe->bound) warLoss(foe->bound, mine);
             if (isMonster(foe->kind) && foe->kind != K_UNDEAD) {
                 addLog(nameOf(c) + " of " + v->name + (c.relic ? " fulfilled a quest and slew a " : " slew a ") + kinds[foe->kind].name, c.x, c.y);

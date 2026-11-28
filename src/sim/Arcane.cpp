@@ -490,7 +490,7 @@ void World::runeStorm(int cx, int cy, int r) {
     for (auto& c : cr) {
         if (c.dead || (c.x - cx) * (c.x - cx) + (c.y - cy) * (c.y - cy) > float(r * r)) continue;
         if (isFolk(c.kind)) {
-            if (!c.weapon) c.weapon = 9, c.wq = Q_COMMON, c.wseed = uint16_t(rng.below(65536)); // hedge staff
+            if (!c.weapon) c.weapon = 9, c.wq = Q_COMMON, c.wseed = uint16_t(rng.below(4096)); // hedge staff
             c.rune = uint8_t(1 + rng.below(RU_COUNT - 1));
             if (c.armor) c.arune = uint8_t(1 + rng.below(RU_COUNT - 1));
             addFx(FX_SPARK, c.x, c.y, 1.f);

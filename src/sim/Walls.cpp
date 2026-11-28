@@ -33,7 +33,7 @@ void World::wallRing(Village& v, int maxNew) {
         const bool gate = dx == 0 || dy == 0;
         const float cost = gate ? 3.f : 1.f;
         if (maxNew < 1000 && v.stone < cost + 25.f) break; // keep a reserve for towers and libraries // a god's command (maxNew 1000) needs no stone
-        if (maxNew < 1000) v.stone -= cost;
+        if (maxNew < 1000) v.stone -= cost, v.money = std::max(0.f, v.money - 0.3f * cost); // masons are paid in coin when there is any
         if (t == T_FOREST) tile[i] = T_GRASS;
         bld[i] = gate ? B_GATE : B_CWALL, road[i] = gate ? road[i] : uint8_t(0), own[i] = v.id;
         v.blds.push_back(i);
