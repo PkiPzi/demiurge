@@ -1470,6 +1470,7 @@ static int selfTest() {
                 for (int i = 0; i < 41; ++i) s.step();
                 CHECK(before3 > 0 && intact() < before3); // something was battered into ruin
                 { // two hosts meet: the fight is noticed as a battle between the two realms
+                    while (s.tick % 32 != 1) s.step(); // the army check runs at tick%32==3: spawn just before it, or the hosts may have killed each other first
                     for (int side = 0; side < 2; ++side)
                         for (int i = 0; i < 6; ++i)
                             if (Creature* c = s.spawn(K_HUMAN, float(a.x) + 12.f + float(side) * 1.5f, float(a.y) - 12.f + float(i) * 0.4f)) c->village = side ? b.id : a.id, c->job = J_SOLDIER, c->age = 30.f;

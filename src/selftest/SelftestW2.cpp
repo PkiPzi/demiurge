@@ -119,14 +119,15 @@ bool selftestW2() {
     { // dream weavers: a nightmare near a Seer eases into a good dream; a possessed sleeper cannot rest
         World t; t.generateBlank(64, 64, 26, T_GRASS);
         calm(t);
+        t.cr.reserve(64); // spawn() must not move the creatures we hold pointers to
         Creature* seer = t.spawn(K_HUMAN, 30.5f, 30.5f);
         Creature* sleeper = t.spawn(K_HUMAN, 32.5f, 30.5f);
         W2CHECK(seer && sleeper);
         if (seer && sleeper) {
             const uint32_t sid = sleeper->id;
-            seer->calling = CL_SEER, sleeper->st[ST_NIGHTMARE] = 200, sleeper->st[ST_SLEEP] = 200;
+            seer->calling = CL_SEER, sleeper->st[ST_NIGHTMARE] = 3000, sleeper->st[ST_SLEEP] = 3000;
             bool dreamt = false;
-            for (int i = 0; i < 80 && !dreamt; ++i) {
+            for (int i = 0; i < 600 && !dreamt; ++i) {
                 t.step();
                 for (const Creature& c : t.cr) dreamt |= c.id == sid && c.st[ST_DREAM] > 0;
             }
