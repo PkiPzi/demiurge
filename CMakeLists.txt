@@ -31,6 +31,11 @@ file(GLOB_RECURSE DEMIURGE_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.c
 add_executable(demiurge ${DEMIURGE_SOURCES})
 target_include_directories(demiurge PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(demiurge PRIVATE imgui SDL3::SDL3 PkgConfig::EPOXY)
+# Link-time optimisation for Release: about 10% faster steps, identical results (checked by the headless world hash). -DDEMIURGE_LTO=OFF for quicker dev links.
+option(DEMIURGE_LTO "Link-time optimisation in Release builds" ON)
+if(DEMIURGE_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
+  set_property(TARGET demiurge PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
+endif()
 target_compile_options(demiurge PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
   $<$<CONFIG:Release>:-O3> -march=native)
 

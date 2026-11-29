@@ -164,6 +164,7 @@ bool World::load(const std::string& path) {
               b.x >= 0 && b.y >= 0 && b.x < float(w.W) && b.y < float(w.H) && b.tx >= 0 && b.ty >= 0 && b.tx < float(w.W) && b.ty < float(w.H) && b.hp == b.hp && (b.face == 1 || b.face == -1);
         for (int i : b.path) ok &= i >= 0 && size_t(i) < n;
     }
+    for (const Hazard& h : w.hazards) ok &= h.type <= H_WHIRL && h.r >= 0 && h.r <= 400 && std::isfinite(h.x) && std::isfinite(h.y) && std::isfinite(h.vx) && std::isfinite(h.vy); // a huge radius would loop for ages (found by the corrupt-save fuzz)
     for (const Heirloom& h : w.heirlooms) ok &= h.item <= DO_COUNT * 4;
     for (const Wreck& wr : w.wrecks) ok &= wr.tile >= 0 && size_t(wr.tile) < n;
     for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;

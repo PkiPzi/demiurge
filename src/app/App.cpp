@@ -34,6 +34,8 @@
 #include "app/Sprites.hpp"
 #include "app/Anim.hpp"
 #include "app/Options.hpp"
+#include "app/HelpUi.hpp"
+#include "app/LogCat.hpp"
 #include "imgui.h"
 #include "app/CultureUi.hpp"
 #include "app/GeneUi.hpp"
@@ -403,6 +405,29 @@ struct App {
     void drawLaws();
     bool showLaws = false;
     char lawFilter[48] = "";
+    bool showHelp = false; // F1 (HelpUi.cpp)
+    // Options that survive a restart (prefs.txt, see prefsText), and the save/autosave bookkeeping
+    bool pauseWar = false, pauseFall = false, pauseDisaster = false; // "Pause on big events"
+    unsigned chronMask = (1u << LC_COUNT) - 1;                          // which chronicle categories are shown
+    int autosaveYears = 5;                                              // 0 = off
+    int64_t autosaveAt = -1;                                            // year of the next autosave, -1 = not scheduled yet
+    int autosaveNext = 0;                                               // which of the two rotating autosave files comes next
+    int confirmSlot = -1;                                               // the slot this run last saved to or loaded from: overwriting it needs no question
+    bool askOverwrite = false;
+    size_t pauseSeen = 0; int64_t pauseSeenTick = -1; std::string pauseSeenText; // the newest chronicle line the pause check has looked at
+    std::string prefsLast;
+    double prefsCheck = 0;
+    std::string prefsText() const;
+    void loadPrefs();
+    void savePrefs(bool force);
+    bool scanPause();
+    void writeInfo(const std::string& path) const;
+    bool saveTo(const std::string& path);
+    void requestSave(); // asks first when the slot already holds a different world
+    void quickSave();
+    void quickLoad();
+    void autosave();
+    void drawOverwrite();
     struct Snap { std::vector<uint8_t> tile, elev, veg; };
     std::vector<Snap> undo; // terrain before each of the last few strokes or powers
     void pushUndo() {
@@ -466,7 +491,11 @@ struct App {
     void drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt);
     void drawFx(ImDrawList* dl);
     void worldChanged();
-    void saveWorld() { const bool ok = w.save(savePath); if (ok) writeThumb(w, savePath), scenarioSave(savePath + ".scn"), medals().noteStat(SK_SAVES, 1); toast = ok ? "World saved" : "Could not save the world", toastUntil = ImGui::GetTime() + 3; }
+    void saveWorld() {
+        const bool ok = saveTo(savePath);
+        if (ok) confirmSlot = slot;
+        toast = ok ? "Saved to slot " + std::to_string(slot + 1) + " (year " + std::to_string(w.tick / YEAR + 1) + ")" : "Could not save the world", toastUntil = ImGui::GetTime() + 3;
+    }
     void loadedWorld(const std::string& path) { worldChanged(), scenarioLoad(path + ".scn"), medals().noteStat(SK_LOADS, 1); } // a saved world replaced this one: its scenario (if any) comes back
     void loadWorld(const std::string& path) {
         bool ok = w.load(path);
@@ -614,8 +643,9 @@ bool App::init(const Options& o) {
     showRelations = opt.relations, overlay = opt.overlay, hideUi = opt.hideUi, medals().open = opt.achievements, showLaws = opt.laws;
     if (opt.search) searching = focusSearch = true, std::snprintf(searchBuf, sizeof searchBuf, "fi");
     if (menu) seedDemo(), menuPage = opt.tab >= 0 ? std::min(opt.tab, 3) : 0;
-    showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPeople = opt.wins.find("people") != std::string::npos, showPlots = opt.plots, showFleet = opt.fleet, showTech = opt.wins.find("tech") != std::string::npos, showBattles = opt.wins.find("battles") != std::string::npos, watchWar = opt.wins.find("watch") != std::string::npos, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
+    showArmoury = opt.wins.find("armoury") != std::string::npos, wantTree = opt.tree, showBestiary = opt.bestiary, showRoster = opt.roster, showPeople = opt.wins.find("people") != std::string::npos, showHelp = opt.wins.find("help") != std::string::npos, showPlots = opt.plots, showFleet = opt.fleet, showTech = opt.wins.find("tech") != std::string::npos, showBattles = opt.wins.find("battles") != std::string::npos, watchWar = opt.wins.find("watch") != std::string::npos, showFaiths = opt.faiths, (worldUiOpen(opt.wins), false), showAdv = advUiOpen(opt.wins), faithTab = opt.faiths ? opt.faithTab : -1, showTraits = opt.traits, traitEd.want = opt.traits ? opt.traitTab : -1;
     showTraitEd = opt.ctEd, showStrainEd = opt.strainEd;
+    loadPrefs();
     if (opt.inspect) {
         if (opt.inspectBuilding) { // --inspect-building: the building on (or nearest) the --at tile
             int best = -1;
@@ -718,7 +748,123 @@ void App::saveAnimSettings() {
     out << int(anim.on) << " " << anim.quality << "\n";
 }
 
+// ---- preferences (prefs.txt: "key value" lines): the interface size, last tab, which windows were open, and the options below ----------------
+std::string App::prefsText() const {
+    std::string t;
+    auto put = [&](const char* k, long v) { t += std::string(k) + " " + std::to_string(v) + "\n"; };
+    put("ui", std::lround(uiMul * 100)), put("tab", tab), put("autosave", autosaveYears), put("pausewar", pauseWar), put("pausefall", pauseFall), put("pausedisaster", pauseDisaster), put("chron", chronMask);
+    put("laws", showLaws), put("chronicle", showChronicle), put("stats", showStats), put("tech", showTech), put("battles", showBattles), put("fleet", showFleet), put("roster", showRoster), put("bestiary", showBestiary), put("people", showPeople);
+    put("realms", panelRealms), put("history", panelHistory), put("mute", audio.muted), put("spectate", spectate);
+    return t;
+}
+void App::loadPrefs() {
+    if (!opt.screenshot.empty()) return; // pictures always show the defaults
+    std::ifstream in(saveBase + "prefs.txt");
+    std::string k;
+    long v;
+    while (in >> k >> v) {
+        if (k == "ui") setUiSize(float(v) / 100.f);
+        else if (k == "tab") tab = int(std::clamp<long>(v, 0, TAB_BUILD));
+        else if (k == "autosave") autosaveYears = int(std::clamp<long>(v, 0, 100));
+        else if (k == "pausewar") pauseWar = v != 0;
+        else if (k == "pausefall") pauseFall = v != 0;
+        else if (k == "pausedisaster") pauseDisaster = v != 0;
+        else if (k == "chron") chronMask = unsigned(v) & ((1u << LC_COUNT) - 1);
+        else if (k == "laws") showLaws = v != 0;
+        else if (k == "chronicle") showChronicle = v != 0;
+        else if (k == "stats") showStats = v != 0;
+        else if (k == "tech") showTech = v != 0;
+        else if (k == "battles") showBattles = v != 0;
+        else if (k == "fleet") showFleet = v != 0;
+        else if (k == "roster") showRoster = v != 0;
+        else if (k == "bestiary") showBestiary = v != 0;
+        else if (k == "people") showPeople = v != 0;
+        else if (k == "realms") panelRealms = v != 0;
+        else if (k == "history") panelHistory = v != 0;
+        else if (k == "mute") audio.muted = v != 0;
+        else if (k == "spectate") spectate = v != 0;
+    }
+    prefsLast = prefsText();
+}
+void App::savePrefs(bool force) {
+    if (!opt.screenshot.empty() || saveBase.empty()) return;
+    const std::string t = prefsText();
+    if (!force && t == prefsLast) return;
+    std::ofstream(saveBase + "prefs.txt") << t;
+    prefsLast = t;
+}
+
+// ---- saving: slots, quick-save, autosave, with a small .info file beside each so the load list can say year and realms ------------------------
+void App::writeInfo(const std::string& path) const {
+    int realms = 0, people = 0;
+    for (auto& k : w.kingdoms) realms += k.alive;
+    for (int k = K_HUMAN; k < K_COUNT; ++k) people += w.pop[k];
+    std::ofstream(path + ".info") << w.tick / YEAR + 1 << " " << realms << " " << people << " " << w.W << " " << w.H << "\n";
+}
+static std::string saveSummary(const std::string& path) {
+    std::ifstream in(path + ".info");
+    long year = 0, realms = 0, people = 0, ww = 0, hh = 0;
+    if (!(in >> year >> realms >> people >> ww >> hh)) return {};
+    return "year " + std::to_string(year) + ", " + std::to_string(realms) + (realms == 1 ? " realm, " : " realms, ") + std::to_string(people) + " people, " + std::to_string(ww) + "x" + std::to_string(hh);
+}
+bool App::saveTo(const std::string& path) {
+    const bool ok = w.save(path);
+    if (ok) writeThumb(w, path), scenarioSave(path + ".scn"), writeInfo(path), medals().noteStat(SK_SAVES, 1);
+    return ok;
+}
+void App::requestSave() {
+    std::error_code ec;
+    if (confirmSlot != slot && std::filesystem::exists(savePath, ec)) askOverwrite = true; // the slot holds some other world: ask first
+    else saveWorld();
+}
+void App::quickSave() {
+    const bool ok = saveTo(saveBase + "quicksave.dmg");
+    toast = ok ? "Quick-saved (year " + std::to_string(w.tick / YEAR + 1) + "). F9 loads it." : "Could not save the world", toastUntil = ImGui::GetTime() + 3;
+}
+void App::quickLoad() {
+    const std::string path = saveBase + "quicksave.dmg";
+    bool ok = w.load(path);
+    if (ok) loadedWorld(path);
+    toast = ok ? "Quick-save loaded" : "No quick-save yet (F5 makes one)", toastUntil = ImGui::GetTime() + 3;
+}
+void App::autosave() {
+    const bool ok = saveTo(saveBase + "autosave" + std::to_string(autosaveNext + 1) + ".dmg");
+    if (ok) autosaveNext ^= 1;
+    toast = ok ? "Autosaved (year " + std::to_string(w.tick / YEAR + 1) + ")" : "Autosave failed", toastUntil = ImGui::GetTime() + 2;
+}
+void App::drawOverwrite() {
+    if (askOverwrite) ImGui::OpenPopup("Overwrite save?"), askOverwrite = false;
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.4f}, ImGuiCond_Always, {0.5f, 0.5f});
+    if (!ImGui::BeginPopupModal("Overwrite save?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) return;
+    ImGui::Text("Slot %d already holds another world:", slot + 1);
+    ImGui::TextDisabled("%s", saveSummary(savePath).empty() ? "(an older save)" : saveSummary(savePath).c_str());
+    ImVec2 tsz;
+    if (const ImTextureID tex = slotThumb(savePath, tsz)) ImGui::Image(tex, {tsz.x * 1.2f * scale, tsz.y * 1.2f * scale});
+    ImGui::Text("Replace it with this world (year %lld)?", (long long)(w.tick / YEAR) + 1);
+    if (ImGui::Button("Overwrite", {120 * scale, 0}) || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) saveWorld(), ImGui::CloseCurrentPopup();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", {120 * scale, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+// Pause on big events: looks at the chronicle lines written since the last look. Returns true when it paused the game.
+bool App::scanPause() {
+    if (w.log.empty() || (w.log.size() == pauseSeen && w.log.back().tick == pauseSeenTick)) return false;
+    bool hit = false;
+    std::string why;
+    for (size_t i = w.log.size(), n = 0; i > 0 && n < 16; --i, ++n) {
+        const LogEntry& e = w.log[i - 1];
+        if (e.tick == pauseSeenTick && e.text == pauseSeenText) break;
+        if ((pauseWar && logIsWarDeclared(e.text)) || (pauseFall && logIsRealmFall(e.text)) || (pauseDisaster && logIsDisaster(e.text))) { if (!hit) why = e.text; hit = true; }
+    }
+    pauseSeen = w.log.size(), pauseSeenTick = w.log.back().tick, pauseSeenText = w.log.back().text;
+    if (hit) paused = true, acc = 0, toast = "Paused: " + why, toastUntil = ImGui::GetTime() + 6;
+    return hit;
+}
+
 void App::worldChanged() {
+    autosaveAt = -1, pauseSeen = w.log.size(), pauseSeenTick = w.log.empty() ? -1 : w.log.back().tick, pauseSeenText = w.log.empty() ? std::string() : w.log.back().text;
     anim.reset();
     medals().newWorld(w);
     const int ww = w.W, hh = w.H;
@@ -893,7 +1039,10 @@ void App::input() {
     ImGuiIO& io = ImGui::GetIO();
     if (!io.WantCaptureKeyboard) {
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false)) doUndo();
-        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) saveWorld();
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) requestSave();
+        if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) quickSave();
+        if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) quickLoad();
+        if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) showHelp = !showHelp;
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_L, false)) loadWorld(savePath);
         if (ImGui::IsKeyPressed(ImGuiKey_Space)) paused = !paused;
         for (int i = 0; i < 5; ++i)
@@ -1931,10 +2080,11 @@ void App::drawMenu() {
         ImGui::SetItemTooltip("Preset worlds with goals, win and lose conditions, and the daily world");
         bool anySave = false;
         for (int i = 0; i < 3; ++i) anySave |= std::filesystem::exists(slotPath(i));
+        for (const char* f : {"quicksave.dmg", "autosave1.dmg", "autosave2.dmg"}) anySave |= std::filesystem::exists(saveBase + f);
         ImGui::BeginDisabled(!anySave);
         if (ImGui::Button(ICON_OPEN "   Load world", big)) menuPage = 2;
         ImGui::EndDisabled();
-        if (inGame && ImGui::Button(ICON_SAVE "   Save world", big)) saveWorld();
+        if (inGame && ImGui::Button(ICON_SAVE "   Save world", big)) requestSave();
         { char lab[64]; std::snprintf(lab, sizeof lab, ICON_TROPHY "   Achievements   %d / %d", medals().unlocked(), kAchCount); if (ImGui::Button(lab, big)) medals().open = !medals().open; }
         if (ImGui::Button(ICON_TIMES "   Quit", big)) running = false;
         ImGui::Dummy({0, 14 * scale});
@@ -2001,30 +2151,38 @@ void App::drawMenu() {
         if (back) menuPage = 0;
     } else {
         ImGui::PushFont(bold), ImGui::Text("Load world"), ImGui::PopFont();
-        for (int i = 0; i < 3; ++i) {
-            const std::string path = slotPath(i);
+        struct Entry { std::string name, path; int slot; };
+        std::vector<Entry> list;
+        for (int i = 0; i < 3; ++i) list.push_back({"Slot " + std::to_string(i + 1), slotPath(i), i});
+        list.push_back({"Quick-save", saveBase + "quicksave.dmg", -1});
+        for (int i = 1; i <= 2; ++i) list.push_back({"Autosave " + std::to_string(i), saveBase + "autosave" + std::to_string(i) + ".dmg", -1});
+        for (const Entry& e : list) {
             std::error_code ec;
-            const bool has = std::filesystem::exists(path, ec);
-            char label[96] = "Slot %d   (empty)";
+            const bool has = std::filesystem::exists(e.path, ec);
+            if (!has && e.slot < 0) continue; // the extra files only appear once they exist
+            std::string label = e.name + (has ? "   saved " : "   (empty)");
             if (has) {
-                const auto t = std::filesystem::last_write_time(path, ec);
+                const auto t = std::filesystem::last_write_time(e.path, ec);
                 const auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(t - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now());
                 const std::time_t tt = std::chrono::system_clock::to_time_t(sys);
                 char when[32] = "";
                 std::strftime(when, sizeof when, "%d %b %H:%M", std::localtime(&tt));
-                std::snprintf(label, sizeof label, "Slot %%d   saved %s", when);
+                label += when;
             }
-            char buf[128];
-            std::snprintf(buf, sizeof buf, label, i + 1);
+            ImGui::PushID(e.name.c_str());
             ImVec2 tsz;
-            if (const ImTextureID tex = has ? slotThumb(path, tsz) : ImTextureID(0)) ImGui::Image(tex, {tsz.x * 1.3f * scale, tsz.y * 1.3f * scale}); // a picture of the saved world
+            if (const ImTextureID tex = has ? slotThumb(e.path, tsz) : ImTextureID(0)) ImGui::Image(tex, {tsz.x * 0.9f * scale, tsz.y * 0.9f * scale}), ImGui::SameLine(); // a picture of the saved world
+            ImGui::BeginGroup();
             ImGui::BeginDisabled(!has);
-            if (ImGui::Button(buf, big)) {
-                setSlot(i);
-                if (w.load(savePath)) loadedWorld(savePath), startGame();
+            if (ImGui::Button(label.c_str(), {panelW - (has && tsz.x > 0 ? tsz.x * 0.9f * scale + 12 * scale : 0.f) - 8 * scale, 34 * scale})) {
+                if (e.slot >= 0) setSlot(e.slot);
+                if (w.load(e.path)) loadedWorld(e.path), confirmSlot = e.slot, startGame();
                 else toast = "That save could not be read (wrong version?)", toastUntil = ImGui::GetTime() + 4;
             }
             ImGui::EndDisabled();
+            if (has) ImGui::TextDisabled("%s", saveSummary(e.path).empty() ? "(saved before details were kept)" : saveSummary(e.path).c_str());
+            ImGui::EndGroup();
+            ImGui::PopID();
         }
         if (ImGui::Button("Back", {-FLT_MIN, 34 * scale}) || esc) menuPage = 0;
     }
@@ -2039,6 +2197,10 @@ void App::drawUi() {
     const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar;
     const float pad = 10 * scale;
+    const auto room = [] { return ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::GetItemRectMax().x; }; // width left on this row of the window, after the last item
+    static float topBottom = 0; // where the top bar ended last frame (it takes a second row in a narrow window)
+    const float topY = std::max(70 * scale, topBottom + pad);
+    const int histLines = disp.y < 1300.f ? 4 : 7; // small windows: fewer history lines, so the left panel keeps room
 
     // --- top bar: time, speed, headcount -------------------------------------------------------
     ImGui::SetNextWindowPos({pad, pad});
@@ -2051,6 +2213,7 @@ void App::drawUi() {
     static const char* seasons[] = {"Spring", "Summer", "Autumn", "Winter"};
     ImGui::Text("Year %lld, %s", (long long)(w.tick / YEAR) + 1, seasons[int(w.season() * 4) & 3]);
     ImGui::PopFont();
+    ImGui::SetItemTooltip("Age of the world. A year is %d steps; winter slows growth. Tick %lld.", YEAR, (long long)w.tick);
     if (night() > 0.5f) ImGui::SameLine(), ImGui::TextDisabled("night");
     if (w.rules.ages) { // the world's age, with its pixel emblem
         static const char* const kAgeIcon[AG_COUNT] = {"i_age_hope", "i_age_sun", "i_age_chaos", "i_age_despair", "i_age_tears", "i_age_ash", "i_age_wonders", "i_age_moon", "i_age_ice", "i_age_dark", "i_age_plenty"};
@@ -2066,12 +2229,16 @@ void App::drawUi() {
     }
     ImGui::SameLine(0, 18 * scale);
     if (ImGui::Button(ICON_COG "  Menu")) menu = true, menuPage = 0, wasPaused = paused, paused = true;
-    ImGui::SetItemTooltip("Main menu (F10)");
+    ImGui::SetItemTooltip("Main menu (F10): new world, load, scenarios, achievements");
+    ImGui::SameLine();
+    if (ImGui::Button("?")) showHelp = !showHelp;
+    ImGui::SetItemTooltip("Help and keys (F1)");
     ImGui::SameLine();
     if (ImGui::Button(ICON_BALANCE "  Laws")) showLaws = !showLaws;
     ImGui::SetItemTooltip("World laws (L): every rule of the simulation as a switch");
     ImGui::SameLine();
     if (ImGui::Button(paused ? ICON_PLAY "  Resume" : ICON_PAUSE "  Pause")) paused = !paused;
+    ImGui::SetItemTooltip("Space. The world holds still while you paint, place and inspect.");
     static const char* speeds[] = {"1x", "3x", "10x", "40x", "Max"};
     for (int i = 0; i < 5; ++i) {
         ImGui::SameLine();
@@ -2079,9 +2246,11 @@ void App::drawUi() {
         if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(120, 92, 40, 255));
         if (ImGui::Button(speeds[i])) speed = i, paused = false;
         if (i == 4) ImGui::SetItemTooltip("Runs as many steps as the machine can manage (key 5). For letting a world grow through the centuries.");
+        else ImGui::SetItemTooltip("Key %d: %d steps a second.", i + 1, i == 0 ? 30 : i == 1 ? 90 : i == 2 ? 300 : 1200);
         if (on) ImGui::PopStyleColor();
     }
-    ImGui::SameLine(0, 22 * scale);
+    if (room() < ImGui::CalcTextSize("Animals 0000   People 0000   Villages 00   Realms 00").x + 140 * scale) ImGui::NewLine(); // narrow window: the counts take a second row instead of running off the edge
+    else ImGui::SameLine(0, 22 * scale);
     int animals = 0, people = 0, nVillages = 0, nRealms = 0;
     for (int k = 0; k < K_COUNT; ++k) (isFolk(k) ? people : animals) += w.pop[k];
     for (auto& v : w.villages) nVillages += v.alive && !v.planned;
@@ -2100,6 +2269,7 @@ void App::drawUi() {
     }
     ImGui::SameLine(0, 18 * scale);
     ImGui::Text(ICON_FLAG "  Villages %d   Realms %d", nVillages, nRealms);
+    ImGui::SetItemTooltip("Live villages and realms. The Realms panel on the right has the details; click a realm there to open it.");
     ImGui::SameLine();
     ImVec2 mt = toTile(io.MousePos);
     char right[96] = "";
@@ -2110,21 +2280,24 @@ void App::drawUi() {
     std::strncat(right, perf, sizeof right - std::strlen(right) - 1);
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::CalcTextSize(right).x - 14 * scale));
     ImGui::TextDisabled("%s", right);
+    ImGui::SetItemTooltip("The tile under the cursor, and frames per second (%.1f steps a second now).", tps);
+    topBottom = ImGui::GetWindowPos().y + ImGui::GetWindowHeight();
     ImGui::End();
 
     // --- bottom palette: every god tool, with a name on it --------------------------------------
-    const float pw = std::min(disp.x - 2 * pad, 1040 * scale);
+    float pw = std::min(disp.x - 2 * pad, 1040 * scale);
+    if (panelHistory && !w.log.empty()) pw = std::max(std::min(pw, 480 * scale), std::min(pw, disp.x - 2 * (260 * scale + 2 * pad))); // narrow window: leave the history box its corner
     ImGui::SetNextWindowPos({(disp.x - pw) * 0.5f, disp.y - pad}, 0, {0, 1});
     ImGui::SetNextWindowSize({pw, 0});
     ImGui::Begin("palette", nullptr, fixed);
     for (int i = 0; i <= TAB_BUILD; ++i) {
-        if (i) ImGui::SameLine();
+        if (i && room() > ImGui::CalcTextSize(kTabNames[i]).x + 3 * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x) ImGui::SameLine(); // else the row wraps
         bool on = tab == i;
         if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(120, 92, 40, 255));
         if (ImGui::Button(kTabNames[i])) tab = i;
         if (on) ImGui::PopStyleColor();
     }
-    ImGui::SameLine(0, 14 * scale);
+    if (room() > 110 * scale + ImGui::CalcTextSize("Brush").x + 40 * scale) ImGui::SameLine(0, 14 * scale); // else it wraps below the tabs
     ImGui::SetNextItemWidth(110 * scale);
     ImGui::SliderInt("Brush", &brush, 0, 30);
     ImGui::SameLine(0, 14 * scale);
@@ -2234,7 +2407,21 @@ void App::drawUi() {
         ImGui::SetItemTooltip("The camera travels to wherever something just happened. Pan or scroll to take it back.");
         ImGui::SetNextItemWidth(110 * scale);
         { float m = uiMul; if (ImGui::SliderFloat("UI size", &m, 0.7f, 1.8f, "%.1fx")) setUiSize(m); }
-        ImGui::SetItemTooltip("Ctrl+ and Ctrl- change it too.");
+        ImGui::SetItemTooltip("Ctrl+ and Ctrl- change it too. Remembered between runs.");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90 * scale);
+        if (ImGui::SliderInt("Autosave (years)", &autosaveYears, 0, 50, autosaveYears ? "%d" : "off")) autosaveAt = -1;
+        ImGui::SetItemTooltip("Every N years the world is written to one of two rotating autosave files (Menu > Load world lists them). 0 turns it off.");
+        ImGui::SameLine();
+        ImGui::TextDisabled("Pause on:");
+        ImGui::SameLine();
+        ImGui::Checkbox("War", &pauseWar);
+        ImGui::SetItemTooltip("Pause the game when a realm declares war.");
+        ImGui::SameLine();
+        ImGui::Checkbox("Realm falls", &pauseFall);
+        ImGui::SameLine();
+        ImGui::Checkbox("Disaster", &pauseDisaster);
+        ImGui::SetItemTooltip("Pause on meteors, quakes, volcanoes, plagues, famines, bombs and the like.");
         ImGui::SameLine();
         ImGui::Checkbox("Realms panel", &panelRealms);
         ImGui::SameLine();
@@ -2284,8 +2471,8 @@ void App::drawUi() {
         ImGui::SetNextItemWidth(90 * scale);
         if (ImGui::Combo("##slot", &slot, slots, 3)) setSlot(slot);
         ImGui::SameLine();
-        if (ImGui::Button(ICON_SAVE "  Save")) saveWorld();
-        ImGui::SetItemTooltip("Ctrl+S. Saves to %s", savePath.c_str());
+        if (ImGui::Button(ICON_SAVE "  Save")) requestSave();
+        ImGui::SetItemTooltip("Ctrl+S. Saves to %s (asks first when the slot holds another world). F5 quick-saves, F9 quick-loads.", savePath.c_str());
         ImGui::SameLine();
         if (ImGui::Button(ICON_OPEN "  Load")) loadWorld(savePath);
         ImGui::SetItemTooltip("Ctrl+L. Replaces the current world with the saved one.");
@@ -2301,7 +2488,7 @@ void App::drawUi() {
         selected = treeId = pick, showTree = true, wantTree = false;
     }
     // --- inspector: whoever is selected ----------------------------------------------------------
-    float sideY = 70 * scale;
+    float sideY = topY;
     for (Creature& c : w.cr) {
         if (c.id != selected) continue;
         const KindDef& k = w.kinds[c.kind];
@@ -2578,9 +2765,11 @@ void App::drawUi() {
             histPeople.push_back(float(people)), histAnimals.push_back(float(animals - monsters - w.pop[K_FISH])), histMonsters.push_back(float(monsters));
         }
         const float mw = 230 * scale, mh = mw * w.H / w.W;
-        ImGui::SetNextWindowPos({pad, 70 * scale});
+        ImGui::SetNextWindowPos({pad, topY});
+        const float histReserve = panelHistory && !w.log.empty() ? (2 + histLines * 2) * ImGui::GetTextLineHeightWithSpacing() + 2 * pad : pad;
+        ImGui::SetNextWindowSizeConstraints({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0}, {mw + 2 * ImGui::GetStyle().WindowPadding.x, std::max(200.f * scale, disp.y - topY - histReserve)});
         ImGui::SetNextWindowSize({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0});
-        ImGui::Begin("minimap", nullptr, fixed);
+        ImGui::Begin("minimap", nullptr, fixed & ~ImGuiWindowFlags_NoScrollbar); // the list scrolls when the window is short
         const ImVec2 a = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("##map", {mw, mh});
         if (ImGui::IsItemActive()) camX = (io.MousePos.x - a.x) / mw * w.W, camY = (io.MousePos.y - a.y) / mh * w.H, follow = false;
@@ -2633,7 +2822,7 @@ void App::drawUi() {
             ImGui::PopID();
             ++i;
         }
-        const float leftY = 70 * scale + ImGui::GetWindowHeight() + pad;
+        const float leftY = topY + ImGui::GetWindowHeight() + pad;
         ImGui::End();
 
         // --- realm details: opened from the Realms list ------------------------------------------
@@ -2992,8 +3181,15 @@ void App::drawUi() {
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({560 * scale, disp.y * 0.6f}, ImGuiCond_Appearing);
         if (ImGui::Begin(ICON_HISTORY "  Chronicle", &showChronicle, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+            for (int c = 0; c < LC_COUNT; ++c) { // which kinds of news to show (the pop-up headlines follow the same choice)
+                bool on = chronMask >> c & 1;
+                if (c) ImGui::SameLine();
+                if (ImGui::Checkbox(kLogCatNames[c], &on)) chronMask = on ? chronMask | 1u << c : chronMask & ~(1u << c);
+            }
+            ImGui::Separator();
             for (size_t i = w.log.size(); i-- > 0;) {
                 const LogEntry& e = w.log[i];
+                if (!(chronMask >> logCategory(e.text) & 1)) continue;
                 ImGui::PushID(int(i));
                 ImGui::TextDisabled("Year %lld", (long long)(e.tick / YEAR) + 1);
                 ImGui::SameLine(90 * scale);
@@ -3009,13 +3205,13 @@ void App::drawUi() {
     }
 
     if (people == 0 && nVillages == 0 && ImGui::GetTime() >= toastUntil) { // an empty world: say how to begin
-        ImGui::SetNextWindowPos({disp.x * 0.5f, 78 * scale}, 0, {0.5f, 0});
+        ImGui::SetNextWindowPos({disp.x * 0.5f, topY + 8 * scale}, 0, {0.5f, 0});
         ImGui::Begin("hint", nullptr, fixed | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
         ImGui::TextUnformatted(ICON_USERS "  Open the Peoples tab and drop a few people on land to start a civilisation.");
         ImGui::End();
     }
     if (ImGui::GetTime() < toastUntil) {
-        ImGui::SetNextWindowPos({disp.x * 0.5f, 78 * scale}, 0, {0.5f, 0});
+        ImGui::SetNextWindowPos({disp.x * 0.5f, topY + 8 * scale}, 0, {0.5f, 0});
         ImGui::Begin("toast", nullptr, fixed | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
         ImGui::TextUnformatted(toast.c_str());
         ImGui::End();
@@ -3029,7 +3225,7 @@ void App::drawUi() {
         ImGui::TextDisabled(ICON_HISTORY "  HISTORY");
         ImGui::SameLine();
         if (ImGui::SmallButton("Open chronicle")) showChronicle = !showChronicle;
-        for (size_t i = w.log.size() > 7 ? w.log.size() - 7 : 0; i < w.log.size(); ++i) {
+        for (size_t i = w.log.size() > size_t(histLines) ? w.log.size() - size_t(histLines) : 0; i < w.log.size(); ++i) {
             const LogEntry& e = w.log[i];
             ImGui::PushID(int(i));
             ImGui::TextWrapped("Year %lld: %s", (long long)(e.tick / YEAR) + 1, e.text.c_str());
@@ -3292,7 +3488,7 @@ void App::drawEvents() {
         else if (has("burned, and") || has("seized the books")) icon = ICON_FIRE, col = IM_COL32(240, 130, 70, 255);
         else if (has("Caravans")) icon = ICON_GIFT, col = IM_COL32(150, 200, 150, 255);
         else if (has("crossed the sea")) icon = ICON_SHARE, col = IM_COL32(110, 190, 230, 255);
-        if (!icon || ((speed >= 2 && !paused) && !major)) continue; // fast forward: only the headlines
+        if (!icon || ((speed >= 2 && !paused) && !major) || !(chronMask >> logCategory(e.text) & 1)) continue; // fast forward: only the headlines; a category switched off in the chronicle stays quiet here too
         events.push_back({e.text, icon, col, e.x, e.y, now});
         if (has("declared war") || has("driven to war")) audio.play(Audio::HORN, 0.7f);
         else if (has("grew into a city") || has("raised a wonder")) audio.play(Audio::FANFARE, 0.6f);
@@ -3340,24 +3536,43 @@ void App::drawSearch() {
     const bool enter = ImGui::InputTextWithHint("##q", "Find a tool, power or creature...", searchBuf, sizeof searchBuf, ImGuiInputTextFlags_EnterReturnsTrue);
     auto lower = [](std::string t) { for (auto& ch : t) ch = char(tolower(ch)); return t; };
     const std::string q = lower(searchBuf);
-    int shown = 0;
+    static std::string lastQ;
+    static int sel = 0;
+    if (q != lastQ) lastQ = q, sel = 0;
+    struct Hit { const Tool* t; int tab; };
+    std::vector<Hit> hits;
+    auto subseq = [](const std::string& hay, const std::string& needle) { // "fb" finds "Fireball": letters in order, gaps allowed
+        size_t j = 0;
+        for (char ch : hay) if (j < needle.size() && ch == needle[j]) ++j;
+        return j == needle.size();
+    };
+    for (int pass = 0; pass < 3; ++pass) // names that match first, then descriptions, then letters-in-order on the name
+        for (int i = 0; i < TAB_GENES && hits.size() < 12; ++i)
+            for (const Tool& t : kTabs[i]) {
+                if (hits.size() >= 12) break;
+                const std::string nm = lower(t.name);
+                const bool inName = q.empty() || nm.find(q) != std::string::npos;
+                const bool inHelp = !inName && lower(t.help).find(q) != std::string::npos;
+                if (pass == 0 ? !inName : pass == 1 ? !inHelp : (inName || inHelp || !subseq(nm, q))) continue;
+                hits.push_back({&t, i});
+            }
+    const int nHits = int(hits.size());
+    if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) sel = nHits ? (sel + 1) % nHits : 0;
+    if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) sel = nHits ? (sel + nHits - 1) % nHits : 0;
+    int shown = nHits;
     const Tool* pick = nullptr;
     int pickTab = 0;
-    for (int pass = 0; pass < 2; ++pass) // names that match first, then descriptions
-      for (int i = 0; i < TAB_GENES && shown < 9; ++i)
-        for (const Tool& t : kTabs[i]) {
-            if (shown >= 9) break;
-            const bool inName = q.empty() || lower(t.name).find(q) != std::string::npos;
-            if (pass == 0 ? !inName : (inName || lower(t.help).find(q) == std::string::npos)) continue;
-            const bool first = shown++ == 0;
-            ImGui::PushID(&t);
-            char line[160];
-            std::snprintf(line, sizeof line, "%s   %s", t.name, kTabNames[i] + (std::strchr(kTabNames[i], ' ') ? std::strchr(kTabNames[i], ' ') - kTabNames[i] + 2 : 0));
-            if (ImGui::Selectable(line, first)) pick = &t, pickTab = i;
-            if (enter && first) pick = &t, pickTab = i;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", t.help);
-            ImGui::PopID();
-        }
+    for (int h = 0; h < nHits; ++h) {
+        const Tool& t = *hits[size_t(h)].t;
+        const int i = hits[size_t(h)].tab;
+        ImGui::PushID(&t);
+        char line[160];
+        std::snprintf(line, sizeof line, "%s   %s", t.name, kTabNames[i] + (std::strchr(kTabNames[i], ' ') ? std::strchr(kTabNames[i], ' ') - kTabNames[i] + 2 : 0));
+        if (ImGui::Selectable(line, h == sel)) pick = &t, pickTab = i;
+        if (enter && h == sel) pick = &t, pickTab = i;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", t.help);
+        ImGui::PopID();
+    }
     if (!shown) ImGui::TextDisabled("Nothing matches.");
     if (pick && lockWhy(*pick)) toast = lockWhy(*pick), toastUntil = ImGui::GetTime() + 4, searching = false;
     else if (pick) tool = *pick, tab = pickTab, searching = false;
@@ -3387,9 +3602,19 @@ void App::frame(float dt) {
         acc = std::min(acc + rate[speed] * dt, rate[speed] * 0.25); // never queue more than a quarter second
         Uint64 t0 = SDL_GetTicksNS();
         int done = 0;
-        while (acc >= 1 && SDL_GetTicksNS() - t0 < 12'000'000) w.step(), scenarioTick(w), acc -= 1, ++done;
+        const bool watch = pauseWar || pauseFall || pauseDisaster;
+        while (acc >= 1 && SDL_GetTicksNS() - t0 < 12'000'000) {
+            w.step(), scenarioTick(w), acc -= 1, ++done;
+            if (watch && scanPause()) break;
+        }
         tps = tps * 0.9 + (done / std::max(1e-4f, dt)) * 0.1;
     }
+    if (autosaveYears > 0 && !menu && opt.screenshot.empty()) { // every N years into one of two rotating files
+        const int64_t year = w.tick / YEAR;
+        if (autosaveAt < 0) autosaveAt = year + autosaveYears;
+        else if (year >= autosaveAt) autosave(), autosaveAt = year + autosaveYears;
+    }
+    if (ImGui::GetTime() - prefsCheck > 2.0) prefsCheck = ImGui::GetTime(), savePrefs(false); // options and open windows are remembered between runs
     if (spectate && !w.log.empty() && (w.log.size() != seenLog || w.log.back().tick != seenLogTick)) { // something new happened
         seenLog = w.log.size(), seenLogTick = w.log.back().tick;
         const LogEntry& e = w.log.back();
@@ -3405,6 +3630,8 @@ void App::frame(float dt) {
     px::cell = std::max(2.f, std::round(scale * 1.3f)); // the interface's own, smaller grid
     if (menu) drawMenu();
     else drawUi(), scenarioFlow();
+    drawOverwrite();
+    if (showHelp) drawHelpWindow(showHelp, scale);
     medals().drawWindow(scale), medals().drawToasts(scale);
     if (!menu) drawTips(scale);
     ImGui::Render();
@@ -3489,6 +3716,7 @@ int runApp(const Options& o) {
         SDL_GL_SwapWindow(app.win);
         if (std::getenv("DM_PERF")) glFinish(), frameMs += double(SDL_GetTicksNS() - f0) * 1e-6;
     }
+    app.savePrefs(true);
     app.audio.shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

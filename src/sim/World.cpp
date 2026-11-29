@@ -182,7 +182,7 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
     *this = World{};
     rules = keep, kinds = genes, gen = go;
     std::copy(war, war + K_COUNT - K_HUMAN, aggression);
-    W = w, H = h, seed = s;
+    W = std::max(w, 16), H = std::max(h, 16), seed = s; // a world under 16 tiles a side breaks the wild-spot searches (found by the sanitizer fuzz)
     rng.reseed(s);
     tile.assign(size_t(W) * H, T_DEEP);
     elev.assign(tile.size(), 0);
@@ -538,13 +538,13 @@ void World::think(Creature& c) {
     const bool hungry = c.food < 0.7f;
     const float hit = k.attack * atkMul(c) * dmgMul(c);
     const uint32_t genes = c.sub ? genesOf(c) : 0;
-    uint64_t preyMask = k.prey; // diet genes rewrite it: herbivores hunt nothing, carnivores and omnivores hunt what is well under their own weight
+    KMask preyMask = k.prey; // diet genes rewrite it: herbivores hunt nothing, carnivores and omnivores hunt what is well under their own weight
     if (genes & (GN_HERB | GN_CARN | GN_OMNI)) {
         preyMask = (genes & GN_HERB) ? 0 : preyMask;
         if (!(genes & GN_HERB)) {
             const float cap = maxHp(c) * ((genes & GN_CARN) ? 0.8f : 0.4f);
             for (int j = 0; j < K_COUNT; ++j)
-                if (j != c.kind && !isFolk(j) && !isMonster(j) && kinds[j].diet != D_NONE && kinds[j].maxHp < cap) preyMask |= 1ull << j;
+                if (j != c.kind && !isFolk(j) && !isMonster(j) && kinds[j].diet != D_NONE && kinds[j].maxHp < cap) preyMask |= KMask(1) << j;
         }
     }
     if (preyMask && !rules.peacefulMonsters && !has(c, TR_GENTLE | TR_PEACEFUL | TR_PACIFIST) && (c.food < 0.5f || c.kind == K_UNDEAD || has(c, TR_FIERCE | TR_BLOODLUST))) { // hunters only kill when properly hungry; the undead always do

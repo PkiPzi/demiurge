@@ -2,6 +2,24 @@
 
 An original god-sandbox: shape a world, drop life on it, and watch kingdoms rise and fall. C++20, SDL3, OpenGL, Dear ImGui.
 
+## Getting started and keys
+
+Start a world from the main menu (F10 brings it back). Pick a tool in the palette at the bottom and click or drag on the map: paint land, drop creatures or peoples, cast powers. Inspect (the default) selects whatever you click. Drop a few people on grass and they found a village. F1 opens the full Help window in game.
+
+| Keys | |
+|---|---|
+| Space, 1-5 | pause, speed (1x to Max) |
+| Wheel, right-drag, WASD, F | zoom, pan, fit the map |
+| `[` `]`, Tab, Esc | brush size, next tab, back to Inspect |
+| Ctrl+K or `/` | find any tool or power by name |
+| Ctrl+Z | undo the last change to the land |
+| Ctrl+S / Ctrl+L | save / load the current slot (asks before overwriting another world) |
+| F5 / F9 | quick-save / quick-load; autosave rotates two slots (Options) |
+| F1, L, H, M, F12 | help, world laws, hide interface, mute, screenshot |
+| Ctrl+Plus / Minus | interface size (remembered) |
+
+Options, open windows, the last tab, chronicle filters and "pause on war / realm falls / disaster" are remembered in `prefs.txt` beside the saves.
+
 ## Build and run
 
 ```sh
