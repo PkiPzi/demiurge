@@ -1,5 +1,6 @@
 // Worker 4: disasters with size and age gates, creep ground and enchanted ground, village borders that grow, puddles and bolts in storms.
 // Everything here rolls with cataRand(seed, tick, id) so it never shifts the world's random stream for unrelated events.
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 
@@ -69,7 +70,7 @@ static float weightOf(const World& w, int kind) {
         case WD_HURRICANE: return a == AG_TEARS ? 3.f : 0.6f;
         case WD_LOCUSTS: return a == AG_PLENTY ? 3.f : a == AG_SUN ? 2.f : 1.f;
         case WD_WILDFIRE: return a == AG_SUN ? 5.f : 0.f;
-        case WD_TUMOR: return a == AG_CHAOS || a == AG_DARK || a == AG_DESPAIR ? 2.f : 0.5f;
+        case WD_TUMOR: return a == AG_CHAOS || a == AG_DARK || a == AG_DESPAIR ? 0.6f : 0.f;
         default: return 0.f;
     }
 }
@@ -155,6 +156,7 @@ bool w4Disaster(World& w, int kind, bool force) {
             break;
         }
         case WD_TUMOR: {
+            { int have = 0; for (int i = 0; i < w.W * w.H; ++i) have += w.bld[i] == B_TUMOR; if (have >= 2) return false; } // at most two wild tumors at a time
             for (int t = 0; t < 40; ++t) {
                 const int tx = pickN(w, 913, uint32_t(t), w.W), ty = pickN(w, 914, uint32_t(t), w.H);
                 bool far = true;
@@ -175,11 +177,12 @@ static void creepPulse(World& w) { // every 64 ticks: tumors breed, creep source
         if (w.bld[i] == B_TUMOR || w.bld[i] == B_SP_BIOMASS || w.bld[i] == B_SP_PUMPKIN) src.push_back(i);
     for (int i : src) {
         const int x = i % w.W, y = i / w.W;
-        if (w.bld[i] == B_TUMOR && (w.tick / 64 + i) % 4 == 0) {
+        if (w.bld[i] == B_TUMOR && (w.tick / 64 + i) % 8 == 0) {
             int n = 0;
             w.forNear(float(x), float(y), 14.f, [&](Creature& o) { n += !o.dead && o.kind == K_MUTANT; });
-            if (n < 5) w.spawn(K_MUTANT, float(x) + 0.5f, float(y) + 1.5f);
+            if (n < 2) w.spawn(K_MUTANT, float(x) + 0.5f, float(y) + 1.5f);
         }
+        if (w.bld[i] == B_TUMOR && !w.rules.foreverCreep && roll(w, 925, uint32_t(i)) < 0.02f) { w.bld[i] = 0; continue; } // a tumor withers in a few years (Forever creep keeps it)
         for (int t = 0; t < 6; ++t) {
             const int px = x + pickN(w, 920, uint32_t(i * 8 + t), 9) - 4, py = y + pickN(w, 921, uint32_t(i * 8 + t), 9) - 4;
             if ((px - x) * (px - x) + (py - y) * (py - y) <= 16 && openLand(w, px, py) && (!w.biome[w.idx(px, py)] || w.biome[w.idx(px, py)] == BIO_CREEP)) w.biome[w.idx(px, py)] = BIO_CREEP;
@@ -242,7 +245,7 @@ void w4Step(World& w) {
     if (w.tick % 64 == 0) creepPulse(w), enchantGround(w);
     if (w.tick % 32 == 16) rainPuddles(w);
     if (w.tick % 128 == 96) growBorders(w);
-    if (w.rules.events && w.tick % 128 == 32 && roll(w, 901) < 0.04f) w4Disaster(w, -1);
+    if (w.rules.events && w.tick % 128 == 32 && roll(w, 901) < 0.012f) w4Disaster(w, -1);
 }
 
 } // namespace dm

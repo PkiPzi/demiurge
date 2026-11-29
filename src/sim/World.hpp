@@ -68,7 +68,7 @@ extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
 enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_SING, ST_SURPRISED, ST_ONGUARD,
-    ST_W1A, ST_W1B, ST_W2A, ST_W2B, ST_W3A, ST_W3B, ST_CREEPED, ST_BOUNTY, ST_W5A, ST_W5B, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
+    ST_RALLIED, ST_SCHEMING, ST_W2A, ST_W2B, ST_W3A, ST_W3B, ST_CREEPED, ST_BOUNTY, ST_W5A, ST_W5B, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
     ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
@@ -97,7 +97,9 @@ struct Lineage { // who a villager's parents were; only people born in villages 
 };
 // Plots (from the wiki): realms scheme in secret before they act. With the plots law on, alliances, wars and peace talks are plots that
 // take a few years to ripen; a ruler's diplomacy speeds them, and they fail if circumstances change.
-enum PlotType : uint8_t { PL_ALLIANCE, PL_WAR, PL_PEACE, PL_BREAK, PL_COUNT }; // PL_BREAK: a strong realm plots to break its own alliance
+// Village plots (W1, CivW1.cpp): a village leader's secret scheme, with the plotter's creature id in `plotter` and kingdom = target = the leader's realm. PL_PACT is not a scheme but
+// the record of an alliance (start = when it was sworn; the bond's level grows with its years); keeping it here saves it with the world.
+enum PlotType : uint8_t { PL_ALLIANCE, PL_WAR, PL_PEACE, PL_BREAK, PL_REBEL, PL_CULTURE, PL_DIVIDE, PL_LANG, PL_BOOK, PL_PACT, PL_COUNT }; // PL_BREAK: a strong realm plots to break its own alliance
 extern const char* const kPlotNames[PL_COUNT];
 struct Plot {
     uint8_t type = 0;
@@ -402,6 +404,7 @@ constexpr Power P_PARADOX = Power(PZ_PARADOX), P_SINGULAR = Power(PZ_SINGULAR), 
 // Worker blocks: ids 225-254, five per worker (W1 225-229 ... W6 250-254). Each worker's powers live in src/sim/PowersWn.cpp (powersWn dispatches, kPowerNamesWn names the script verbs).
 constexpr int PQ_FIRST = 225, PQ_END = 255;
 inline bool isQPower(int p) { return p >= PQ_FIRST && p < PQ_END; }
+constexpr Power P_SOWPLOT = Power(225), P_RAISEBANNER = Power(226), P_SEALPACT = Power(227); // W1 powers (PowersW1.cpp)
 // Worker building ids: 120-179, ten per worker (W1 120-129 ... W6 170-179); the sprite of building id N is b_xN. They are saved and drawn but not burnable until the worker says so.
 constexpr int B_X0 = 120, B_X_END = 180;
 inline bool isXBuilding(uint8_t b) { return b >= B_X0 && b < B_X_END; }
@@ -422,6 +425,10 @@ struct LoreDef { const char* name; const char* help; uint8_t theme; ModEff eff[2
 constexpr int MOTTOS = 24, INNOS = 24;
 extern const LoreDef kMottos[MOTTOS];
 extern const LoreDef kInnos[INNOS];
+constexpr int REALM_MOTTOS = 12; // W1 (CivW1.cpp): a realm's own motto, drawn from its creed and id; two per theme at most
+extern const LoreDef kRealmMottos[REALM_MOTTOS];
+extern const char* const kCultureRuleNames[6]; // how a culture picks its chiefs and rulers
+const char* plotNameW1(int plotType);           // the village plots' names (CivW1.cpp)
 const char* langName(int i); // Lang.cpp
 const char* langHelp(int i);
 bool selftestW1(); bool selftestW2(); bool selftestW3(); bool selftestW4(); bool selftestW5(); bool selftestW6(); // src/selftest/SelftestWn.cpp
@@ -721,6 +728,22 @@ struct World {
     bool startPlot(PlotType type, uint16_t kingdom, uint16_t target);
     bool realmsConnected(uint16_t a, uint16_t b) const; // can anyone of one realm walk to a village of the other? (a great wall says no)
     void plotsStep(); // every half-year: plots ripen, and realms start new ones
+    // --- W1: civilisation and diplomacy (CivW1.cpp) ---
+    bool plotW1(Plot& p);                       // one village plot or alliance record ripens; true = remove it
+    void villagePlotsW1();                      // leaders start village plots (rebellion, new culture, cultural divide, new language, new book)
+    bool startVillagePlot(PlotType t, Village& v, Creature& leader, bool force = false); // force: the god's Sow Plot skips the stat gates
+    Creature* plotterOf(const Plot& p);
+    void syncPactsW1();                         // alliance records follow the alliance lists
+    std::vector<uint16_t> reliefW1;             // by village id: the besieged ally it marches to relieve (0 = none); rebuilt every 32 ticks, never saved
+    int pactLevel(uint16_t a, uint16_t b) const; // 0 = not allied; 1..4 grows with the years together
+    int pactYears(uint16_t a, uint16_t b) const;
+    void pactRecord(uint16_t a, uint16_t b, bool on); // called by setAlly
+    Mods realmExtraMods(const Kingdom& k) const; // motto and alliance bonuses, added to every village's effects
+    int realmMotto(const Kingdom& k) const;      // 0..REALM_MOTTOS-1, derived from the realm's id and creed (never saved)
+    int cultureRule(uint16_t culture) const;      // how a culture picks leaders: 0 renown .. 5 (derived from the culture's id, daughters often keep it)
+    float leaderScore(const Creature& c, int rule) const; // the rule's stat, plus an "attribute dice" luck roll fixed per creature and year
+    void allyReliefW1(bool quiet = false);      // every 32 ticks: allied hosts march to relieve a village under siege
+    std::string warOutcome(const War& w) const;  // "attackers prevailed", "defenders held", "ended in peace"
     std::vector<Lineage> lineage; // ordered by id, so it can be searched
     const Lineage* parentsOf(uint32_t id) const {
         auto it = std::lower_bound(lineage.begin(), lineage.end(), id, [](const Lineage& l, uint32_t v) { return l.id < v; });
