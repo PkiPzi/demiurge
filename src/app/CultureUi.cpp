@@ -1,4 +1,5 @@
 #include "app/CultureUi.hpp"
+#include "app/BannerW1.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -144,6 +145,7 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
                 });
                 if (res.second) {
                     ImGui::BeginTooltip();
+                    { const ImVec2 bp = ImGui::GetCursorScreenPos(); drawFaithBanner(ImGui::GetWindowDrawList(), bp, 2.f * scale, r, uint16_t(i + 1)); ImGui::Dummy({22 * scale, 30 * scale}); ImGui::SameLine(); }
                     ImGui::TextUnformatted(kCreedHelp[r.creed % CREEDS]);
                     for (int b = 0; b < FTRAITS; ++b)
                         if (r.traits >> b & 1) ImGui::Text("%s: %s", traitInfo(TS_FAITH, b).name, traitInfo(TS_FAITH, b).help);
@@ -176,6 +178,11 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
                 });
                 if (res.second) {
                     ImGui::BeginTooltip();
+                    { const ImVec2 bp = ImGui::GetCursorScreenPos(); drawCultureBanner(ImGui::GetWindowDrawList(), bp, 2.f * scale, c, uint16_t(i + 1)); ImGui::Dummy({22 * scale, 30 * scale}); ImGui::SameLine(); }
+                    ImGui::BeginGroup();
+                    ImGui::TextDisabled("Chooses its chiefs and rulers by: %s", kCultureRuleNames[w.cultureRule(uint16_t(i + 1))]);
+                    ImGui::TextDisabled("(unless the realm has a succession custom of its own; a dice roll can tip a close call)");
+                    ImGui::EndGroup();
                     for (int b = 0; b < CTRAITS; ++b)
                         if (c.traits >> b & 1) ImGui::Text("%s: %s", traitInfo(TS_CULTURE, b).name, traitInfo(TS_CULTURE, b).help);
                     std::string tongue, names;

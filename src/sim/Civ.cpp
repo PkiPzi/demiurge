@@ -136,7 +136,7 @@ void World::setWar(uint16_t a, uint16_t b, bool war, uint8_t type) {
         wars.push_back(w);
         addLog(w.name + " began between " + kingdoms[a - 1].name + " and " + kingdoms[b - 1].name, 0, 0);
     } else if (!war) {
-        if (War* w = activeWar(a, b)) w->end = tick;
+        if (War* w = activeWar(a, b)) w->end = tick, addLog(w->name + " ended: " + warOutcome(*w) + " (" + kingdoms[w->a - 1].name + " lost " + std::to_string(w->lossA) + ", " + kingdoms[w->b - 1].name + " lost " + std::to_string(w->lossB) + ")", 0, 0);
         int lossA = 0, lossB = 0;
         for (const War& w : wars) if (w.end == tick && ((w.a == a && w.b == b) || (w.a == b && w.b == a))) lossA = w.a == a ? w.lossA : w.lossB, lossB = w.a == a ? w.lossB : w.lossA;
         for (Creature& c : cr) // the war is over: fireworks and feasting in both realms, joy for the victors and gloom for the beaten (+20 / -20)
@@ -161,6 +161,7 @@ bool World::allied(uint16_t a, uint16_t b) const {
 }
 
 void World::setAlly(uint16_t a, uint16_t b, bool on) {
+    pactRecord(a, b, on); // W1: the pact's age is kept as a record, so its level can grow
     for (int side = 0; side < 2; ++side, std::swap(a, b)) {
         auto& l = kingdoms[a - 1].allies;
         std::erase(l, b);
@@ -953,6 +954,7 @@ void World::marchingOrders() {
 }
 
 void World::stepCiv() {
+    if (tick % 32 == 16) allyReliefW1(); // W1: allies march to relieve a besieged partner
     if (tick % 32 == 0) sorcerersAct(), std::erase_if(wrecks, [&](const Wreck& w) { return w.salvage <= 0 || bld[w.tile] != B_WRECK; });
     for (size_t i = 0; i < villages.size(); ++i) // by index: settling adds villages, which breaks deque iterators
         if (villages[i].alive && (tick + villages[i].id * 7) % 32 == 0) stepVillage(villages[i]);
@@ -1132,6 +1134,11 @@ void World::thinkFolk(Creature& c) {
     }
     switch (c.job) {
         case J_SOLDIER: {
+            if (const Village* rt = v->id < reliefW1.size() ? village(reliefW1[v->id]) : nullptr; rt && c.id % 100 < 20u + 12u * unsigned(pactLevel(v->kingdom, rt->kingdom))) { // an ally is besieged: part of the host marches to relieve it (W1)
+                c.follow = rt->id;
+                if (std::hypot(c.x - rt->x, c.y - rt->y) < 5) c.follow = 0, roam(3);
+                return;
+            }
             Village* t = village(v->attack);
             if (!t || !atWar(mine, t->kingdom) || armyBroken(*v)) { // no war to march to, or the army has broken and fled
                 c.job = J_HOME;
