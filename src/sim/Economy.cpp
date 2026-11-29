@@ -145,7 +145,7 @@ void World::econYear() {
         float tax = float(adults[v.id]) * rate, trade = 0.f;
         int markets = 0, mines = 0;
         for (int i : v.blds) markets += bld[i] == B_MARKET, mines += bld[i] == B_MINE;
-        trade += float(markets) * (1.5f + 0.05f * float(v.pop)) + float(mines) * (1.2f + (v.metal[0] ? 0.5f : 0.f));
+        trade += float(markets) * (1.5f + 0.05f * float(adults[v.id])) + float(mines) * (1.2f + (v.metal[0] ? 0.5f : 0.f));
         if (k.tax == 2 && !isCapital(v) && k.id < capitals.size() && capitals[k.id] && capitals[k.id] <= villages.size()) { // high tax: a third goes up to the capital
             villages[capitals[k.id] - 1].money += tax * 0.33f;
             tax *= 0.67f;
