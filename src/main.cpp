@@ -131,7 +131,7 @@ void runScript(World& w, const std::string& script) {
                 for (auto& c : w.cr)
                     if (!std::isfinite(c.x) || !std::isfinite(c.y) || !std::isfinite(c.hp) || !std::isfinite(c.food) || c.x < -1.f || c.y < -1.f || c.x > float(w.W) + 1.f || c.y > float(w.H) + 1.f)
                         std::printf("TRAITFUZZ trait %s kind %s: bad state x=%g y=%g hp=%g food=%g\n", kTraits[t].name, kKinds[c.kind].name, double(c.x), double(c.y), double(c.hp), double(c.food));
-                w.cr.erase(std::remove_if(w.cr.begin(), w.cr.end(), [&](const Creature& c) { return std::find(ids.begin(), ids.end(), c.id) != ids.end(); }), w.cr.end()), w.hashFresh = false;
+                w.cr.erase(std::remove_if(w.cr.begin(), w.cr.end(), [&](const Creature& c) { return std::find(ids.begin(), ids.end(), c.id) != ids.end(); }), w.cr.end());
             }
             std::printf("TRAITFUZZ done\n");
         } else if (verb == "blank") { // blank [sea|land]: an empty world of one ground to build by hand

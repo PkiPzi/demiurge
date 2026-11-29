@@ -181,7 +181,7 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
     *this = World{};
     rules = keep, kinds = genes, gen = go;
     std::copy(war, war + K_COUNT - K_HUMAN, aggression);
-    W = w, H = h, seed = s;
+    W = std::max(w, 16), H = std::max(h, 16), seed = s; // a world under 16 tiles a side breaks the wild-spot searches (found by the sanitizer fuzz)
     rng.reseed(s);
     tile.assign(size_t(W) * H, T_DEEP);
     elev.assign(tile.size(), 0);
@@ -192,7 +192,6 @@ void World::generate(int w, int h, uint64_t s, bool wildlife) {
     road.assign(tile.size(), 0);
     ore.assign(tile.size(), 0);
     biome.assign(tile.size(), 0);
-    hashFresh = false;
     gw = (W + CS - 1) / CS, gh = (H + CS - 1) / CS;
     cellStart.assign(size_t(gw) * gh + 1, 0);
 
@@ -276,7 +275,6 @@ Creature* World::spawn(Kind k, float x, float y, bool adult) {
     c.age = adult ? kinds[k].adultAge : 0.f;
     c.cool = rng.below(kinds[k].breedCool);
     cr.push_back(c);
-    hashFresh = false;
     return &cr.back();
 }
 
@@ -681,8 +679,7 @@ void World::move(Creature& c) {
 
 void World::step() {
     ++tick;
-    if (!hashFresh) buildHash();
-    hashFresh = false;
+    buildHash();
     lawsStep();
     if ((tick & 7) == 0 && !scaffolds.empty()) constructStep();
     adventureStep(); // the hash is fresh: ruins, parties, quests, mysteries
@@ -877,8 +874,6 @@ void World::step() {
         for (int i = int(subspecies.size()) - 1; i >= 0; --i)
             if (size_t(i) < subCount.size() && subCount[size_t(i)] == 0) removeStrain(i);
     for (int k = 0; k < K_COUNT; ++k) seenKinds |= KMask(pop[k] > 0) << k;
-    buildHash(); // the list was compacted: the old indexes no longer point at the same creatures
-    hashFresh = true;
     stepTiles();
     stepCiv();
     stepHazards();

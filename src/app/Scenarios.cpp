@@ -204,7 +204,7 @@ Kind spawnPlace(World& w, Kind k, float cx, float cy, int n, float* ox = nullptr
     if (isFolk(k)) {
         greenSpot(w, cx, cy);
         for (size_t i = w.cr.size(); i-- > 0;) // no monster, ant colony or blast beetle waiting at the doorstep of a starting people
-            if ((isMonster(w.cr[i].kind) || isBeast(w.cr[i].kind) || isMenagerie(w.cr[i].kind)) && std::hypot(w.cr[i].x - cx, w.cr[i].y - cy) < 40.f) --w.pop[w.cr[i].kind], w.cr.erase(w.cr.begin() + long(i)), w.hashFresh = false;
+            if ((isMonster(w.cr[i].kind) || isBeast(w.cr[i].kind) || isMenagerie(w.cr[i].kind)) && std::hypot(w.cr[i].x - cx, w.cr[i].y - cy) < 40.f) --w.pop[w.cr[i].kind], w.cr.erase(w.cr.begin() + long(i));
         for (int y = std::max(0, int(cy) - 40); y < std::min(w.H, int(cy) + 40); ++y)
             for (int x = std::max(0, int(cx) - 40); x < std::min(w.W, int(cx) + 40); ++x)
                 if (uint8_t& b = w.bld[size_t(w.idx(x, y))]; b >= B_MOUND1 && b <= B_NEST) b = B_NONE; // ant mounds and dragon nests too: they keep breeding
@@ -317,7 +317,7 @@ void scenarioStart(World& w, int def, uint64_t seed, const ScenParams& p) {
             w.gen.shape = 1, w.gen.sea = 0.2f;
             w.generate(W, H, seed, true);
             for (size_t i = w.cr.size(); i-- > 0;) // sea monsters would make the crossings a lottery
-                if (w.cr[i].kind == K_LEVIATHAN || w.cr[i].kind == K_SERPENT) --w.pop[w.cr[i].kind], w.cr.erase(w.cr.begin() + long(i)), w.hashFresh = false;
+                if (w.cr[i].kind == K_LEVIATHAN || w.cr[i].kind == K_SERPENT) --w.pop[w.cr[i].kind], w.cr.erase(w.cr.begin() + long(i));
             { float bx = cx, by = cy; biggestLand(w, bx, by); spawnPlace(w, K_HUMAN, bx, by, 14); spawnPlace(w, K_TIDECALLER, bx, by, 6); }
             settle(w, 500);
             break;

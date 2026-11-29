@@ -2142,6 +2142,10 @@ void App::drawUi() {
     const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar;
     const float pad = 10 * scale;
+    const auto room = [] { return ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::GetItemRectMax().x; }; // width left on this row of the window, after the last item
+    static float topBottom = 0; // where the top bar ended last frame (it takes a second row in a narrow window)
+    const float topY = std::max(70 * scale, topBottom + pad);
+    const int histLines = disp.y < 1300.f ? 4 : 7; // small windows: fewer history lines, so the left panel keeps room
 
     // --- top bar: time, speed, headcount -------------------------------------------------------
     ImGui::SetNextWindowPos({pad, pad});
@@ -2190,7 +2194,8 @@ void App::drawUi() {
         else ImGui::SetItemTooltip("Key %d: %d steps a second.", i + 1, i == 0 ? 30 : i == 1 ? 90 : i == 2 ? 300 : 1200);
         if (on) ImGui::PopStyleColor();
     }
-    ImGui::SameLine(0, 22 * scale);
+    if (room() < ImGui::CalcTextSize("Animals 0000   People 0000   Villages 00   Realms 00").x + 140 * scale) ImGui::NewLine(); // narrow window: the counts take a second row instead of running off the edge
+    else ImGui::SameLine(0, 22 * scale);
     int animals = 0, people = 0, nVillages = 0, nRealms = 0;
     for (int k = 0; k < K_COUNT; ++k) (isFolk(k) ? people : animals) += w.pop[k];
     for (auto& v : w.villages) nVillages += v.alive && !v.planned;
@@ -2221,21 +2226,23 @@ void App::drawUi() {
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::CalcTextSize(right).x - 14 * scale));
     ImGui::TextDisabled("%s", right);
     ImGui::SetItemTooltip("The tile under the cursor, and frames per second (%.1f steps a second now).", tps);
+    topBottom = ImGui::GetWindowPos().y + ImGui::GetWindowHeight();
     ImGui::End();
 
     // --- bottom palette: every god tool, with a name on it --------------------------------------
-    const float pw = std::min(disp.x - 2 * pad, 1040 * scale);
+    float pw = std::min(disp.x - 2 * pad, 1040 * scale);
+    if (panelHistory && !w.log.empty()) pw = std::max(std::min(pw, 480 * scale), std::min(pw, disp.x - 2 * (260 * scale + 2 * pad))); // narrow window: leave the history box its corner
     ImGui::SetNextWindowPos({(disp.x - pw) * 0.5f, disp.y - pad}, 0, {0, 1});
     ImGui::SetNextWindowSize({pw, 0});
     ImGui::Begin("palette", nullptr, fixed);
     for (int i = 0; i <= TAB_BUILD; ++i) {
-        if (i) ImGui::SameLine();
+        if (i && room() > ImGui::CalcTextSize(kTabNames[i]).x + 3 * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x) ImGui::SameLine(); // else the row wraps
         bool on = tab == i;
         if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(120, 92, 40, 255));
         if (ImGui::Button(kTabNames[i])) tab = i;
         if (on) ImGui::PopStyleColor();
     }
-    ImGui::SameLine(0, 14 * scale);
+    if (room() > 110 * scale + ImGui::CalcTextSize("Brush").x + 40 * scale) ImGui::SameLine(0, 14 * scale); // else it wraps below the tabs
     ImGui::SetNextItemWidth(110 * scale);
     ImGui::SliderInt("Brush", &brush, 0, 30);
     ImGui::SameLine(0, 14 * scale);
@@ -2426,7 +2433,7 @@ void App::drawUi() {
         selected = treeId = pick, showTree = true, wantTree = false;
     }
     // --- inspector: whoever is selected ----------------------------------------------------------
-    float sideY = 70 * scale;
+    float sideY = topY;
     for (Creature& c : w.cr) {
         if (c.id != selected) continue;
         const KindDef& k = w.kinds[c.kind];
@@ -2688,9 +2695,11 @@ void App::drawUi() {
             histPeople.push_back(float(people)), histAnimals.push_back(float(animals - monsters - w.pop[K_FISH])), histMonsters.push_back(float(monsters));
         }
         const float mw = 230 * scale, mh = mw * w.H / w.W;
-        ImGui::SetNextWindowPos({pad, 70 * scale});
+        ImGui::SetNextWindowPos({pad, topY});
+        const float histReserve = panelHistory && !w.log.empty() ? (2 + histLines * 2) * ImGui::GetTextLineHeightWithSpacing() + 2 * pad : pad;
+        ImGui::SetNextWindowSizeConstraints({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0}, {mw + 2 * ImGui::GetStyle().WindowPadding.x, std::max(200.f * scale, disp.y - topY - histReserve)});
         ImGui::SetNextWindowSize({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0});
-        ImGui::Begin("minimap", nullptr, fixed);
+        ImGui::Begin("minimap", nullptr, fixed & ~ImGuiWindowFlags_NoScrollbar); // the list scrolls when the window is short
         const ImVec2 a = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("##map", {mw, mh});
         if (ImGui::IsItemActive()) camX = (io.MousePos.x - a.x) / mw * w.W, camY = (io.MousePos.y - a.y) / mh * w.H, follow = false;
@@ -2743,7 +2752,7 @@ void App::drawUi() {
             ImGui::PopID();
             ++i;
         }
-        const float leftY = 70 * scale + ImGui::GetWindowHeight() + pad;
+        const float leftY = topY + ImGui::GetWindowHeight() + pad;
         ImGui::End();
 
         // --- realm details: opened from the Realms list ------------------------------------------
@@ -3126,13 +3135,13 @@ void App::drawUi() {
     }
 
     if (people == 0 && nVillages == 0 && ImGui::GetTime() >= toastUntil) { // an empty world: say how to begin
-        ImGui::SetNextWindowPos({disp.x * 0.5f, 78 * scale}, 0, {0.5f, 0});
+        ImGui::SetNextWindowPos({disp.x * 0.5f, topY + 8 * scale}, 0, {0.5f, 0});
         ImGui::Begin("hint", nullptr, fixed | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
         ImGui::TextUnformatted(ICON_USERS "  Open the Peoples tab and drop a few people on land to start a civilisation.");
         ImGui::End();
     }
     if (ImGui::GetTime() < toastUntil) {
-        ImGui::SetNextWindowPos({disp.x * 0.5f, 78 * scale}, 0, {0.5f, 0});
+        ImGui::SetNextWindowPos({disp.x * 0.5f, topY + 8 * scale}, 0, {0.5f, 0});
         ImGui::Begin("toast", nullptr, fixed | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
         ImGui::TextUnformatted(toast.c_str());
         ImGui::End();
@@ -3146,7 +3155,7 @@ void App::drawUi() {
         ImGui::TextDisabled(ICON_HISTORY "  HISTORY");
         ImGui::SameLine();
         if (ImGui::SmallButton("Open chronicle")) showChronicle = !showChronicle;
-        for (size_t i = w.log.size() > 7 ? w.log.size() - 7 : 0; i < w.log.size(); ++i) {
+        for (size_t i = w.log.size() > size_t(histLines) ? w.log.size() - size_t(histLines) : 0; i < w.log.size(); ++i) {
             const LogEntry& e = w.log[i];
             ImGui::PushID(int(i));
             ImGui::TextWrapped("Year %lld: %s", (long long)(e.tick / YEAR) + 1, e.text.c_str());

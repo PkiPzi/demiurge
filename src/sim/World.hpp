@@ -905,7 +905,6 @@ struct World {
     static constexpr int CS = 8;
     int gw = 0, gh = 0;
     std::vector<int> cellStart, cellItems;
-    bool hashFresh = false; // true only right after step() rebuilt the hash over the compacted creature list; any outside change to cr clears it
     std::vector<int> hostile; // indices of creatures that hunt people (dragons, trolls...): a short list for peaceful villagers to check
     template <class F> void forNear(float x, float y, float r, F&& f) {
         int x0 = std::max(0, int(x - r) / CS), x1 = std::min(gw - 1, int(x + r) / CS);
