@@ -7,9 +7,9 @@
 
 namespace dm {
 
-const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded", "Frozen", "Starving", "In love", "Festive", "Good dream", "Nightmare", "Confused", "Tantrum", "Pregnant", "Soul harvested", "Caffeinated", "Possessed", "Follower", "Singing", "Surprised", "On guard", "Rallied", "Scheming", "(w2a)", "(w2b)", "(w3a)", "(w3b)", "(w4a)", "(w4b)", "Spy", "Captive", "(w6a)", "(w6b)"};
+const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded", "Frozen", "Starving", "In love", "Festive", "Good dream", "Nightmare", "Confused", "Tantrum", "Pregnant", "Soul harvested", "Caffeinated", "Possessed", "Follower", "Singing", "Surprised", "On guard", "Rallied", "Scheming", "Afterglow", "Budding", "(w3a)", "(w3b)", "(w4a)", "(w4b)", "Spy", "Captive", "(w6a)", "(w6b)"};
 const char* const kStatusHelp[ST_COUNT] = {"Takes fire damage and spreads flames. Water puts it out.", "Loses health steadily.", "Takes about a third of the damage.", "Hits twice as hard.",
-                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet.", "Locked in a block of ice: cannot move or act.", "Nearly out of food: loses health and spirits.", "Head over heels: much happier.", "Launches fireworks and celebrates.", "Slept well: a lighter mood.", "A terrible night: a much darker mood.", "Wanders aimlessly.", "Throwing a fit: lashes out at whoever is nearest.", "Expecting: slower, and a little tired.", "Its soul is being harvested: it will turn into the undead.", "Buzzing: moves faster and feels better.", "Possessed: others follow it, and it will be sacrificed.", "Follows a possessed one.", "Singing round the fire: whoever hears it feels better.", "Caught off guard by a monster: frozen for a moment, and shaken.", "Wary: will not be startled again for a while.", "Rallied under a banner: a lighter mood, and no longer open to plots of rebellion.", "Plotting something in secret: a rebellion, a new culture or tongue, or a book.", "", "", "", "", "", "", "On a secret mission in an enemy village: counts army, burns stores, sometimes kills. Hanged if caught.", "A soldier taken in battle: held in the victor's village until peace, then ransomed or freed.", "", ""};
+                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet.", "Locked in a block of ice: cannot move or act.", "Nearly out of food: loses health and spirits.", "Head over heels: much happier.", "Launches fireworks and celebrates.", "Slept well: a lighter mood.", "A terrible night: a much darker mood.", "Wanders aimlessly.", "Throwing a fit: lashes out at whoever is nearest.", "Expecting: slower, and a little tired.", "Its soul is being harvested: it will turn into the undead.", "Buzzing: moves faster and feels better.", "Possessed: others follow it, and it will be sacrificed.", "Follows a possessed one.", "Singing round the fire: whoever hears it feels better.", "Caught off guard by a monster: frozen for a moment, and shaken.", "Wary: will not be startled again for a while.", "Rallied under a banner: a lighter mood, and no longer open to plots of rebellion.", "Plotting something in secret: a rebellion, a new culture or tongue, or a book.", "Basking after a birth: in a good mood, and not ready for another child yet.", "Budding: stats doubled while a copy of itself splits away.", "", "", "", "", "On a secret mission in an enemy village: counts army, burns stores, sometimes kills. Hanged if caught.", "A soldier taken in battle: held in the victor's village until peace, then ransomed or freed.", "", ""};
 
 void World::hurt(Creature& v, float damage) {
     damage *= defMul(v);
@@ -605,7 +605,7 @@ void World::think(Creature& c) {
         };
         Creature* mate = nullptr;
         count(k.sight * 1.5f, mate);
-        const bool solo = near == 0 && (c.kind == K_CRAB || c.kind == K_SNAKE || c.kind == K_FROG || c.kind == K_ANT) && rng.chance(0.35f); // parthenogenesis: no partner needed
+        const bool solo = near == 0 && reproModeOf(c.kind) == RM_PARTHENO && rng.chance(0.35f); // parthenogenesis (kRepro): no partner needed
         if (solo) near = 1;
         if (near == 0) { // alone: go looking for company instead of dying out one by one
             count(32, mate);
@@ -626,6 +626,7 @@ void World::think(Creature& c) {
             if (kid.sub) kid.traits = addTraits(kid.traits, subspecies[kid.sub - 1].traits);
             kid.traits = addTraits(kid.traits, kindTraits[c.kind]);
             kid.hp = maxHp(kid) * 0.5f;
+            if (reproModeOf(c.kind) == RM_EGG && passable(kinds[K_DRAGONEGG], c.x, c.y)) kid.kills = uint16_t(c.kind + 1), kid.kind = K_DRAGONEGG, kid.hp = kinds[K_DRAGONEGG].maxHp, kid.age = 0; // an egg that hatches into its own kind (Beasts.cpp)
             born_.push_back(kid);
             ++births[c.kind];
             c.food -= 0.3f, c.cool = int(float(k.breedCool) * mod(c, &CrMods::breed));
@@ -764,13 +765,14 @@ void World::step() {
             addFx(FX_SPARK, c.x, c.y, 1.4f);
         }
         if (c.hp <= 0 && (c.traits & (TR_UNDYING | TR_FAVOURITE))) secondLife(c, mh);
+        if (c.hp > 0 && c.age > lifespan && rules.metamorphosis && deathMorph(c)) continue; // a natural death in the right place: reborn as something else (Repro.cpp)
         if (c.hp <= 0 || c.age > lifespan) {
             if (c.traits & TR_VOLATILE) explode(c);
             c.dead = true;
             continue;
         }
         if ((c.traits & TR_STEP_MASK) || (c.sub && (genes & (GN_COLDRES | GN_SCAVENGE | GN_POLLEN)))) traitStep(c, mh);
-        if (c.st[ST_SLEEP] || c.st[ST_STUN] || c.st[ST_FROZEN] || c.st[ST_SURPRISED]) continue; // asleep, stunned or frozen: nothing happens
+        if (c.st[ST_SLEEP] || c.st[ST_STUN] || c.st[ST_FROZEN] || c.st[ST_SURPRISED] || rooted(c)) continue; // asleep, stunned, frozen or rooted: nothing happens
         if (c.kind == K_CRABZILLA && ((tick + c.id) & 15) == 0) { // it tramples whatever it stands on and the tiles beside it
             for (int oy = -1; oy <= 1; ++oy)
                 for (int ox = -1; ox <= 1; ++ox)

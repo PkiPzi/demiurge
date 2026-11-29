@@ -10,7 +10,7 @@
 
 namespace dm {
 namespace {
-constexpr float HATCH_YEARS = 3.f, DRAKE_YEARS = 6.f;
+constexpr float HATCH_YEARS = 3.f, DRAKE_YEARS = 6.f, SPECIES_HATCH_YEARS = 1.f;
 
 float dist2(float ax, float ay, float bx, float by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by); }
 bool landOk(int t) { return t != T_DEEP && t != T_WATER && t != T_LAVA && t != T_MOUNTAIN && t != T_SNOW && t != T_WALL; }
@@ -232,13 +232,9 @@ void World::beastStep(Creature& c) {
     const int ti = idx(std::clamp(int(c.x), 0, W - 1), std::clamp(int(c.y), 0, H - 1));
     switch (c.kind) {
         case K_DRAGONEGG:
-            c.traits |= TR_FIREPROOF;
+            if (!c.kills) c.traits |= TR_FIREPROOF; // a species' egg (kills = kind + 1, laid by kRepro's egg-layers) is not a dragon's
             if (bld[ti] == B_NEST) c.age += 1.f / YEAR; // a nest is warm: half the time to hatch
-            if (c.age >= HATCH_YEARS) {
-                c.kind = K_DRAKE, c.age = 0, c.hp = maxHp(c), c.food = 0.8f, ++births[K_DRAKE];
-                addFx(FX_SPARK, c.x, c.y, 1.4f);
-                if (rng.chance(0.4f)) addLog("A dragon egg hatched into a drake", c.x, c.y);
-            }
+            if (c.age >= (c.kills ? SPECIES_HATCH_YEARS : HATCH_YEARS)) hatchEgg(c);
             break;
         case K_DRAKE:
             c.traits |= TR_FIREPROOF;
@@ -283,13 +279,7 @@ void World::beastStep(Creature& c) {
                 const float x = c.x + rng.range(-1.6f, 1.6f), y = c.y + rng.range(-1.6f, 1.6f);
                 if (passable(kinds[K_MUTANT], x, y)) later(K_MUTANT, x, y);
             }
-            if (c.age >= 8.f && c.hp >= maxHp(c) * 0.9f && pop[K_BROODMASS] < 5 && rng.chance(0.03f)) { // it buds
-                const float a = rng.range(0.f, 6.2831853f), d = rng.range(7.f, 12.f), x = c.x + std::cos(a) * d, y = c.y + std::sin(a) * d;
-                if (passable(k, x, y) && landOk(at(x, y))) {
-                    later(K_BROODMASS, x, y), c.age = 2.f;
-                    addLog("A brood mass budded a new growth", x, y);
-                }
-            }
+            // old brood masses release spores: Repro.cpp (RM_SPORE)
             break;
         }
         case K_ACIDBLOB: {

@@ -677,30 +677,7 @@ void World::stepVillage(Village& v) {
     }
     if (rules.civBabies && roomForPeople() && v.pop < room && v.adults >= 2 && v.food > v.pop * 1.2f + 3 &&
         tick - v.lastBirth >= int64_t(float(f.birthEvery * 2 / std::max(1, v.adults / 8)) / std::max(0.3f, 1.f + v.fx[MOD_GROW]))) {
-        if (Creature* c = spawn(Kind(v.kind), v.x + 0.5f, v.y + 0.5f, false)) {
-            c->village = v.id, c->cult = v.culture, v.food -= 3, v.lastBirth = tick, ++births[v.kind];
-            uint16_t pa = 0, pb = 0, fa = 0; // two villagers picked at random are the parents
-            uint32_t ia = 0, ib = 0;
-            const Creature *p1 = nullptr, *p2 = nullptr;
-            int seen = 0;
-            for (auto& o : cr)
-                if (o.village == v.id && &o != c && o.age >= kinds[o.kind].adultAge && rng.below(++seen) < 2) pb = pa, pa = o.traits, fa = o.fam, ib = ia, ia = o.id, p2 = p1, p1 = &o;
-            if (p1) { // skills: the parents' average, pulled a little toward the middle, with some variation
-                auto mix = [&](uint8_t Creature::*f) { const float m = p2 ? (float(p1->*f) + float(p2->*f)) * 0.5f : float(p1->*f); return uint8_t(std::clamp(m * 0.85f + 7.5f + rng.range(-12.f, 12.f), 5.f, 100.f)); };
-                c->intel = mix(&Creature::intel), c->warfare = mix(&Creature::warfare), c->steward = mix(&Creature::steward);
-            }
-            pickParents(v, *c, ia, ib, pa, pb, fa, p1, p2); // a wedded couple of the village are the parents, if there is one
-            c->joy = 100; // born into the world (+50)
-            for (const Creature* pp : {p1, p2}) if (pp) { Creature& par = const_cast<Creature&>(*pp); bump(par, 30), par.st[ST_PREGNANT] = 150; } // a child: +30 mood, and a slower, expecting parent for a while
-            if (ia) lineage.push_back({c->id, ia, ib, v.culture});
-            c->traits = addTraits(inherit(pa, pb), kindTraits[c->kind]), c->hp = maxHp(*c);
-            if (const Creature* sp = p1 && p1->sub ? p1 : p2 && p2->sub ? p2 : nullptr; sp && sp->sub <= subspecies.size()) { // a child of a strain belongs to it and takes its traits
-                c->sub = sp->sub;
-                selectionGain(*c);
-                c->traits = addTraits(c->traits, subspecies[sp->sub - 1].traits), c->hp = maxHp(*c);
-            }
-            if (fa) c->fam = fa, clanBirth(*c);
-        }
+        conceive(v); // a mother is now Pregnant; the child is born when it ends (Repro.cpp)
     }
 
     if (rules.settling && v.pop >= 28 && v.adults >= 14 && tick - v.lastSettle > int(float(5 * YEAR) / std::max(0.3f, 1.f + v.fx[MOD_SETTLE]))) {

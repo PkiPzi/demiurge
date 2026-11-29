@@ -200,3 +200,13 @@ def _(c):
 
 @tool('poke')
 def _(c): c.rect(7, 6, 12, 14, 's'); c.rect(7, 5, 8, 8, 's'); c.rect(7, 2, 8, 8, 's'); c.rect(8, 6, 9, 14, 'S'); c.line(7, 2, 7, 6, 's'); c.rect(3, 6, 6, 8, 's'); c.p(1, 4, 'y'); c.p(3, 2, 'y'); c.p(5, 1, 'F'); c.p(1, 8, 'F')
+
+# Worker 2 (creatures and reproduction): Hatch eggs, Seed spores, Uplift, Fertility.
+@tool('hatch_eggs')
+def _(c): c.disc(8, 9, 5, 'W'); c.rect(3, 9, 12, 12, 'W'); c.rect(4, 12, 11, 13, 'i'); c.line(3, 7, 5, 5, 'o'); c.line(5, 5, 7, 7, 'o'); c.line(7, 7, 9, 5, 'o'); c.line(9, 5, 11, 7, 'o'); c.line(11, 7, 13, 5, 'o'); c.disc(8, 4, 2, 'y'); c.p(9, 3, 'F'); c.p(10, 4, 'r')
+@tool('seed_spores')
+def _(c): c.disc(8, 6, 5, 'r'); c.rect(3, 6, 12, 8, 'r'); c.rect(6, 8, 9, 13, 'W'); c.rect(5, 13, 10, 14, 'i'); c.p(5, 4, 'W'); c.p(9, 3, 'W'); c.p(11, 6, 'W'); c.p(7, 6, 'W'); c.p(2, 1, 'v'); c.p(13, 2, 'v'); c.p(14, 10, 'v'); c.p(1, 11, 'v')
+@tool('uplift')
+def _(c): tri(c, [(8, 0), (2, 7), (14, 7)], 'y'); c.rect(6, 7, 9, 12, 'y'); c.rect(4, 14, 11, 15, 'W'); c.p(3, 2, 'F'); c.p(13, 3, 'F'); c.p(1, 9, 'F'); c.p(14, 10, 'F'); c.line(8, 2, 8, 6, 'F')
+@tool('fertility')
+def _(c): c.disc(5, 5, 3.2, 'r'); c.disc(10, 5, 3.2, 'r'); tri(c, [(2, 6), (13, 6), (7.5, 14)], 'r'); c.p(4, 4, 'F'); c.p(5, 3, 'F'); c.p(12, 11, 'y'); c.p(13, 12, 'y'); c.p(12, 13, 'y'); c.p(11, 12, 'y')

@@ -68,10 +68,15 @@ extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
 enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_SING, ST_SURPRISED, ST_ONGUARD,
-    ST_RALLIED, ST_SCHEMING, ST_W2A, ST_W2B, ST_W3A, ST_W3B, ST_W4A, ST_W4B, ST_SPY, ST_CAPTIVE, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
+    ST_RALLIED, ST_SCHEMING, ST_AFTERGLOW, ST_BUDDING, ST_W3A, ST_W3B, ST_W4A, ST_W4B, ST_SPY, ST_CAPTIVE, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
     ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
+// How each kind reproduces (Repro.cpp, kRepro): the default is two parents of one kind close together.
+enum ReproMode : uint8_t { RM_SEXUAL, RM_PARTHENO, RM_EGG, RM_BUD, RM_FISSION, RM_SPORE, RM_VEGE, RM_COUNT };
+ReproMode reproModeOf(int kind);
+extern const char* const kReproNames[RM_COUNT];
+extern const char* const kReproHelp[RM_COUNT];
 
 enum WarType : uint8_t { WT_CONQUEST, WT_SPITE, WT_REBELLION, WT_DIVINE, WT_BETRAYAL, WT_COUNT }; // why a war began; Spite and Divine wars are forced and no peace talks can end them
 extern const char* const kWarTypeNames[WT_COUNT];
@@ -621,7 +626,7 @@ struct World {
     bool has(const Creature& c, CTraits t) const { return (c.traits & t) || (c.sub && (impliedTraits(genesOf(c)) & t)); } // a trait of its own, or one its strain's genes imply
     float mod(const Creature& c, float CrMods::*f) const { return (c.traits ? modProd(c.traits, f) : 1.f) * (c.sub && c.sub <= subspecies.size() ? strainProd(subspecies[c.sub - 1], f) : 1.f); } // product of every trait's and gene's multiplier
     float joyMod(const Creature& c) const { return (c.traits ? modSum(c.traits, &CrMods::joy) : 0.f) + (c.sub && c.sub <= subspecies.size() ? strainSum(subspecies[c.sub - 1], &CrMods::joy) : 0.f); }
-    float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * mod(c, &CrMods::hp); }
+    float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * mod(c, &CrMods::hp) * (c.st[ST_BUDDING] ? 2.f : 1.f); }
     float atkMul(const Creature& c) const; // traits and genes that change the damage it deals (Strong, Berserker, ...)
     float defMul(const Creature& c) const { return mod(c, &CrMods::def); } // and what it takes
     void onHit(Creature& c, Creature& victim, float damage); // on-hit trait effects: venom, vampirism, stunning, fire, plague; thorns and kill rewards
@@ -702,7 +707,16 @@ struct World {
     void readStep(Village& v);                             // Life.cpp: villagers read the shelved books
     void giftStep();                                       // Gear.cpp: gifts between old and young, yearly
     void clanJudge();                                      // Deathbound and Blood Pact clans deal with kin who side with the enemy; the Rite of Ascension
-    void reproStep(Creature& c);                           // Repro.cpp: budding (Rootwalkers)
+    void reproStep(Creature& c);                           // Repro.cpp: every way of reproducing (kRepro), pregnancy, rooting, dream weavers
+    void conceive(Village& v);                             // a village's next child: one adult becomes Pregnant (needs food); it is born when the status ends
+    void giveBirth(Creature& mother);                      // the child of a village mother, with her partner (or a villager) as the other parent
+    bool rooted(const Creature& c) const;                  // a Rootwalker in the Taking Roots pose: still, healing, until it uproots
+    void dreamStep(Creature& c);                           // dreamers near a Seer: good dreams, conversion of faith and culture, freed possession
+    bool uplift(Creature& c);                              // a monolith's gift: a wise, Pure animal that may join the nearest village
+    void hatchEgg(Creature& egg);                          // a dragon egg or a species' egg hatches now
+    void spawnCopy(Creature& c, float spread, int budding, float hpFrac, bool young); // a budded or split-off copy of c
+    void sporeFrom(Creature& c);                           // a brood mass lets go of a spore that takes root far away
+    int deathMorph(Creature& c);                           // an old animal dies and is reborn as something else, in the right place (Repro.cpp)
     Mods langMods(const Culture& c) const;                 // Lang.cpp: what a culture's language gives its speakers
     void languageStep();                                   // Lang.cpp: yearly, a language may divide
     void biomeStep();                                      // Biomes.cpp: infernal fires, corrupted ground, permafrost
@@ -803,7 +817,7 @@ struct World {
     void maybeBranch(Creature& kid, const Creature& parent); // a newborn animal may found a new subspecies
     void hurt(Creature& v, float damage); // damage after a shield, and it wakes the sleeping
     float dmgMul(const Creature& c) const {
-        return (c.st[ST_RAGE] ? 2.f : 1.f) * (c.st[ST_ENCHANT] ? 1.25f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.relic ? 1.4f : 1.f) * (1.f + traitMod(c, MOD_DMG));
+        return (c.st[ST_RAGE] ? 2.f : 1.f) * (c.st[ST_BUDDING] ? 2.f : 1.f) * (c.st[ST_ENCHANT] ? 1.25f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.relic ? 1.4f : 1.f) * (1.f + traitMod(c, MOD_DMG));
     }
     int totalPeople() const { int n = 0; for (int k = K_HUMAN; k < K_COUNT; ++k) n += pop[k]; return n; }
     bool roomForPeople(int more = 1) const { return rules.maxPeople <= 0 || totalPeople() + more <= rules.maxPeople; }

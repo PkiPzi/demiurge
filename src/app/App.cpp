@@ -307,6 +307,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_GENE, "Mutate gene", ICON_RANDOM, "Strains under the brush gain a random gene (aquatic, hovering, venom gland, metamorphosis...). Stock animals found a new strain with one."},
      {TL_POWER, P_CLONESTRAIN, "Clone strain", ICON_COPY, "The creature nearest the brush founds a strain if it has none, and eight of its kin appear around it."},
      {TL_POWER, P_PURGE, "Purge strain", ICON_TRASH, "Everyone under the brush returns to the stock species: strain genes gone."},
+     {TL_POWER, Power(230), "Hatch eggs", ICON_STAR, "Every egg under the brush hatches at once: dragon eggs into drakes, the eggs of hens, penguins, turtles, crocodiles and ostriches into their young."},
+     {TL_POWER, Power(231), "Seed spores", ICON_LEAF, "Everything under the brush has just eaten. Spore-bearing brood masses send a spore far off that takes root."},
+     {TL_POWER, Power(232), "Uplift", ICON_MAGIC, "Up to three wild animals under the brush gain a sage's mind and turn Pure (the monolith no longer touches them). Often they go to live in the nearest village."},
+     {TL_POWER, Power(233), "Fertility", ICON_HEART, "Up to eight adults of the peoples under the brush are expecting; animals are ready to breed at once."},
      {TL_POWER, P_STASIS, "Stasis", ICON_CLOCK, "Freezes everyone under the brush for a hundred seconds: no hunger, no ageing, no blows."},
      {TL_POWER, P_WARD, "Ward", ICON_CROSSHAIRS, "A standing dome for two minutes: monsters are shoved out and singed, fires die, villagers heal."},
      {TL_POWER, P_CHARM, "Charm", ICON_HEART, "Monsters, wolves and bears under the brush turn Gentle: they stop fighting and hunting."},
@@ -1451,6 +1455,8 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_FESTIVE: px::ngon(dl, {x, y}, r, IM_COL32(int(180 + 75 * std::sin(time * 7.f)), 90, int(160 + 90 * std::sin(time * 5.f + 2.f)), a), 6); break;
             case ST_DREAM: px::ring(dl, {x, y}, r, IM_COL32(150, 200, 255, a), 0, 1.6f); px::disc(dl, {x + r * 0.25f, y - r * 0.2f}, r * 0.45f, IM_COL32(40, 50, 90, a)); break;
             case ST_NIGHTMARE: px::disc(dl, {x, y}, r, IM_COL32(60, 20, 70, a)), px::disc(dl, {x - r * 0.35f, y - r * 0.15f}, r * 0.2f, IM_COL32(255, 80, 80, a)), px::disc(dl, {x + r * 0.35f, y - r * 0.15f}, r * 0.2f, IM_COL32(255, 80, 80, a)); break;
+            case ST_AFTERGLOW: px::disc(dl, {x, y}, r, IM_COL32(255, 190, 120, int(a * 0.55f))), px::ring(dl, {x, y}, r * 0.8f + std::sin(time * 3.f) * r * 0.12f, IM_COL32(255, 235, 170, a), 0, 1.2f); break;
+            case ST_BUDDING: px::disc(dl, {x - r * 0.35f, y}, r * 0.7f, IM_COL32(120, 230, 120, a)), px::disc(dl, {x + r * 0.45f, y - r * 0.2f}, r * 0.5f, IM_COL32(190, 255, 150, a)); break;
             case ST_CONFUSED: px::ring(dl, {x + std::cos(time * 5.f) * r * 0.2f, y}, r, IM_COL32(255, 230, 90, a), 0, 1.5f), px::ring(dl, {x, y}, r * 0.5f, IM_COL32(255, 230, 90, a), 0, 1.5f); break;
             case ST_STUN:
                 for (int k = 0; k < 3; ++k) px::disc(dl, {x + std::cos(time * 6.f + float(k) * 2.1f) * r, y + std::sin(time * 6.f + float(k) * 2.1f) * r * 0.45f}, r * 0.3f, IM_COL32(255, 230, 90, a));
@@ -1575,6 +1581,10 @@ void App::drawWorld() {
             const Subspecies& sp = w.subspecies[c.sub - 1];
             tn[0] *= float(sp.r) / 255.f, tn[1] *= float(sp.g) / 255.f, tn[2] *= float(sp.b) / 255.f;
         }
+        if (c.kind == K_DRAGONEGG && c.kills && c.kills <= K_COUNT) { // an animal's egg takes a hint of its species' colour
+            const KindDef& hk = w.kinds[c.kills - 1];
+            tn[0] *= 0.55f + 0.45f * float(hk.r) / 255.f, tn[1] *= 0.55f + 0.45f * float(hk.g) / 255.f, tn[2] *= 0.55f + 0.45f * float(hk.b) / 255.f;
+        }
         if (c.traits & TR_ALBINO) tn[0] = tn[0] * 0.55f + 0.45f * nt[0], tn[1] = tn[1] * 0.55f + 0.45f * nt[1], tn[2] = tn[2] * 0.55f + 0.45f * nt[2]; // washed pale
         if ((c.traits & TR_LUMINOUS) || (c.sub && (w.genesOf(c) & GN_GLOW))) { // glows: a soft halo that shows most at night
             const float glow = 0.25f + 0.75f * (1.f - nt[0]);
@@ -1589,6 +1599,9 @@ void App::drawWorld() {
             p.y -= rad * 0.55f;
         }
         drawCreature(dl, p, rad, c.kind, C(k.r, k.g, k.b), trim, face, time, flags, tn, c.id, pose);
+        if (c.kind == K_ROOTWALKER && w.rooted(c)) { // Taking Roots: roots fan out into the ground under its feet
+            for (int k = -2; k <= 2; ++k) px::line(dl, {p.x, p.y + rad * 0.7f}, {p.x + float(k) * rad * 0.5f, p.y + rad * (1.05f + 0.1f * float(std::abs(k)))}, IM_COL32(112, 84, 52, 230), std::max(1.f, rad * 0.1f));
+        }
         if (zoom >= 9 && (c.traits & (TR_EYEPATCH | TR_SCARRED))) { // cosmetic marks on the face
             const float f = face;
             if (c.traits & TR_EYEPATCH) dl->AddRectFilled({p.x + f * rad * 0.28f - rad * 0.12f, p.y - rad * 0.55f - rad * 0.12f}, {p.x + f * rad * 0.28f + rad * 0.12f, p.y - rad * 0.55f + rad * 0.12f}, IM_COL32(20, 16, 20, 255));
@@ -2335,6 +2348,10 @@ void App::drawUi() {
         if (c.fam && c.fam <= w.families.size()) ImGui::TextDisabled("House %s%s", w.families[c.fam - 1].name.c_str(), w.families[c.fam - 1].clan ? " (clan)" : "");
         if (c.relic && c.relic <= w.relics.size()) ImGui::TextColored(ImVec4(0.99f, 0.82f, 0.25f, 1), ICON_STAR "  Wields %s", w.relics[c.relic - 1].c_str());
         if (isFolk(c.kind) && (c.calling || c.mana < 100)) ImGui::TextDisabled("Mana %d / 100", c.mana), ImGui::SetItemTooltip("Spells cost mana. It returns slowly, faster in a village with a well and on arcane desert.");
+        if (!isFolk(c.kind) && reproModeOf(c.kind) != RM_SEXUAL) ImGui::TextDisabled("Reproduces by: %s", kReproNames[reproModeOf(c.kind)]), ImGui::SetItemTooltip("%s", kReproHelp[reproModeOf(c.kind)]);
+        if (c.kind == K_DRAGONEGG && c.kills && c.kills <= K_COUNT) ImGui::TextColored(ImVec4(1.f, 0.9f, 0.6f, 1.f), "An egg: a %s will hatch from it", w.kinds[c.kills - 1].name);
+        if (w.rooted(c)) ImGui::TextColored(ImVec4(0.6f, 0.8f, 0.45f, 1.f), "Taking roots: still and healing, it will uproot soon");
+        if (!isFolk(c.kind) && (c.traits & TR_MADPROOF) && c.intel >= 75) ImGui::TextColored(ImVec4(0.8f, 0.9f, 1.f, 1.f), ICON_STAR "  Uplifted and Pure: a sage's mind that no monolith touches");
         for (int sidx = 0; sidx < ST_COUNT; ++sidx)
             if (c.st[sidx]) {
                 ImGui::TextColored(ImVec4(1.f, 0.82f, 0.4f, 1.f), "%s", kStatusNames[sidx]);
