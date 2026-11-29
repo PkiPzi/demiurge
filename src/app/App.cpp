@@ -1982,7 +1982,7 @@ void App::drawWorld() {
         float r = std::max(0.5f, float(brush));
         if (tool.type == TL_POWER) {
             int p = tool.arg;
-            r = p >= PW_BUILD0 ? 0.5f : p == P_LIGHTNING || p == P_DISCORD || p == P_HARMONY ? 1.f : p == P_METEOR ? std::max(3, brush) + 2.f : p == P_BOMB ? std::max(2, brush) + 0.f
+            r = p >= PW_BUILD0 && !isBigPower(Power(p)) ? 0.5f : p == P_LIGHTNING || p == P_DISCORD || p == P_HARMONY ? 1.f : p == P_METEOR ? std::max(3, brush) + 2.f : p == P_BOMB ? std::max(2, brush) + 0.f
                 : p == P_QUAKE ? std::max(6, brush * 2) + 0.f : p == P_VOLCANO ? std::max(4, brush) + 0.f : r;
         }
         px::ring(dl, toScreen(std::floor(t.x) + 0.5f, std::floor(t.y) + 0.5f), (r + 0.5f) * zoom, IM_COL32(255, 255, 255, 220), 0, 1.5f);
@@ -2019,7 +2019,7 @@ bool App::toolButton(const Tool& t) {
                      t.arg == K_UNDEAD ? IM_COL32(70, 84, 70, 255) : kAccent, 1, 0, 0, day);
     } else {
         std::string iconName = "i_";
-        if (t.type == TL_POWER && t.arg >= PW_BUILD0) iconName = placeables()[size_t(t.arg - PW_BUILD0)].sprite; // the building's own picture
+        if (t.type == TL_POWER && t.arg >= PW_BUILD0 && size_t(t.arg - PW_BUILD0) < placeables().size()) iconName = placeables()[size_t(t.arg - PW_BUILD0)].sprite; // the building's own picture
         else for (const char* ch = t.name; *ch; ++ch)
             if (*ch != '\'') iconName += *ch == ' ' ? '_' : char(std::tolower(static_cast<unsigned char>(*ch)));
         if (!PixelBuildings::instance().drawIcon(dl, iconName, mid, 40 * scale)) { // no pixel icon yet: fall back to the font glyph
