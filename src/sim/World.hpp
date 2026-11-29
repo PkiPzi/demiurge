@@ -68,7 +68,7 @@ extern const KindDef kKinds[K_COUNT];
 
 // Temporary conditions, each a countdown in ticks on the creature.
 enum Status : uint8_t { ST_BURN, ST_POISON, ST_SHIELD, ST_RAGE, ST_INSPIRED, ST_ENCHANT, ST_CURSE, ST_SLEEP, ST_STUN, ST_OUTLAW, ST_SILENCE, ST_SPELLREC, ST_ACTREC, ST_FROZEN, ST_STARVE, ST_LOVE, ST_FESTIVE, ST_DREAM, ST_NIGHTMARE, ST_CONFUSED, ST_TANTRUM, ST_PREGNANT, ST_SOUL, ST_CAFF, ST_POSSESSED, ST_FOLLOWER, ST_SING, ST_SURPRISED, ST_ONGUARD,
-    ST_RALLIED, ST_SCHEMING, ST_AFTERGLOW, ST_BUDDING, ST_SUSPICIOUS, ST_PAIDTAX, ST_W4A, ST_W4B, ST_SPY, ST_CAPTIVE, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
+    ST_RALLIED, ST_SCHEMING, ST_AFTERGLOW, ST_BUDDING, ST_SUSPICIOUS, ST_PAIDTAX, ST_CREEPED, ST_BOUNTY, ST_SPY, ST_CAPTIVE, ST_W6A, ST_W6B, // reserved: two statuses per parallel worker, to be renamed by whoever uses them
     ST_COUNT };
 extern const char* const kStatusNames[ST_COUNT];
 extern const char* const kStatusHelp[ST_COUNT];
@@ -426,7 +426,7 @@ extern const char* const kBigPowerNames[PX_COUNT]; // the script verbs
 extern const char* const kPowerNamesW1[5]; extern const char* const kPowerNamesW2[5]; extern const char* const kPowerNamesW3[5];
 extern const char* const kPowerNamesW4[5]; extern const char* const kPowerNamesW5[5]; extern const char* const kPowerNamesW6[5];
 extern const char* const kAgeNames[4];
-enum WorldAge : uint8_t { AG_HOPE, AG_SUN, AG_CHAOS, AG_DESPAIR, AG_TEARS, AG_ASH, AG_WONDERS, AG_MOON, AG_COUNT };
+enum WorldAge : uint8_t { AG_HOPE, AG_SUN, AG_CHAOS, AG_DESPAIR, AG_TEARS, AG_ASH, AG_WONDERS, AG_MOON, AG_ICE, AG_DARK, AG_PLENTY, AG_COUNT };
 extern const char* const kWorldAgeNames[AG_COUNT];
 extern const char* const kWorldAgeHelp[AG_COUNT];
 // Village mottos and innovations (Mottos.cpp): every village picks a motto that shows its character and gives its people an edge, and slowly devises or learns

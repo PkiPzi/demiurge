@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <cmath>
 
-#include "sim/World.hpp"
+#include "sim/W4.hpp"
 
 namespace dm {
 
 void World::statusStep(Creature& c, float mh, int ti) {
     const bool folk = isFolk(c.kind);
+    const bool dark = rules.ages && ex.worldAge == AG_DARK;
+    const int dusk = dark ? 200 : 300; // the Age of Dark has long nights: the evening starts early
     if (c.food < 0.06f && !c.st[ST_STARVE] && !isMenagerie(c.kind) && c.kind != K_UNDEAD && c.kind != K_SPECTRE && c.kind != K_GOLEM) c.st[ST_STARVE] = 200; // nothing left to eat
     if (c.st[ST_STARVE] && ((tick + c.id) & 31) == 0) c.hp -= mh * 0.012f;
     if (c.st[ST_CONFUSED] && ((tick + c.id) & 7) == 0) { // stumbling about
@@ -16,9 +18,9 @@ void World::statusStep(Creature& c, float mh, int ti) {
         if (passable(kinds[c.kind], x, y)) c.tx = x, c.ty = y;
     }
     if (c.st[ST_FESTIVE] && ((tick + c.id) & 127) == 0 && rng.chance(0.4f)) addFx(FX_SPARK, c.x, c.y, 1.3f); // fireworks
-    if (folk && tick % 450 > 300 && ((tick + c.id) & 63) == 0 && !c.st[ST_DREAM] && !c.st[ST_NIGHTMARE] && !c.st[ST_SLEEP] && rng.chance(0.03f)) { // the night brings dreams
+    if (folk && tick % 450 > dusk && ((tick + c.id) & 63) == 0 && !c.st[ST_DREAM] && !c.st[ST_NIGHTMARE] && !c.st[ST_SLEEP] && rng.chance(0.03f)) { // the night brings dreams
         const uint8_t a = ex.worldAge;
-        const float nightmare = 0.01f * (a == AG_MOON ? 5.f : 1.f) * (a == AG_HOPE ? 0.f : 1.f), bad = 0.1f + (a == AG_DESPAIR || a == AG_CHAOS ? 0.15f : 0.f) - (a == AG_HOPE ? 0.08f : 0.f);
+        const float nightmare = 0.01f * (a == AG_MOON ? 5.f : a == AG_DARK ? 4.f : 1.f) * (a == AG_HOPE ? 0.f : 1.f), bad = 0.1f + (a == AG_DESPAIR || a == AG_CHAOS || a == AG_DARK ? 0.15f : 0.f) - (a == AG_HOPE ? 0.08f : 0.f);
         const float roll = rng.uniform();
         if (roll < nightmare) c.st[ST_NIGHTMARE] = 300;
         else if (roll < nightmare + bad) c.st[ST_NIGHTMARE] = 100; // a bad dream: a shorter dark spell
@@ -44,6 +46,10 @@ void World::statusStep(Creature& c, float mh, int ti) {
     }
     if (biome[ti] == 10 && ((tick + c.id) & 31) == 0) c.hp = std::min(mh, c.hp + mh * 0.03f), c.mana = uint8_t(std::min(100, c.mana + 4)); // lemon groves restore stamina
     if (biome[ti] == 12 && ((tick + c.id) & 15) == 0) c.hp -= 3.f; // grey goo eats
+    if (biome[ti] == BIO_CREEP && !isMonster(c.kind) && ((tick + c.id) & 15) == 0) c.st[ST_CREEPED] = 90; // creep clings and slowly gnaws (the slowdown is in World::move)
+    if (c.st[ST_CREEPED] && ((tick + c.id) & 15) == 0) c.hp -= mh * 0.006f;
+    if (biome[ti] == BIO_ENCHANTED && ((tick + c.id) & 15) == 0) c.st[ST_ENCHANT] = std::max<uint16_t>(c.st[ST_ENCHANT], 150), c.mana = uint8_t(std::min(100, c.mana + 6)); // enchanted ground restores mana
+    if (c.st[ST_BOUNTY] && ((tick + c.id) & 31) == 0) c.hp = std::min(mh, c.hp + mh * 0.015f);
     if (biome[ti] == 13 && !c.st[ST_SOUL] && folk && rng.chance(0.01f)) c.st[ST_SOUL] = 900; // MUSH spores take hold
     // --- tantrums, soul harvest, possession, caffeine ---
     if (folk && c.joy < 10 && !c.st[ST_TANTRUM] && ((tick + c.id) & 63) == 0 && rng.chance(0.05f)) c.st[ST_TANTRUM] = 300;
@@ -78,7 +84,7 @@ void World::statusStep(Creature& c, float mh, int ti) {
         c.hp = -1, c.dead = true;
         forNear(c.x, c.y, 14.f, [&](Creature& o) { if (!o.dead && o.st[ST_FOLLOWER]) o.joy = uint8_t(std::min(100, o.joy + 20)), o.st[ST_FOLLOWER] = 0; });
     }
-    if (folk && tick % 450 > 300 && ((tick + c.id) & 63) == 0 && !c.st[ST_SING] && c.village && rng.chance(0.05f)) c.st[ST_SING] = 240; // an evening song in the village (it must not read counts that are recomputed, not saved)
+    if (folk && tick % 450 > dusk && ((tick + c.id) & 63) == 0 && !c.st[ST_SING] && c.village && rng.chance(0.05f)) c.st[ST_SING] = 240; // an evening song in the village (it must not read counts that are recomputed, not saved)
     if (c.st[ST_SING] && ((tick + c.id) & 31) == 0) {
         addFx(FX_SPARK, c.x, c.y - 0.4f, 0.5f);
         forNear(c.x, c.y, 5.f, [&](Creature& o) { if (&o != &c && !o.dead && isFolk(o.kind) && o.village == c.village) o.joy = uint8_t(std::min(100, o.joy + 2)); });

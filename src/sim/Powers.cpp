@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "sim/World.hpp"
+#include "sim/W4.hpp"
 
 namespace dm {
 
@@ -658,7 +658,7 @@ void World::stepHazards() {
                     if (rng.chance(0.01f)) spawn(tile[i] <= T_WATER ? K_FISH : K_RABBIT, float(x) + 0.5f, float(y) + 0.5f);
                 }
             }
-            if (rng.chance(0.002f)) power(P_LIGHTNING, int(h.x) + rng.below(h.r) - h.r / 2, int(h.y) + rng.below(h.r) - h.r / 2, 1);
+            if (rng.chance(0.002f)) w4Bolt(*this, int(h.x) + rng.below(h.r) - h.r / 2, int(h.y) + rng.below(h.r) - h.r / 2); // the bolt looks for the tallest thing near
             continue;
         }
         if (h.life % 4) continue;

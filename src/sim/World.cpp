@@ -1,4 +1,5 @@
 #include "sim/World.hpp"
+#include "sim/W4.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,9 +8,9 @@
 
 namespace dm {
 
-const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded", "Frozen", "Starving", "In love", "Festive", "Good dream", "Nightmare", "Confused", "Tantrum", "Pregnant", "Soul harvested", "Caffeinated", "Possessed", "Follower", "Singing", "Surprised", "On guard", "Rallied", "Scheming", "Afterglow", "Budding", "Suspicious", "Paid taxes", "(w4a)", "(w4b)", "Spy", "Captive", "(w6a)", "(w6b)"};
+const char* const kStatusNames[ST_COUNT] = {"Burning", "Poisoned", "Shielded", "Enraged", "Inspired", "Enchanted", "Cursed", "Asleep", "Stunned", "Outlaw", "Silenced", "Spell recovery", "Winded", "Frozen", "Starving", "In love", "Festive", "Good dream", "Nightmare", "Confused", "Tantrum", "Pregnant", "Soul harvested", "Caffeinated", "Possessed", "Follower", "Singing", "Surprised", "On guard", "Rallied", "Scheming", "Afterglow", "Budding", "Suspicious", "Paid taxes", "Creeped", "Bountiful", "Spy", "Captive", "(w6a)", "(w6b)"};
 const char* const kStatusHelp[ST_COUNT] = {"Takes fire damage and spreads flames. Water puts it out.", "Loses health steadily.", "Takes about a third of the damage.", "Hits twice as hard.",
-                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet.", "Locked in a block of ice: cannot move or act.", "Nearly out of food: loses health and spirits.", "Head over heels: much happier.", "Launches fireworks and celebrates.", "Slept well: a lighter mood.", "A terrible night: a much darker mood.", "Wanders aimlessly.", "Throwing a fit: lashes out at whoever is nearest.", "Expecting: slower, and a little tired.", "Its soul is being harvested: it will turn into the undead.", "Buzzing: moves faster and feels better.", "Possessed: others follow it, and it will be sacrificed.", "Follows a possessed one.", "Singing round the fire: whoever hears it feels better.", "Caught off guard by a monster: frozen for a moment, and shaken.", "Wary: will not be startled again for a while.", "Rallied under a banner: a lighter mood, and no longer open to plots of rebellion.", "Plotting something in secret: a rebellion, a new culture or tongue, or a book.", "Basking after a birth: in a good mood, and not ready for another child yet.", "Budding: stats doubled while a copy of itself splits away.", "Just helped themselves to the stores: runs from soldiers, who will cut a thief down.", "Handed coin to the realm's tax collector: a little sour for a season (more under high tax).", "", "", "On a secret mission in an enemy village: counts army, burns stores, sometimes kills. Hanged if caught.", "A soldier taken in battle: held in the victor's village until peace, then ransomed or freed.", "", ""};
+                                           "Moves a third faster.", "Heals quickly and hits a quarter harder. Glowwood does this.", "Slower, hits weaker, and does not heal.", "Does nothing until woken by pain.", "Cannot act.", "Left the law behind: raids villages for food, and every village fights outlaws on sight.", "Cannot cast spells.", "Has just cast a spell and cannot cast another yet.", "Has just used a combat move (dash, dodge, block) and cannot use another yet.", "Locked in a block of ice: cannot move or act.", "Nearly out of food: loses health and spirits.", "Head over heels: much happier.", "Launches fireworks and celebrates.", "Slept well: a lighter mood.", "A terrible night: a much darker mood.", "Wanders aimlessly.", "Throwing a fit: lashes out at whoever is nearest.", "Expecting: slower, and a little tired.", "Its soul is being harvested: it will turn into the undead.", "Buzzing: moves faster and feels better.", "Possessed: others follow it, and it will be sacrificed.", "Follows a possessed one.", "Singing round the fire: whoever hears it feels better.", "Caught off guard by a monster: frozen for a moment, and shaken.", "Wary: will not be startled again for a while.", "Rallied under a banner: a lighter mood, and no longer open to plots of rebellion.", "Plotting something in secret: a rebellion, a new culture or tongue, or a book.", "Basking after a birth: in a good mood, and not ready for another child yet.", "Budding: stats doubled while a copy of itself splits away.", "Just helped themselves to the stores: runs from soldiers, who will cut a thief down.", "Handed coin to the realm's tax collector: a little sour for a season (more under high tax).", "Caught in creeping flesh: moves a quarter slower and slowly weakens.", "A bountiful season: wounds mend and spirits rise.", "On a secret mission in an enemy village: counts army, burns stores, sometimes kills. Hanged if caught.", "A soldier taken in battle: held in the victor's village until peace, then ransomed or freed.", "", ""};
 
 void World::hurt(Creature& v, float damage) {
     damage *= defMul(v);
@@ -411,7 +412,7 @@ void World::stepTiles() {
         int i = burning[b];
         if (fire[i] && rules.fireSpread && rng.chance(rules.gaia == 2 ? 0.08f : 0.045f)) { // low enough that forest fires leave patches standing
             int d = rng.below(4), x = i % W + DX[d], y = i / W + DY[d];
-            if (in(x, y) && rng.chance(bld[idx(x, y)] ? 0.6f : kTiles[tile[idx(x, y)]].burn)) ignite(x, y);
+            if (in(x, y) && rng.chance(bld[idx(x, y)] ? 0.6f : kTiles[tile[idx(x, y)]].burn * (biome[idx(x, y)] == 1 ? 1.7f : 1.f))) ignite(x, y); // dry savanna grass burns fast
         }
         if (fire[i] > 1) {
             --fire[i], ++b;
@@ -425,8 +426,8 @@ void World::stepTiles() {
         burning[b] = burning.back();
         burning.pop_back();
     }
-    const int grow = (season() > 0.75f ? 2 : 1) * (rules.ages && ex.worldAge == AG_DESPAIR ? 2 : 1); // winter: plants grow at half speed, and in the Age of Despair at half again
-    const int fast = rules.fastPlants ? 3 : 1;  // fast plant growth triples every rate below
+    const int grow = (season() > 0.75f ? 2 : 1) * (rules.ages && (ex.worldAge == AG_DESPAIR || ex.worldAge == AG_DARK || ex.worldAge == AG_ICE) ? 2 : 1); // winter: plants grow at half speed, and in the Age of Despair at half again
+    const int fast = (rules.fastPlants ? 3 : 1) * (rules.ages && ex.worldAge == AG_PLENTY ? 2 : 1);  // fast plant growth triples every rate below
     const bool lush = rules.floraDensity;
     auto landTile = [&](Tile t) { return t != T_DEEP && t != T_WATER && t != T_LAVA && t != T_MOUNTAIN && t != T_SNOW && t != T_WALL; };
     for (int n = W * H / 200; n > 0; --n) {
@@ -435,7 +436,7 @@ void World::stepTiles() {
         Tile nb = in(nx, ny) ? Tile(tile[idx(nx, ny)]) : T_DEEP;
         const int ni = in(nx, ny) ? idx(nx, ny) : i;
         if (const uint8_t bm = biome[i]) { // a biome creeps slowly over neighbouring land and shapes what grows there
-            if (in(nx, ny) && !biome[ni] && landTile(nb) && nb != T_GLOW && nb != T_FUNGUS && rng.chance(0.012f)) biome[ni] = bm;
+            if (bm != 15 && in(nx, ny) && !biome[ni] && landTile(nb) && nb != T_GLOW && nb != T_FUNGUS && rng.chance(0.012f)) biome[ni] = bm; // enchanted ground does not spread on its own
             if (bm == 2 && (tile[i] == T_GRASS || tile[i] == T_FOREST)) veg[i] = uint8_t(std::min(255, veg[i] + 25)); // jungle: everything grows
             if (bm == 3 && tile[i] == T_HILL && !ore[i] && !bld[i] && rng.chance(0.004f)) ore[i] = uint8_t(rng.chance(0.15f) ? 3 : rng.chance(0.4f) ? 2 : 1); // crystal ground breeds ore
         }
@@ -661,6 +662,7 @@ void World::move(Creature& c) {
             if (rules.entanglewood) sp *= 0.65f; // roots and branches slow everyone
             if (rules.rootPranks && rng.chance(0.0006f)) c.st[ST_STUN] = 40, addFx(FX_DUST, c.x, c.y, 1.2f); // tripped
         } else if (tile[i] == T_FUNGUS) sp *= 0.85f;
+        if (biome[i] == 14 && !isMonster(c.kind)) sp *= 0.75f; // creeping flesh drags at the feet
         else if (rules.nectarNap && tile[i] == T_GRASS && veg[i] > 150 && rng.chance(0.0003f)) { // a puff of sleepy pollen
             addFx(FX_SPARK, c.x, c.y, 2.f);
             forNear(c.x, c.y, 2.5f, [&](Creature& o) { if (!o.dead) o.st[ST_SLEEP] = 200; });
@@ -689,6 +691,7 @@ void World::step() {
     biomeStep();
     spawnersStep();
     eventsStep();
+    w4Step(*this); // W4: disasters, creep ground, borders, rain and bolts (W4.cpp)
     engineStep();
     warMachines();
     boatsStep(); // before the creature pass: it uses the spatial hash built above and may wound creatures

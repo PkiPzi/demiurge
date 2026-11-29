@@ -602,6 +602,39 @@ for _n in ('savanna', 'jungle', 'crystal'):
     BPAL['b_bio_' + _n] = dict(BP)
 
 
+BART['b_bio_creep'] = """
+..r...r...
+.rPr.rPr..
+.rPPrPPr.r
+..rPPPrPr.
+...rPWPr..
+....rPr...
+...rPPPr..
+"""
+BART['b_bio_enchanted'] = """
+...z....z.
+..zWz..zWz
+...z.pp.z.
+..pPppPpp.
+.pPpzPpPp.
+..pPpppP..
+...pPPp...
+"""
+BART['b_x150'] = """
+.....pp.....
+...ppPPpp...
+..pPrrrrPp..
+.pPrrWrrrPp.
+.pPrrrrrWrPp
+pPrWrrrrrrrP
+pPrrrrWrrrPp
+pPPrrrrrrrPp
+.pPPrrrrPPp.
+..pppPPppp..
+...rr..rr...
+"""
+for _n in ('b_bio_creep', 'b_bio_enchanted', 'b_x150'):
+    BPAL[_n] = dict(BP)
 BART['b_bush'] = """
 ...vvvv...
 ..vVvvVvv.

@@ -8,6 +8,7 @@
 #include "app/Achievements.hpp"
 #include "app/Options.hpp"
 #include "app/Scenarios.hpp"
+#include "sim/W4.hpp"
 #include "sim/World.hpp"
 
 namespace dm {
@@ -168,8 +169,12 @@ void runScript(World& w, const std::string& script) {
                 if (v.alive && !v.planned && v.attack)
                     if (const Village* t = w.village(v.attack))
                         for (int i = 0; i < x; ++i) w.spawnEngine(v, *t, uint8_t(i % EN_COUNT));
-        } else if (verb == "age") { // age N [years]: begin world age N (0 Hope, 1 Sun, 2 Chaos, 3 Despair, 4 Tears, 5 Ash, 6 Wonders, 7 Moon) now
+        } else if (verb == "age") { // age N [years]: begin world age N (0 Hope, 1 Sun, 2 Chaos, 3 Despair, 4 Tears, 5 Ash, 6 Wonders, 7 Moon, 8 Ice, 9 Dark, 10 Plenty) now
             w.setAge(uint8_t(std::clamp(x, 0, int(AG_COUNT) - 1)), std::max(0, y));
+        } else if (verb == "disaster") { // disaster N: force W4 disaster N now (0 heatwave, 1 tornadoes, 2 quake, 3 hurricane, 4 locusts, 5 wildfire, 6 tumor), -1 rolls by age; prints whether it struck (a test aid)
+            std::printf("disaster %d: %s\n", x, w4Disaster(w, x, x >= 0) ? "struck" : "none");
+        } else if (verb == "biome") { // biome B X Y: paint biome id B (14 creep, 15 enchanted) over a radius-6 disc at X,Y (a test aid)
+            w4PaintBiome(w, y, r, 6, uint8_t(x), 1.f);
         } else if (verb == "alltech") { // alltech: every realm learns everything and every village raises a barracks (a test aid)
             for (auto& k : w.kingdoms) k.techs = (1u << TECHS) - 1;
             for (auto& v : w.villages) if (v.alive && !v.planned) w.addBuilding(v, B_BARRACKS);

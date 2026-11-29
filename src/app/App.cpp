@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "sim/W4.hpp"
 #include "app/BannerW1.hpp"
 #include "app/BuildingUi.hpp"
 #include "app/Icons.hpp"
@@ -185,6 +186,11 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_DIVINEREFORGE, "Divine reforge", ICON_STAR, "Reforges weapon and armour thirty times over, keeping the best, and lifts any curse on them."},
      {TL_POWER, P_MINT, "Mint", ICON_STAR, "Villages near the brush find their treasuries filled with coin."},
      {TL_POWER, P_THIEVES, "Thieves", ICON_SKULL, "Everyone under the brush robs their own village's stores and turns suspicious: they run from soldiers."},
+     {TL_POWER, P_WILDFIRE, "Wildfire", ICON_FIRE, "Dry fire catches across the brush and forest under a wide brush, far more than a spark does."},
+     {TL_POWER, P_HURRICANE, "Hurricane", ICON_FLASK, "A great storm cloud with three twisters in it drifts over the land: rain, wind and ruin."},
+     {TL_POWER, P_HEALLAND, "Heal the land", ICON_LEAF, "Washes away creep, goo, spores, corruption and blight, greens the ground and heals whoever stands on it."},
+     {TL_POWER, P_GROWLAKE, "Grow lake", ICON_GLOBE, "Low land under the brush floods into a lake with a sandy rim."},
+     {TL_POWER, P_TUMOR, "Tumor", ICON_SKULL, "A mound of flesh that breeds mutants and leaves creeping ground around it. The creep slows and gnaws at anyone not a monster, and stays if the Forever creep law is on."},
      {TL_POWER, P_POKE, "Poke", ICON_BULLSEYE, "Poke whoever is under the brush: a little damage and a bad mood."},
      {TL_POWER, P_DISPEL, "Dispel", ICON_TIMES, "Every blessing and boost under the brush (enchantment, shield, inspiration, rage, festive spirit) is stripped away."},
      {TL_POWER, P_DIVINE, "Divine light", ICON_STAR, "Burns away madness, plague, curses, flames, possession and the other afflictions, and closes wounds a little."},
@@ -454,6 +460,7 @@ struct App {
     float night() const { // 0 = full day, 1 = deep night; skipped at high speed, where it would strobe
         if (!dayNight || (speed >= 2 && !paused)) return 0;
         float d = float(w.tick % DAY) / DAY;
+        if (w.rules.ages && w.ex.worldAge == AG_DARK) return std::max(0.3f, smoothstep(0.40f, 0.52f, d) * (1.f - smoothstep(0.94f, 1.f, d))); // the Age of Dark: a dim day and a long night
         return smoothstep(0.58f, 0.70f, d) * (1.f - smoothstep(0.90f, 1.f, d));
     }
     void drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const float* nt, float nightAmt);
@@ -740,10 +747,29 @@ void App::worldChanged() {
 void App::uploadWorld() {
     const size_t n = bufA.size();
     static std::vector<uint8_t> temp;
-    static int tempFrame = 0;
-    if (overlay == 3 && (temp.size() != n || ++tempFrame % 20 == 0)) { const uint8_t* t = w.tempPicture(); temp.assign(t, t + n); } // temperature overlay: recomputed every 20 frames
+    static int tempFrame = 0, lastOverlay = -1;
+    const bool fresh = lastOverlay != overlay; // switching overlays rebuilds the shared picture at once
+    lastOverlay = overlay;
+    if (overlay == 3 && (fresh || temp.size() != n || ++tempFrame % 20 == 0)) { const uint8_t* t = w.tempPicture(); temp.assign(t, t + n); } // temperature overlay: recomputed every 20 frames
+    if (overlay == 4 && (fresh || temp.size() != n || ++tempFrame % 20 == 0)) { // borders overlay: 0 free land, 80 claimed, 140 the edge of a claim, 255 contested (a neighbour of another realm)
+        temp.assign(n, 0);
+        const auto realm = [&](int i) { return w.own[i] ? int(w.villages[w.own[i] - 1].kingdom) : 0; };
+        for (int y = 0; y < w.H; ++y)
+            for (int x = 0; x < w.W; ++x) {
+                const int i = y * w.W + x, k = realm(i);
+                if (!k) continue;
+                uint8_t v = 80;
+                for (int d = 0; d < 4; ++d) {
+                    const int nx = x + (d == 0) - (d == 1), ny = y + (d == 2) - (d == 3);
+                    if (!w.in(nx, ny)) continue;
+                    const int k2 = realm(ny * w.W + nx);
+                    if (k2 != k) v = std::max<uint8_t>(v, k2 ? 255 : 140);
+                }
+                temp[size_t(i)] = v;
+            }
+    }
     for (size_t i = 0; i < n; ++i) {
-        bufA[i] = uint32_t(w.tile[i] | (w.biome[i] & 7) << 5) | uint32_t(w.elev[i]) << 8 | uint32_t(overlay == 3 && !temp.empty() ? temp[i] : w.veg[i]) << 16 | ((w.fire[i] ? 0x80u : 0u) | (w.biome[i] >> 3 & 1u)) << 24; // fire is the alpha's top bit, the biome's fourth bit its lowest
+        bufA[i] = uint32_t(w.tile[i] | (w.biome[i] & 7) << 5) | uint32_t(w.elev[i]) << 8 | uint32_t((overlay == 3 || overlay == 4) && !temp.empty() ? temp[i] : w.veg[i]) << 16 | ((w.fire[i] ? 0x80u : 0u) | (w.biome[i] >> 3 & 1u)) << 24; // fire is the alpha's top bit, the biome's fourth bit its lowest
         bufB[i] = uint32_t(w.own[i]) | uint32_t(w.bld[i]) << 16 | (w.road[i] ? (w.road[i] == kRoadPaved ? 0xFF000000u : 0x80000000u) : 0u);
     }
     const size_t nv = std::min<size_t>(w.villages.size(), 65535);
@@ -996,7 +1022,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
             const ImVec2 a = toScreen(float(x), float(y));
             ImVec2 c(a.x + z * 0.5f, a.y + z * 0.5f);
             if (pixelArt && w.biome[i] && !w.bld[i] && z >= 8 && n < 0.3f && w.tile[i] != T_FOREST) { // biome decorations: acacias, jungle trees, crystals, lollipops
-                static const char* bn[] = {"", "b_bio_savanna", "b_bio_jungle", "b_bio_crystal", "", "b_bio_infernal", "b_bio_corrupted", "b_bio_permafrost", "b_bio_paradox", "b_bio_singularity", "b_bio_lemon", "b_bio_arcane", "b_bio_goo", "b_bio_mush", "", ""};
+                static const char* bn[] = {"", "b_bio_savanna", "b_bio_jungle", "b_bio_crystal", "", "b_bio_infernal", "b_bio_corrupted", "b_bio_permafrost", "b_bio_paradox", "b_bio_singularity", "b_bio_lemon", "b_bio_arcane", "b_bio_goo", "b_bio_mush", "b_bio_creep", "b_bio_enchanted"};
                 const int bm = w.biome[i];
                 const std::string nm = bm == 4 ? std::string("b_bio_candy_") + std::to_string(int(n * 10.f) % 3) : std::string(bn[bm & 15]);
                 PixelBuildings::instance().draw(dl, nm, {c.x + (n2 - 0.5f) * z * 0.4f, c.y + z * 0.45f}, z * (bm == 2 ? 1.2f : 1.f), IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255), IM_COL32_WHITE);
@@ -1465,6 +1491,8 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_AFTERGLOW: px::disc(dl, {x, y}, r, IM_COL32(255, 190, 120, int(a * 0.55f))), px::ring(dl, {x, y}, r * 0.8f + std::sin(time * 3.f) * r * 0.12f, IM_COL32(255, 235, 170, a), 0, 1.2f); break;
             case ST_BUDDING: px::disc(dl, {x - r * 0.35f, y}, r * 0.7f, IM_COL32(120, 230, 120, a)), px::disc(dl, {x + r * 0.45f, y - r * 0.2f}, r * 0.5f, IM_COL32(190, 255, 150, a)); break;
             case ST_CONFUSED: px::ring(dl, {x + std::cos(time * 5.f) * r * 0.2f, y}, r, IM_COL32(255, 230, 90, a), 0, 1.5f), px::ring(dl, {x, y}, r * 0.5f, IM_COL32(255, 230, 90, a), 0, 1.5f); break;
+            case ST_CREEPED: px::disc(dl, {x, y}, r, IM_COL32(150, 50, 90, a)), px::disc(dl, {x - r * 0.3f, y - r * 0.2f}, r * 0.3f, IM_COL32(230, 130, 160, a)), px::disc(dl, {x + r * 0.35f, y + r * 0.3f}, r * 0.25f, IM_COL32(230, 130, 160, a)); break;
+            case ST_BOUNTY: px::disc(dl, {x, y + r * 0.2f}, r * 0.8f, IM_COL32(230, 190, 60, a)), px::line(dl, {x, y - r * 0.6f}, {x, y - r}, IM_COL32(90, 170, 70, a), std::max(1.5f, r * 0.3f)), px::disc(dl, {x - r * 0.25f, y - r * 0.05f}, r * 0.22f, IM_COL32(255, 245, 190, a)); break;
             case ST_STUN:
                 for (int k = 0; k < 3; ++k) px::disc(dl, {x + std::cos(time * 6.f + float(k) * 2.1f) * r, y + std::sin(time * 6.f + float(k) * 2.1f) * r * 0.45f}, r * 0.3f, IM_COL32(255, 230, 90, a));
                 break;
@@ -2025,8 +2053,8 @@ void App::drawUi() {
     ImGui::PopFont();
     if (night() > 0.5f) ImGui::SameLine(), ImGui::TextDisabled("night");
     if (w.rules.ages) { // the world's age, with its pixel emblem
-        static const char* const kAgeIcon[AG_COUNT] = {"i_age_hope", "i_age_sun", "i_age_chaos", "i_age_despair", "i_age_tears", "i_age_ash", "i_age_wonders", "i_age_moon"};
-        static const ImVec4 kAgeCol[AG_COUNT] = {{0.6f, 0.9f, 0.6f, 1}, {1, 0.78f, 0.3f, 1}, {1, 0.45f, 0.4f, 1}, {0.6f, 0.8f, 1, 1}, {0.5f, 0.7f, 0.95f, 1}, {0.75f, 0.7f, 0.7f, 1}, {0.85f, 0.6f, 1, 1}, {0.8f, 0.85f, 1, 1}};
+        static const char* const kAgeIcon[AG_COUNT] = {"i_age_hope", "i_age_sun", "i_age_chaos", "i_age_despair", "i_age_tears", "i_age_ash", "i_age_wonders", "i_age_moon", "i_age_ice", "i_age_dark", "i_age_plenty"};
+        static const ImVec4 kAgeCol[AG_COUNT] = {{0.6f, 0.9f, 0.6f, 1}, {1, 0.78f, 0.3f, 1}, {1, 0.45f, 0.4f, 1}, {0.6f, 0.8f, 1, 1}, {0.5f, 0.7f, 0.95f, 1}, {0.75f, 0.7f, 0.7f, 1}, {0.85f, 0.6f, 1, 1}, {0.8f, 0.85f, 1, 1}, {0.75f, 0.92f, 1, 1}, {0.62f, 0.55f, 0.85f, 1}, {0.95f, 0.85f, 0.4f, 1}};
         ImGui::SameLine(0, 14 * scale);
         const ImVec2 q = ImGui::GetCursorScreenPos();
         PixelBuildings::instance().drawIcon(ImGui::GetWindowDrawList(), kAgeIcon[w.ex.worldAge], {q.x + 10 * scale, q.y + 11 * scale}, 22 * scale);
@@ -2213,8 +2241,8 @@ void App::drawUi() {
         ImGui::Checkbox("History panel", &panelHistory);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(130 * scale);
-        static const char* overlays[] = {"No overlay", "Elevation", "Vegetation", "Temperature"};
-        ImGui::Combo("Map overlay", &overlay, overlays, 4);
+        static const char* overlays[] = {"No overlay", "Elevation", "Vegetation", "Temperature", "Borders"};
+        ImGui::Combo("Map overlay", &overlay, overlays, 5);
         ImGui::SameLine();
         ImGui::TextDisabled("H hides the interface");
         ImGui::SetNextItemWidth(110 * scale);
