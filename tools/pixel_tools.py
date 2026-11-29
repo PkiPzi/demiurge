@@ -210,3 +210,12 @@ def _(c): c.disc(8, 6, 5, 'r'); c.rect(3, 6, 12, 8, 'r'); c.rect(6, 8, 9, 13, 'W
 def _(c): tri(c, [(8, 0), (2, 7), (14, 7)], 'y'); c.rect(6, 7, 9, 12, 'y'); c.rect(4, 14, 11, 15, 'W'); c.p(3, 2, 'F'); c.p(13, 3, 'F'); c.p(1, 9, 'F'); c.p(14, 10, 'F'); c.line(8, 2, 8, 6, 'F')
 @tool('fertility')
 def _(c): c.disc(5, 5, 3.2, 'r'); c.disc(10, 5, 3.2, 'r'); tri(c, [(2, 6), (13, 6), (7.5, 14)], 'r'); c.p(4, 4, 'F'); c.p(5, 3, 'F'); c.p(12, 11, 'y'); c.p(13, 12, 'y'); c.p(12, 13, 'y'); c.p(11, 12, 'y')
+# --- Worker 3: items, crafting and economy ---
+@tool('transmutation')
+def _(c): c.rect(2, 10, 13, 11, 'g'); c.rect(4, 12, 11, 14, 'h'); c.rect(3, 14, 12, 15, 'e'); ring(c, 8, 5, 3.6, 'p', 1.4); c.disc(8, 5, 1.5, 'F'); c.p(3, 2, 'y'); c.p(13, 3, 'y'); c.p(8, 0, 'W')
+@tool('divine_reforge')
+def _(c): c.rect(2, 10, 13, 11, 'g'); c.rect(4, 12, 11, 14, 'h'); c.rect(3, 14, 12, 15, 'e'); c.line(8, 0, 8, 8, 'y'); c.line(4, 4, 12, 4, 'y'); c.disc(8, 4, 2, 'W'); c.p(8, 4, 'F'); c.p(3, 1, 'F'); c.p(13, 1, 'F'); c.p(3, 8, 'y'); c.p(13, 8, 'y')
+@tool('mint')
+def _(c): c.disc(6, 9, 5, 'Y'); c.disc(6, 9, 4, 'y'); c.rect(5, 6, 6, 12, 'F'); c.rect(4, 7, 7, 7, 'F'); c.rect(4, 11, 7, 11, 'F'); c.disc(12, 5, 3, 'Y'); c.disc(12, 5, 2.2, 'y'); c.p(12, 4, 'F'); c.p(12, 6, 'F')
+@tool('thieves')
+def _(c): c.disc(8, 8, 6, 'k'); c.rect(3, 6, 12, 9, 'W'); c.rect(4, 7, 6, 8, 'k'); c.rect(9, 7, 11, 8, 'k'); c.p(5, 7, 'y'); c.p(10, 7, 'y'); c.rect(5, 11, 10, 12, 'g'); c.line(6, 1, 9, 3, 'r')

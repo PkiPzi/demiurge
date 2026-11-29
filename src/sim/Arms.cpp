@@ -43,10 +43,10 @@ std::string itemLabel(int item, int q, uint16_t seed, bool armor, int rune) {
         static const char* postA[5] = {"ward", "shroud", "bastion", "aegis", "mantle"};
         const uint32_t h = uint32_t(seed) * 2654435761u + (armor ? 977u : 0u);
         std::string n = std::string(pre[(h >> 6) % 12]) + (armor ? postA[(h >> 14) % 5] : postW[itemDoctrine(item)][(h >> 14) % 5]);
-        return n + " (" + base + ")" + of;
+        return n + " (" + base + ")" + of + itemTags(armor ? SL_ARMOR : SL_WEAPON, q, seed);
     }
     static const char* qn[] = {"", "fine ", "rare ", "epic "};
-    return std::string(qn[std::clamp(q, 0, 3)]) + base + of;
+    return std::string(qn[std::clamp(q, 0, 3)]) + base + of + itemTags(armor ? SL_ARMOR : SL_WEAPON, q, seed);
 }
 
 void World::rollStats(Creature& c) {
@@ -63,6 +63,7 @@ void World::outfit(Creature& c, Village& v) {
         uint8_t& have = slot ? c.armor : c.weapon;
         uint8_t& haveQ = slot ? c.aq : c.wq;
         uint16_t& haveSeed = slot ? c.aseed : c.wseed;
+        if (have && itemCursed(haveSeed)) continue; // a cursed piece cannot be swapped away
         // heirlooms: a great item left behind goes to a capable fighter of the same village
         if (c.warfare >= 50 && (!have || haveQ < Q_EPIC))
             for (size_t i = 0; i < heirlooms.size(); ++i)
@@ -89,7 +90,7 @@ void World::outfit(Creature& c, Village& v) {
         v.rare = std::max(0.f, v.rare - 1.f);
         const float roll = rng.range(0.f, 1.f);
         const uint8_t q = roll < 0.0006f * lk ? Q_LEGEND : roll < 0.006f * lk ? Q_EPIC : roll < 0.04f * lk ? Q_RARE : roll < 0.18f * lk ? Q_FINE : Q_COMMON;
-        have = uint8_t(item), haveQ = q, haveSeed = uint16_t(rng.below(65536));
+        have = uint8_t(item), haveQ = q, haveSeed = itemSeed(q);
         (slot ? c.arune : c.rune) = uint8_t(k.arcana >= 2 && q >= Q_RARE && rng.chance(0.3f) ? 1 + rng.below(RU_COUNT - 1) : 0); // fine kit from a realm of rune-craft may come graved
         if (q >= Q_EPIC) noteMake(slot, item, q, haveSeed, 0, v.id, "Forged in " + v.name + " and given to " + nameOf(c));
         if (q >= Q_EPIC) addLog(nameOf(c) + " of " + v.name + " was given " + itemLabel(have, haveQ, haveSeed, slot), c.x, c.y);

@@ -423,7 +423,7 @@ void World::power(Power p, int cx, int cy, int r) {
             if (!best) break;
             const int doc = rng.below(DO_COUNT);
             best->weapon = uint8_t(1 + doc * 4 + 3), best->armor = uint8_t(1 + doc * 4 + 3), best->wq = best->aq = Q_LEGEND;
-            best->wseed = uint16_t(rng.below(65536)), best->aseed = uint16_t(rng.below(65536));
+            best->wseed = uint16_t(rng.below(4096)), best->aseed = uint16_t(rng.below(4096));
             addFx(FX_BLAST, best->x, best->y, 2.f);
             addLog(nameOf(*best) + " was armed by the gods with " + itemLabel(best->weapon, best->wq, best->wseed, false), best->x, best->y);
             break;

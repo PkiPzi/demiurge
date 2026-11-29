@@ -652,7 +652,7 @@ void World::caravanStep() { // walk, get plundered, or arrive and trade
         }
         const float tx = float(to->x) + 0.5f, ty = float(to->y) + 0.5f, dx = tx - c.x, dy = ty - c.y, d = std::hypot(dx, dy);
         if (d < 0.8f) { // arrived
-            to->food += c.cargo * 0.9f, from->stone += 3, to->wood += 3, from->rare += 0.1f, to->rare += 0.1f;
+            to->food += c.cargo * 0.9f, from->stone += 3, to->wood += 3, from->rare += 0.1f, to->rare += 0.1f, from->money += 3.f + 0.05f * c.cargo, to->money += 1.f; // the sellers are paid
             shareBooks(*from, *to);
             shareInno(*from, *to);
             pilgrims(*from, *to);

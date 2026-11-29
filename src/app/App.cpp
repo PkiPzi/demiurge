@@ -42,6 +42,7 @@
 #include "app/GearUi.hpp"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
+#include "sim/PowersW3.hpp"
 #include "sim/World.hpp"
 #include "app/PxDraw.hpp"
 
@@ -180,6 +181,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_GOLDBRAIN, "Golden brain", ICON_STAR, "Calls animals from far away."},
      {TL_POWER, P_CORRBRAIN, "Corrupted brain", ICON_SKULL, "Drives everyone near it mad."},
      {TL_POWER, P_REFORGE, "Reforge", ICON_COG, "Everyone under the brush has their weapon and armour reforged: a new quality, fresh from the forge."},
+     {TL_POWER, P_TRANSMUTE, "Transmutation", ICON_COG, "Reforges the weapon and armour of everyone under the brush five times over and keeps the best quality."},
+     {TL_POWER, P_DIVINEREFORGE, "Divine reforge", ICON_STAR, "Reforges weapon and armour thirty times over, keeping the best, and lifts any curse on them."},
+     {TL_POWER, P_MINT, "Mint", ICON_STAR, "Villages near the brush find their treasuries filled with coin."},
+     {TL_POWER, P_THIEVES, "Thieves", ICON_SKULL, "Everyone under the brush robs their own village's stores and turns suspicious: they run from soldiers."},
      {TL_POWER, P_POKE, "Poke", ICON_BULLSEYE, "Poke whoever is under the brush: a little damage and a bad mood."},
      {TL_POWER, P_DISPEL, "Dispel", ICON_TIMES, "Every blessing and boost under the brush (enchantment, shield, inspiration, rage, festive spirit) is stripped away."},
      {TL_POWER, P_DIVINE, "Divine light", ICON_STAR, "Burns away madness, plague, curses, flames, possession and the other afflictions, and closes wounds a little."},
@@ -1449,6 +1454,8 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_ONGUARD: px::ring(dl, {x, y}, r, IM_COL32(120, 190, 255, a), 0, 1.4f); break;
             case ST_RALLIED: px::line(dl, {x - r * 0.5f, y + r}, {x - r * 0.5f, y - r}, IM_COL32(230, 220, 190, a), std::max(1.f, r * 0.22f)), px::tri(dl, {x - r * 0.5f, y - r}, {x - r * 0.5f, y}, {x + r, y - r * 0.5f}, IM_COL32(240, 190, 60, a)); break;
             case ST_SCHEMING: { const ImVec2 q_[4] = {{x, y - r}, {x + r * 0.85f, y}, {x, y + r}, {x - r * 0.85f, y}}; px::poly(dl, q_, 4, IM_COL32(70, 40, 90, a)); px::disc(dl, {x, y}, r * 0.3f, IM_COL32(230, 90, 90, a)); } break;
+            case ST_SUSPICIOUS: px::disc(dl, {x, y}, r, IM_COL32(40, 40, 55, a)), px::disc(dl, {x - r * 0.35f, y - r * 0.1f}, r * 0.2f, IM_COL32(255, 230, 90, a)), px::disc(dl, {x + r * 0.35f, y - r * 0.1f}, r * 0.2f, IM_COL32(255, 230, 90, a)); break; // a masked face
+            case ST_PAIDTAX: px::disc(dl, {x, y}, r, IM_COL32(230, 190, 60, a)), px::ring(dl, {x, y}, r * 0.6f, IM_COL32(150, 110, 20, a), 0, 1.2f); break; // a coin
             case ST_FROZEN: { const ImVec2 q_[4] = {{x, y - r * 1.1f}, {x + r * 0.8f, y}, {x, y + r * 1.1f}, {x - r * 0.8f, y}}; px::poly(dl, q_, 4, IM_COL32(190, 235, 255, a)); px::line(dl, {x, y - r}, {x, y + r}, IM_COL32(255, 255, 255, a), std::max(1.f, r * 0.2f)); } break;
             case ST_STARVE: px::disc(dl, {x, y}, r, IM_COL32(150, 130, 100, a)), px::disc(dl, {x, y}, r * 0.45f, IM_COL32(40, 30, 20, a)); break;
             case ST_LOVE: px::disc(dl, {x - r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::disc(dl, {x + r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::tri(dl, {x - r, y}, {x + r, y}, {x, y + r * 1.1f}, IM_COL32(240, 80, 120, a)); break;
@@ -2464,6 +2471,16 @@ void App::drawUi() {
         ImGui::Text("Loyalty");
         ImGui::ProgressBar(clamp01(v->loyalty / 100.f), {-1, 0}, v->loyalty < 25.f ? "restless" : v->loyalty < 50.f ? "uneasy" : "loyal");
         ImGui::SetItemTooltip("Villages whose loyalty falls below about 25 may break away (needs the diplomacy and rebellions laws).");
+        ImGui::TextColored(ImVec4(0.95f, 0.82f, 0.35f, 1), "Treasury: %.0f coins", double(v->money));
+        ImGui::SetItemTooltip("Taxes, markets, mines, ore and caravans fill it; smiths, repairs, walls and army pay drain it. Thieves empty it.");
+        if (v->mat[0] + v->mat[1] + v->mat[2] + v->mat[3] >= 1.f) {
+            ImGui::TextDisabled("      Leather %.0f, bones %.0f, dragon scales %.0f, gems %.0f", double(v->mat[0]), double(v->mat[1]), double(v->mat[2]), double(v->mat[3]));
+            ImGui::SetItemTooltip("Animals killed near the village give leather and bones; dragons give scales and gems; ore sometimes gives a gem. The workshop makes bone blades, leather and dragon-scale armour and gem rings from them.");
+        }
+        if (v->id < w.gs.vg.size() && !w.gs.vg[v->id].stock.empty()) {
+            ImGui::TextDisabled("      Armoury stock: %d item%s", int(w.gs.vg[v->id].stock.size()), w.gs.vg[v->id].stock.size() == 1 ? "" : "s");
+            ImGui::SetItemTooltip("Finished items wait here for new soldiers. It keeps three of each kind (six with a library's learning or a full armoury); the rest is sold for coin.");
+        }
         if (const Village* t = w.village(v->attack)) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), ICON_WARNING "  Marching on %s", t->name.c_str());
         if (v->capture > 0) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), ICON_WARNING "  Enemy soldiers at the hall");
         if (ImGui::SmallButton("City overview")) openCity();
@@ -2515,6 +2532,7 @@ void App::drawUi() {
             ImGui::SetItemTooltip("Power = warriors x 2 + villages x 5 + 1. Renown is prestige from age, villages, wars won and soldiers. Past the village limit every village loses loyalty and may break away.");
             ImGui::TextDisabled("      Ruler's way: %s", kPersonaNames[k.persona]), ImGui::SetItemTooltip("%s", kPersonaHelp[k.persona]);
             { static const char* const kRate[3] = {"low", "normal", "high"}; ImGui::TextDisabled("      Tax %s, tribute %s%s", kRate[k.tax], kRate[k.tribute], k.crownAt > w.tick ? "   (throne empty)" : ""); ImGui::SetItemTooltip("High tax sends food to the capital but angers the villages; low tax pleases them. The ruler's way decides. Tribute is what vassals owe. After a king dies the throne stays empty for 1-4 months."); }
+            ImGui::TextDisabled("      Treasuries: %.0f coins", double(w.realmMoney(k.id))), ImGui::SetItemTooltip("The sum of the coins in the realm's villages. High tax sends a third of its yield to the capital; low tax collects little but pleases the people.");
             for (uint16_t o : k.wars) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "      at war with %s", w.kingdoms[o - 1].name.c_str());
             for (uint16_t o : k.allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "      allied with %s", w.kingdoms[o - 1].name.c_str()), ImGui::SetItemTooltip("Bound by %s", w.pactName(k.id, o).c_str());
             if (k.overlord) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.4f, 1), "      pays tribute to %s", w.kingdoms[k.overlord - 1].name.c_str());

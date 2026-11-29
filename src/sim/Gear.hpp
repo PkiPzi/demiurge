@@ -20,13 +20,26 @@ enum PowerG : uint8_t { GP_LOOTDROP = 140, GP_RELICRAIN, GP_FULLKIT, GP_END };
 constexpr int GP_COUNT = GP_END - GP_LOOTDROP;
 extern const char* const kGearPowerNames[GP_COUNT]; // script verbs
 
+// Item seed layout (uint16_t): bits 0-11 name the item, bits 12-14 are its material (MT_*, crafted from village stores), bit 15 is the curse flag
+// (one in fifty new non-legendary items). Every seed in the game is born through World::itemSeed, so the top four bits are never random.
+enum Material : uint8_t { MT_NONE, MT_LEATHER, MT_BONE, MT_SCALES, MT_GEM, MT_COUNT };
+enum ItemMod : uint8_t { IM_NONE, IM_FLAME, IM_ICE, IM_SLOW, IM_STUN, IM_ETERNAL, IM_COUNT };
+extern const char* const kMatNames[MT_COUNT];
+extern const char* const kModNames[IM_COUNT];
+extern const char* const kModHelp[IM_COUNT];
+inline bool itemCursed(uint16_t seed) { return (seed & 0x8000) != 0; }
+inline int itemMat(uint16_t seed) { const int m = (seed >> 12) & 7; return m < MT_COUNT ? m : 0; }
+inline uint16_t seedWith(uint16_t seed, int mat, bool cursed) { return uint16_t((seed & 0x0FFF) | (mat << 12) | (cursed ? 0x8000 : 0)); }
+int itemModOf(int slot, int q, uint16_t seed);       // IM_*: a modifier rolled from the seed (fine and better items; weapons may carry any, other slots only Eternal)
+std::string itemTags(int slot, int q, uint16_t seed); // " [bone, Flame, cursed]" or ""; appended to every item label
+
 struct Loot { // a pile on the ground
     float x = 0, y = 0;
     uint8_t slot = 0, item = 0, q = 0, pad = 0;
     uint16_t seed = 0, pad2 = 0;
     int64_t dropped = 0;
 };
-struct Order { uint8_t slot, item; };
+struct Order { uint8_t slot, item, mat, pad; };
 struct Stock { uint8_t slot, item, q, pad; uint16_t seed, pad2; };
 struct VGear { // per village, indexed by village id (slot 0 unused)
     std::vector<Order> queue; // the first order is being made
