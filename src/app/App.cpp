@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "app/BannerW1.hpp"
 #include "app/BuildingUi.hpp"
 #include "app/Icons.hpp"
 #include "app/PeopleUi.hpp"
@@ -201,6 +202,9 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_HARMONY, "Harmony", ICON_CHECK, "Click a realm: it makes peace with everyone."},
      {TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
      {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Inspiration: click a village that is not its realm's only one and it breaks away as a new realm, at war with its old one."},
+     {TL_POWER, P_SOWPLOT, "Sow plot", ICON_SITEMAP, "The village under the brush's best mind or fighter starts a scheme at once (Plots window): brush size 0 rebellion, 1 new culture, 2 cultural divide, 3 new language, 4 new book, then it repeats."},
+     {TL_POWER, P_RAISEBANNER, "Raise banner", ICON_FLAG, "Raises the realm's banner over the village under the brush: its people are rallied (a lighter mood, more loyalty), and any plot there collapses."},
+     {TL_POWER, P_SEALPACT, "Seal pact", ICON_HEART, "The realm under the brush swears an alliance with its nearest neighbour. Pacts deepen with the years."},
      {TL_POWER, P_GIFT, "Gift traits", ICON_GIFT, "Gives the traits picked below to everyone under the brush. Their children inherit them."},
      {TL_POWER, P_STRIP, "Strip traits", ICON_TRASH, "Takes the traits picked below away from everyone under the brush."},
      {TL_POWER, PW_WALLS, "Raise walls", ICON_CUBES, "The village under the brush raises its whole ring of stone walls and four gates at once. Gates shut when enemies come near."},
@@ -1581,6 +1585,8 @@ static void drawStatusIcons(ImDrawList* dl, ImVec2 p, float rad, const Creature&
             case ST_SING: px::disc(dl, {x - r * 0.3f, y + r * 0.45f}, r * 0.45f, IM_COL32(255, 230, 120, a)), px::line(dl, {x + r * 0.15f, y + r * 0.4f}, {x + r * 0.15f, y - r}, IM_COL32(255, 230, 120, a), std::max(1.f, r * 0.25f)), px::line(dl, {x + r * 0.15f, y - r}, {x + r * 0.9f, y - r * 0.6f}, IM_COL32(255, 230, 120, a), std::max(1.f, r * 0.25f)); break;
             case ST_SURPRISED: px::line(dl, {x, y - r}, {x, y + r * 0.3f}, IM_COL32(255, 230, 60, a), std::max(1.5f, r * 0.45f)), px::disc(dl, {x, y + r * 0.85f}, r * 0.28f, IM_COL32(255, 230, 60, a)); break;
             case ST_ONGUARD: px::ring(dl, {x, y}, r, IM_COL32(120, 190, 255, a), 0, 1.4f); break;
+            case ST_RALLIED: px::line(dl, {x - r * 0.5f, y + r}, {x - r * 0.5f, y - r}, IM_COL32(230, 220, 190, a), std::max(1.f, r * 0.22f)), px::tri(dl, {x - r * 0.5f, y - r}, {x - r * 0.5f, y}, {x + r, y - r * 0.5f}, IM_COL32(240, 190, 60, a)); break;
+            case ST_SCHEMING: { const ImVec2 q_[4] = {{x, y - r}, {x + r * 0.85f, y}, {x, y + r}, {x - r * 0.85f, y}}; px::poly(dl, q_, 4, IM_COL32(70, 40, 90, a)); px::disc(dl, {x, y}, r * 0.3f, IM_COL32(230, 90, 90, a)); } break;
             case ST_FROZEN: { const ImVec2 q_[4] = {{x, y - r * 1.1f}, {x + r * 0.8f, y}, {x, y + r * 1.1f}, {x - r * 0.8f, y}}; px::poly(dl, q_, 4, IM_COL32(190, 235, 255, a)); px::line(dl, {x, y - r}, {x, y + r}, IM_COL32(255, 255, 255, a), std::max(1.f, r * 0.2f)); } break;
             case ST_STARVE: px::disc(dl, {x, y}, r, IM_COL32(150, 130, 100, a)), px::disc(dl, {x, y}, r * 0.45f, IM_COL32(40, 30, 20, a)); break;
             case ST_LOVE: px::disc(dl, {x - r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::disc(dl, {x + r * 0.45f, y - r * 0.2f}, r * 0.55f, IM_COL32(240, 80, 120, a)), px::tri(dl, {x - r, y}, {x + r, y}, {x, y + r * 1.1f}, IM_COL32(240, 80, 120, a)); break;
@@ -1651,6 +1657,11 @@ void App::drawWorld() {
             const float fw = anim.on ? std::sin(time * 4.f + v.x * 0.7f) * s * 0.18f : 0.f; // the pennant ripples
             px::tri(dl, {p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255));
             px::triRing(dl, {p.x, p.y - s}, {p.x, p.y - s * 0.2f}, {p.x + s, p.y - s * 0.6f + fw}, IM_COL32(20, 20, 26, 255));
+            { // the realm banner's emblem colour as a dot on the cloth, and its darker cloth as a hem (W1)
+                const BannerLookW1 bl = bannerLookW1(realmBannerSeed(k), k.r, k.g, k.b);
+                px::disc(dl, {p.x + s * 0.3f, p.y - s * 0.62f + fw * 0.3f}, std::max(1.f, s * 0.14f), bl.emblem);
+                if (bl.texture % 2) px::line(dl, {p.x + 1.f, p.y - s * 0.25f}, {p.x + s * 0.55f, p.y - s * 0.4f + fw * 0.5f}, bl.dark, std::max(1.f, s * 0.12f));
+            }
         }
     if (const Village* v = w.village(selectedVillage)) px::ring(dl, toScreen(v->x + 0.5f, v->y + 0.5f), 7 * zoom, IM_COL32(255, 255, 255, 200), 0, 2.f);
 
@@ -1923,33 +1934,8 @@ void App::drawWorld() {
     }
 }
 
-// A realm's banner: a pixel-art pennant made from its colour and a pattern and emblem chosen by its id, so every realm is recognisable.
-void drawBanner(ImDrawList* dl, ImVec2 p, float cell, const Kingdom& k) {
-    constexpr int BW = 10, BH = 14;
-    const uint32_t h = (uint32_t(k.id) * 2654435761u) ^ (uint32_t(k.kind) * 40503u);
-    const int pattern = int((h >> 4) % 6), sym = int((h >> 9) % 4);
-    auto shade = [&](float m) { return IM_COL32(int(std::min(255.f, k.r * m)), int(std::min(255.f, k.g * m)), int(std::min(255.f, k.b * m)), 255); };
-    const float lum = 0.3f * k.r + 0.59f * k.g + 0.11f * k.b;
-    const ImU32 field = shade(1.f), edge = shade(0.5f), dark = shade(0.72f);
-    const ImU32 emblem = lum > 140.f ? IM_COL32(40, 36, 44, 255) : IM_COL32(246, 240, 224, 255);
-    for (int y = 0; y < BH; ++y)
-        for (int x = 0; x < BW; ++x) {
-            if (y >= 11 && std::fabs(float(x) - 4.5f) < float(y - 10)) continue; // the pennant's notch
-            const float fx = float(x) - 4.5f;
-            ImU32 col = field;
-            if (x == 0 || x == BW - 1 || y == 0 || y == BH - 1) col = edge;
-            else if (pattern == 0 && std::fabs(fx) + std::fabs(float(y) - 6.f) <= 2.2f) col = emblem;
-            else if (pattern == 1 && y >= 5 && y <= 7) col = emblem;
-            else if (pattern == 2 && x >= 5) col = dark;
-            else if (pattern == 3 && ((x == 4 || x == 5) || (y == 6 || y == 7))) col = emblem;
-            else if (pattern == 4 && std::fabs(float(y) - (4.f + std::fabs(fx) * 0.9f)) < 1.0f) col = emblem;
-            else if (pattern == 5 && (x == 2 || x == BW - 3 || y == 2)) col = emblem;
-            const bool mark = (sym == 0 && x >= 4 && x <= 5 && y >= 9 && y <= 10) || (sym == 1 && ((x == 4 || x == 5) && y >= 8 && y <= 10)) ||
-                              (sym == 2 && ((x == 3 && y == 9) || (x == 4 && y == 10) || (x == 5 && y == 9) || (x == 6 && y == 10))) || (sym == 3 && (x == 3 || x == 6) && (y == 9 || y == 10));
-            if (mark && col == field) col = emblem;
-            dl->AddRectFilled({p.x + float(x) * cell, p.y + float(y) * cell}, {p.x + float(x + 1) * cell, p.y + float(y + 1) * cell}, col);
-        }
-}
+// A realm's banner: a pixel-art pennant made from its colour and a frame, cloth and symbol chosen by its id (BannerW1.cpp), so every realm is recognisable.
+void drawBanner(ImDrawList* dl, ImVec2 p, float cell, const Kingdom& k) { drawBannerW1(dl, p, cell, realmBannerSeed(k), k.r, k.g, k.b); }
 
 bool App::toolButton(const Tool& t) {
     const ImVec2 size(92 * scale, 62 * scale);
@@ -2668,6 +2654,8 @@ void App::drawUi() {
             ImGui::TextDisabled("      %d people in %d village%s", pop, vil, vil == 1 ? "" : "s");
             ImGui::TextDisabled("      " ICON_STAR "  %s", kCreedNames[k.creed % CREEDS]);
             ImGui::SetItemTooltip("%s", kCreedHelp[k.creed % CREEDS]);
+            ImGui::TextDisabled("      \"%s\"", kRealmMottos[w.realmMotto(k)].name);
+            ImGui::SetItemTooltip("%s", kRealmMottos[w.realmMotto(k)].help);
             ImGui::TextDisabled("      " ICON_FLAG "  Town plan: %s", kPlanNames[planOf(k) % PLANS]);
             ImGui::TextDisabled("      " ICON_COG "  Technology: %s", kTechNames[std::min<int>(k.tech, 4)]), ImGui::TextDisabled("      " ICON_MAGIC "  Sorcery: %s", kArcanaNames[std::min<int>(k.arcana, 4)]);
             if (k.alien || k.alienPts > 0) ImGui::TextDisabled("      " ICON_ROCKET "  Alien tech: %s", kAlienNames[std::min<int>(k.alien, 4)]);
@@ -2790,6 +2778,7 @@ void App::drawUi() {
             ImGui::TextDisabled("Power %d   Renown %d   Villages %d of %d", w.strength(k->id), w.renown(k->id), k->villages, w.maxVillages(*k));
             ImGui::SetItemTooltip("Power = warriors x 2 + villages x 5 + 1. Renown is prestige from age, villages, wars won and soldiers. Past the village limit (people, ruler's stewardship, age) every village loses loyalty and may break away.");
             ImGui::TextDisabled("Ruler's way: %s", kPersonaNames[k->persona]), ImGui::SetItemTooltip("%s", kPersonaHelp[k->persona]);
+            drawRealmMottoW1(w, *k);
             if (ImGui::TreeNode("Opinions of other realms")) {
                 for (const Kingdom& o : w.kingdoms)
                     if (o.alive && o.id != k->id) {
@@ -2802,7 +2791,8 @@ void App::drawUi() {
             if (k->king && ImGui::Selectable((std::string(ICON_TROPHY "  ") + k->kingName).c_str(), false)) selected = k->king, follow = true, zoom = std::max(zoom, 10.f);
             if (k->wars.empty()) ImGui::TextDisabled("At peace");
             for (uint16_t o : k->wars) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "At war with %s", w.kingdoms[o - 1].name.c_str());
-            for (uint16_t o : k->allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "Allied with %s", w.kingdoms[o - 1].name.c_str()), ImGui::SetItemTooltip("%s", w.pactName(k->id, o).c_str());
+            for (uint16_t o : k->allies) ImGui::TextColored(ImVec4(0.5f, 0.85f, 0.55f, 1), "Allied with %s  (bond %d)", w.kingdoms[o - 1].name.c_str(), w.pactLevel(k->id, o)), ImGui::SetItemTooltip("%s: %d years together. Each bond level adds a little to the army and to food from trade, and allies march to relieve a besieged partner.", w.pactName(k->id, o).c_str(), w.pactYears(k->id, o));
+            drawRealmHistoryW1(w, *k);
             if (k->overlord) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.4f, 1), "Pays tribute to %s", w.kingdoms[k->overlord - 1].name.c_str());
             {
                 int army = 0, vil[3] = {0, 0, 0};
@@ -2893,16 +2883,29 @@ void App::drawUi() {
         if (ImGui::Begin(ICON_SITEMAP "  Plots", &showPlots, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
             if (!(w.rules.plots && w.rules.diplomacy)) ImGui::TextWrapped("Turn on the Plots and Diplomacy laws (L) and realms will scheme: alliances, wars and peace talks take years to ripen.");
             if (w.plots.empty()) ImGui::TextDisabled("No schemes afoot.");
-            static const char* iconOf[] = {"i_plot_alliance", "i_plot_war", "i_plot_peace"};
+            static const char* iconOf[PL_COUNT] = {"i_plot_alliance", "i_plot_war", "i_plot_peace", "i_plot_war", "i_plot_rebel", "i_plot_culture", "i_plot_divide", "i_plot_lang", "i_plot_book", "i_plot_pact"};
             for (const Plot& p : w.plots) {
                 const ImVec2 o = ImGui::GetCursorScreenPos();
                 PixelBuildings::instance().drawIcon(ImGui::GetWindowDrawList(), iconOf[p.type % PL_COUNT], {o.x + 18 * scale, o.y + 18 * scale}, 34 * scale);
                 ImGui::Dummy({40 * scale, 38 * scale});
                 ImGui::SameLine();
                 ImGui::BeginGroup();
-                ImGui::Text("%s  %s  >  %s", kPlotNames[p.type % PL_COUNT], w.kingdoms[p.kingdom - 1].name.c_str(), w.kingdoms[p.target - 1].name.c_str());
-                ImGui::TextDisabled("%s, since year %lld", w.kingdoms[p.kingdom - 1].kingName.c_str(), (long long)(p.start / YEAR) + 1);
-                ImGui::ProgressBar(clamp01(p.progress / 60.f), {260 * scale, 8 * scale}, "");
+                if (p.type == PL_PACT) { // an alliance record: its bond level
+                    ImGui::Text("%s  %s  +  %s", kPlotNames[p.type], w.kingdoms[p.kingdom - 1].name.c_str(), w.kingdoms[p.target - 1].name.c_str());
+                    ImGui::TextDisabled("level %d, %d years together: %s", w.pactLevel(p.kingdom, p.target), w.pactYears(p.kingdom, p.target), w.pactName(p.kingdom, p.target).c_str());
+                    ImGui::ProgressBar(clamp01(float(w.pactLevel(p.kingdom, p.target)) / 4.f), {260 * scale, 8 * scale}, "");
+                } else if (p.type >= PL_REBEL) { // a village leader's scheme
+                    const Creature* c = nullptr;
+                    for (const Creature& x : w.cr) if (x.id == p.plotter) { c = &x; break; }
+                    const Village* v = c && c->village && c->village <= w.villages.size() ? &w.villages[c->village - 1] : nullptr;
+                    ImGui::Text("%s  %s  of  %s", kPlotNames[p.type], c ? w.nameOf(*c).c_str() : "?", v ? v->name.c_str() : "?");
+                    ImGui::TextDisabled("%s, since year %lld", w.kingdoms[p.kingdom - 1].name.c_str(), (long long)(p.start / YEAR) + 1);
+                    ImGui::ProgressBar(clamp01(p.progress / 60.f), {260 * scale, 8 * scale}, "");
+                } else {
+                    ImGui::Text("%s  %s  >  %s", kPlotNames[p.type % PL_COUNT], w.kingdoms[p.kingdom - 1].name.c_str(), w.kingdoms[p.target - 1].name.c_str());
+                    ImGui::TextDisabled("%s, since year %lld", w.kingdoms[p.kingdom - 1].kingName.c_str(), (long long)(p.start / YEAR) + 1);
+                    ImGui::ProgressBar(clamp01(p.progress / 60.f), {260 * scale, 8 * scale}, "");
+                }
                 ImGui::EndGroup();
                 ImGui::Separator();
             }
@@ -3293,6 +3296,14 @@ void App::drawAffairs() {
         if (ImGui::BeginTabItem("Wars")) {
             ImGui::BeginChild("wars");
             if (w.wars.empty()) ImGui::TextDisabled("No wars yet.");
+            else {
+                int tally[3] = {0, 0, 0}, raging = 0;
+                for (const War& x : w.wars) {
+                    if (x.end < 0) ++raging;
+                    else ++tally[w.warOutcome(x)[0] == 'a' ? 0 : w.warOutcome(x)[0] == 'd' ? 1 : 2];
+                }
+                ImGui::TextDisabled("%zu wars: %d raging, attackers prevailed %d, defenders held %d, ended in peace %d", w.wars.size(), raging, tally[0], tally[1], tally[2]);
+            }
             for (size_t i = w.wars.size(); i-- > 0;) {
                 const War& x = w.wars[i];
                 if (x.a == 0 || x.a > w.kingdoms.size() || x.b == 0 || x.b > w.kingdoms.size()) continue;
@@ -3303,6 +3314,7 @@ void App::drawAffairs() {
                 ImGui::SameLine();
                 ImGui::TextDisabled("%s  vs  %s", ka.name.c_str(), kb.name.c_str());
                 ImGui::Text("   %s war, year %lld to %s, lost %d vs %d", kWarTypeNames[x.type % WT_COUNT], (long long)(x.start / YEAR) + 1, live ? "now" : std::to_string((long long)(x.end / YEAR) + 1).c_str(), x.lossA, x.lossB);
+                ImGui::TextDisabled("   %s", w.warOutcome(x).c_str());
                 ImGui::PopID();
             }
             ImGui::EndChild();
@@ -3314,6 +3326,7 @@ void App::drawAffairs() {
             for (const Family& f : w.families)
                 if (f.members >= 4) {
                     ++shown;
+                    { const ImVec2 bp = ImGui::GetCursorScreenPos(); drawClanBanner(ImGui::GetWindowDrawList(), {bp.x, bp.y + 1 * scale}, 1.5f * scale, f, uint16_t(&f - w.families.data() + 1)); ImGui::Dummy({18 * scale, 0}); ImGui::SameLine(); }
                     ImGui::TextColored(f.clan ? ImVec4(0.99f, 0.82f, 0.25f, 1) : ImVec4(0.8f, 0.82f, 0.88f, 1), "%s House %s", f.clan ? ICON_TROPHY : " ", f.name.c_str());
                     ImGui::SameLine();
                     ImGui::TextDisabled("%s, %d living%s", kKinds[f.kind].name, f.members, f.clan ? " (a clan: hits a tenth harder)" : "");

@@ -299,7 +299,7 @@ void World::mintOutlaws() {
     }
 }
 
-const char* const kPlotNames[PL_COUNT] = {"Alliance", "War", "Peace talks", "Break pact"};
+const char* const kPlotNames[PL_COUNT] = {"Alliance", "War", "Peace talks", "Break pact", "Rebellion", "New culture", "Cultural divide", "New language", "New book", "Alliance bond"};
 
 bool World::startPlot(PlotType type, uint16_t kingdom, uint16_t target) {
     Kingdom& k = kingdoms[kingdom - 1];
@@ -317,6 +317,10 @@ bool World::startPlot(PlotType type, uint16_t kingdom, uint16_t target) {
 void World::plotsStep() {
     for (size_t i = plots.size(); i-- > 0;) {
         Plot& p = plots[i];
+        if (p.type >= PL_REBEL) { // W1: village plots and alliance records (CivW1.cpp)
+            if (plotW1(p)) plots.erase(plots.begin() + long(i));
+            continue;
+        }
         Kingdom& k = kingdoms[p.kingdom - 1];
         Kingdom& o = kingdoms[p.target - 1];
         const bool war = atWar(k.id, o.id);
@@ -325,7 +329,7 @@ void World::plotsStep() {
             plots.erase(plots.begin() + long(i));
             continue;
         }
-        p.progress += 6.f + float(k.dip) / 20.f; // a silver-tongued ruler plots faster
+        p.progress += 6.f + float(k.dip) / 20.f - (p.type == PL_BREAK ? 1.2f * float(std::max(1, pactLevel(k.id, o.id)) - 1) : 0.f); // a silver-tongued ruler plots faster; a long-standing pact is harder to break
         if (p.progress < 60.f) continue;
         const std::string a = k.name, b = o.name;
         if (p.type == PL_BREAK) setAlly(k.id, o.id, false), addLog(a + " broke " + pactName(k.id, o.id) + " with " + b + ", as plotted", 0, 0);
@@ -355,9 +359,10 @@ void World::plotsStep() {
             else if (!second || strength(q.id) > strength(second)) second = q.id;
         }
         for (uint16_t id : {first, second})
-            if (id && kingdoms[id - 1].king && !kingdoms[id - 1].allies.empty() && kingdoms[id - 1].wars.empty() && rng.chance(0.02f))
+            if (id && kingdoms[id - 1].king && !kingdoms[id - 1].allies.empty() && kingdoms[id - 1].wars.empty() && rng.chance(0.02f / float(std::max(1, pactLevel(id, kingdoms[id - 1].allies.front())))))
                 startPlot(PL_BREAK, id, kingdoms[id - 1].allies[size_t(rng.below(int(kingdoms[id - 1].allies.size())))]);
     }
+    villagePlotsW1();
     for (auto& k : kingdoms) { // wars that have dragged on turn rulers toward the table
         if (!k.alive || !k.king) continue;
         for (uint16_t o : k.wars)

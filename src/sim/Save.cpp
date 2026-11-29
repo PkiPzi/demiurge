@@ -87,6 +87,8 @@ static bool archive(World& w, Archive& a) {
 }
 
 void World::syncCaches() {
+    syncPactsW1(); // alliance records first: the realms' effects read the pacts' levels
+    allyReliefW1(true);
     refreshMods(); // realm effects are not saved
     for (Village& v : villages) if (v.alive && v.kingdom >= 1 && v.kingdom <= kingdoms.size()) v.fx = villageMods(v);
     spawners.clear();

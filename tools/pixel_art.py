@@ -734,6 +734,7 @@ import pixel_walk
 import pixel_menagerie
 NAMES = NAMES[:-len(PEOPLE)] + pixel_menagerie.register(ART, PAL) + PEOPLE   # mimic, wyrms, spirit, lodestone, rootwalker, beetle, leech (pixel_menagerie.py)
 import pixel_tools   # the original toolbar tools that had no icon (pixel_tools.py)
+import pixel_w1   # W1: village plot, alliance bond and banner-power icons (pixel_w1.py)
 import pixel_ui   # coloured 16 px glyphs for every ICON_* (pixel_ui.py)
 import pixel_icons
 ART.update(pixel_icons.IART); PAL.update(pixel_icons.IPAL)

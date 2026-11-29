@@ -132,7 +132,7 @@ Mods World::modsFor(uint64_t realm, uint16_t culture, uint16_t faith) const {
 
 void World::refreshMods() {
     for (Kingdom& k : kingdoms)
-        if (k.alive) k.fx = modsFor(k.customs, realmCulture(k.id), k.faith);
+        if (k.alive) k.fx = modsFor(k.customs, realmCulture(k.id), k.faith), k.fx += realmExtraMods(k);
 }
 
 Mods World::villageMods(const Village& v) const {
@@ -145,6 +145,7 @@ Mods World::villageMods(const Village& v) const {
             fx += c;
         }
     fx += loreMods(v); // the village's motto and innovations (Mottos.cpp)
+    fx += realmExtraMods(realm); // the realm's motto and its alliances' depth (CivW1.cpp)
     if (v.culture && v.culture <= cultures.size()) fx += langMods(cultures[v.culture - 1]); // its language's gift (Lang.cpp)
     return fx;
 }
@@ -214,6 +215,11 @@ bool World::betterRuler(uint64_t cu, const Creature& a, const Creature& b, uint1
     if (cu & CU_YOUTH) return a.age != b.age ? a.age < b.age : a.id < b.id;
     if (cu & CU_SAGE) return a.intel != b.intel ? a.intel > b.intel : a.id < b.id;
     if (cu & CU_WARLORD) return a.warfare != b.warfare ? a.warfare > b.warfare : a.id < b.id;
+    if (!(cu & CU_SUCCESSION)) { // no succession custom in the realm: the candidate's culture decides, with an attribute dice roll (CivW1.cpp)
+        const int rule = cultureRule(a.cult);
+        const float sa = leaderScore(a, rule), sb = leaderScore(b, rule);
+        if (sa != sb) return sa > sb;
+    }
     return a.kills != b.kills ? a.kills > b.kills : a.age > b.age;
 }
 
