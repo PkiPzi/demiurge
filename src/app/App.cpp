@@ -215,6 +215,7 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, Power(246), "Send spy", ICON_EYE, "Click a village: its realm sends a spy to the nearest enemy village. The spy counts the host, may burn a granary, break a gate or kill, and is hanged if caught."},
      {TL_POWER, Power(247), "Call ceasefire", ICON_CHECK, "Click a village: its realm ends every war the gods did not force. Prisoners are ransomed or freed."},
      {TL_POWER, Power(248), "Land host", ICON_FLAG, "Click a village: it loads soldiers on a transport and sails them to the nearest enemy coast it can reach by boat."},
+     {TL_POWER, Power(250), "Anoint", ICON_STAR, "Everyone under the brush gains a level: +4% health, +3% damage and +1% critical chance each (people top out at level 20, monsters at 10)."},
      {TL_POWER, Power(249), "Rally host", ICON_TROPHY, "Click a village: its realm's soldiers mend and take heart, and a broken host is whole again."},
      {TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
      {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Inspiration: click a village that is not its realm's only one and it breaks away as a new realm, at war with its old one."},
@@ -1792,6 +1793,15 @@ void App::drawWorld() {
             if (c.traits & TR_SCARRED) px::line(dl, {p.x + f * rad * 0.1f, p.y - rad * 0.8f}, {p.x + f * rad * 0.4f, p.y - rad * 0.3f}, IM_COL32(230, 120, 110, 255), std::max(1.f, rad * 0.08f));
         }
         if (zoom >= 9) drawStatusIcons(dl, p, rad, c, time);
+        if (zoom >= 12 && c.lvl >= 5) { // rank chevrons: one per five levels, bronze, silver, gold, white
+            const int n = c.lvl / 5;
+            const ImU32 col = n == 1 ? IM_COL32(205, 140, 80, 255) : n == 2 ? IM_COL32(210, 215, 225, 255) : n == 3 ? IM_COL32(250, 210, 70, 255) : IM_COL32(255, 255, 255, 255);
+            const float cw = std::max(2.f, rad * 0.3f), th = std::max(1.2f, rad * 0.1f);
+            for (int i = 0; i < n; ++i) {
+                const float cy = p.y + rad * 0.9f - float(i) * cw * 0.9f, cxx = p.x + rad * 1.15f;
+                px::line(dl, {cxx - cw, cy}, {cxx, cy - cw * 0.7f}, col, th), px::line(dl, {cxx, cy - cw * 0.7f}, {cxx + cw, cy}, col, th);
+            }
+        }
         if (c.sick) px::disc(dl, {p.x - rad, p.y - rad}, std::max(2.5f, rad * 0.4f), IM_COL32(120, 230, 60, 255));
         if (c.mad) px::ring(dl, p, rad * 1.3f + 3, IM_COL32(200, 70, 240, 255), 0, 2.f);
         const float mh = w.maxHp(c);
@@ -2583,6 +2593,14 @@ void App::drawUi() {
             }
         ImGui::Text("Health");
         ImGui::ProgressBar(clamp01(c.hp / w.maxHp(c)), {-1, 0});
+        {
+            const int cap = isFolk(c.kind) ? 20 : 10;
+            char lv[40];
+            std::snprintf(lv, sizeof lv, c.lvl >= cap ? "Level %d (max)" : "Level %d", int(c.lvl));
+            ImGui::Text("Experience");
+            ImGui::ProgressBar(c.lvl >= cap ? 1.f : clamp01(float(c.xp) / float(World::xpNeed(c.lvl))), {-1, 0}, lv);
+            ImGui::SetItemTooltip("Kills, blows, books and holding office teach. Each level: +4%% health, +3%% damage, +1%% critical chance.");
+        }
         if (k.diet != D_NONE) {
             ImGui::Text("Fed");
             ImGui::ProgressBar(clamp01(c.food), {-1, 0});

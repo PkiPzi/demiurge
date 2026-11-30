@@ -248,6 +248,8 @@ struct Creature {
     uint8_t gear[EXTRA_SLOTS], gq[EXTRA_SLOTS]; // helm, boots, ring, amulet: item ids and Quality (Gear.hpp)
     uint16_t gseed[EXTRA_SLOTS];
     uint8_t wear[6];       // condition of the six slots, 0 new .. 100 broken (Gear.cpp: fights wear it, workshops mend it)
+    uint16_t xp;           // experience towards the next level (Levels.cpp)
+    uint8_t lvl;           // level 0..20 (monsters stop at 10): +4% health, +3% damage and +1% critical chance each
 };
 // How well an item still works: 1 when new, 0.6 when about to break (Creature::wear).
 inline float condMul(const Creature& c, int s) { return 1.f - 0.4f * float(c.wear[s]) / 100.f; }
@@ -628,11 +630,14 @@ struct World {
     bool has(const Creature& c, CTraits t) const { return (c.traits & t) || (c.sub && (impliedTraits(genesOf(c)) & t)); } // a trait of its own, or one its strain's genes imply
     float mod(const Creature& c, float CrMods::*f) const { return (c.traits ? modProd(c.traits, f) : 1.f) * (c.sub && c.sub <= subspecies.size() ? strainProd(subspecies[c.sub - 1], f) : 1.f); } // product of every trait's and gene's multiplier
     float joyMod(const Creature& c) const { return (c.traits ? modSum(c.traits, &CrMods::joy) : 0.f) + (c.sub && c.sub <= subspecies.size() ? strainSum(subspecies[c.sub - 1], &CrMods::joy) : 0.f); }
-    float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * mod(c, &CrMods::hp) * (c.st[ST_BUDDING] ? 2.f : 1.f); }
+    float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * mod(c, &CrMods::hp) * (c.st[ST_BUDDING] ? 2.f : 1.f) * (1.f + 0.04f * float(c.lvl)); }
     float atkMul(const Creature& c) const; // traits and genes that change the damage it deals (Strong, Berserker, ...)
     float defMul(const Creature& c) const { return mod(c, &CrMods::def); } // and what it takes
     void onHit(Creature& c, Creature& victim, float damage); // on-hit trait effects: venom, vampirism, stunning, fire, plague; thorns and kill rewards
     void onKill(Creature& c, Creature& victim);
+    void gainXp(Creature& c, int amount);  // experience and levels (Levels.cpp)
+    static int xpNeed(int level) { return 40 + 30 * level; }
+    void levelsYearly();                   // rulers and captains learn from office
     void secondLife(Creature& c, float mh), explode(Creature& c); // Undying / Favourite survive a killing blow; Volatile bursts on death
     void traitStep(Creature& c, float mh); // per-tick trait specials (auras, pyromania, stumbling, skills); called when it has any
     bool passableFor(const Creature& c, float x, float y) const; // its kind's terrain, widened by strain genes (aquatic, hovering)
@@ -819,7 +824,7 @@ struct World {
     void maybeBranch(Creature& kid, const Creature& parent); // a newborn animal may found a new subspecies
     void hurt(Creature& v, float damage); // damage after a shield, and it wakes the sleeping
     float dmgMul(const Creature& c) const {
-        return (c.st[ST_RAGE] ? 2.f : 1.f) * (c.st[ST_BUDDING] ? 2.f : 1.f) * (c.st[ST_ENCHANT] ? 1.25f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.relic ? 1.4f : 1.f) * (1.f + traitMod(c, MOD_DMG));
+        return (c.st[ST_RAGE] ? 2.f : 1.f) * (c.st[ST_BUDDING] ? 2.f : 1.f) * (c.st[ST_ENCHANT] ? 1.25f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.relic ? 1.4f : 1.f) * (1.f + traitMod(c, MOD_DMG)) * (1.f + 0.03f * float(c.lvl));
     }
     int totalPeople() const { int n = 0; for (int k = K_HUMAN; k < K_COUNT; ++k) n += pop[k]; return n; }
     bool roomForPeople(int more = 1) const { return rules.maxPeople <= 0 || totalPeople() + more <= rules.maxPeople; }

@@ -44,7 +44,7 @@ void World::readStep(Village& v) { // one adult of the village reads a shelved b
         case BKT_HISTORY: up(reader->warfare), up(reader->dip), up(reader->intel), mood = 12; break;
         default: mood = 14; break; // faith: comfort
     }
-    bump(*reader, mood);
+    bump(*reader, mood), gainXp(*reader, 6); // a book teaches
     if (pick->culture && pick->culture != v.culture && pick->culture <= cultures.size() && v.culture && cataRand(uint32_t(seed), uint32_t(tick), v.id * 131u + 3u) < 0.06f) { // a book from abroad may carry its culture across
         const Culture& mine = cultures[v.culture - 1];
         if (!(mine.traits >> CI_TRUEROOTS & 1) && pick->kind == v.kind) {

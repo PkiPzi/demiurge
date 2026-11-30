@@ -97,6 +97,7 @@ The same seed and script always give the same world (the `hash` in the report).
 - **Creeds:** every realm follows one of five faiths (Harvest Rites, War Cult, Tide Faith, Scholars' Way, Mercy), each with a bonus. Allies drift toward the larger realm's creed; rebels sometimes found a new one.
 - **Trade:** allied realms send caravans from the fullest granary to the emptiest every season.
 - **Wonders:** a city in the Iron Age or later spends 120 stone on one gold-tipped wonder, which keeps its realm learning.
+- **Levels:** kills, blows, books and holding office give experience; each level adds 4% health, 3% damage and 1% critical chance (people stop at 20, monsters at 10). The inspector shows the bar, high-level creatures wear rank chevrons, critical blows knock the victim back, and the Anoint power (Peoples tab, script verb `anoint`) grants a level.
 - **Heroes:** fifteen kills makes a villager a hero (gold star, hits harder with every kill).
 - **Interface:** event banners (click to fly there), Ctrl+K or `/` tool search, relations graph (Realms panel), map overlays (World tab), UI size (Ctrl+ / Ctrl-), `H` hides the interface, `F10` opens the main menu.
 - **Mutation rate** (Genes tab) sets how often newborns' traits mutate.

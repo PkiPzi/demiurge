@@ -237,6 +237,11 @@ static void report(const World& w) {
     const Village* top = nullptr;
     for (auto& v : w.villages)
         if (v.alive && !v.planned && (!top || v.tier * 1000 + v.pop > top->tier * 1000 + top->pop)) top = &v;
+    { // levels: how many creatures reached each band, and the best one
+        int bands[5] = {}, best = 0;
+        for (auto& c : w.cr) if (!c.dead) ++bands[std::min(4, c.lvl / 5)], best = std::max<int>(best, c.lvl);
+        std::printf("\n  LEVELS  0-4:%d 5-9:%d 10-14:%d 15-19:%d 20:%d best=%d", bands[0], bands[1], bands[2], bands[3], bands[4], best);
+    }
     if (top) std::printf("\n  TOP  %s at %d,%d tier=%d pop=%d", top->name.c_str(), top->x, top->y, top->tier, top->pop);
     {
         int armed[DO_COUNT] = {}, legends = 0, epics = 0;
@@ -774,7 +779,7 @@ static int selfTest() {
         const float before = d->hp;
         m.sorcerersAct();
         CHECK(folk(1)->hp > before + 10.f);
-        for (int i = 0; i < 3; ++i) m.spawn(K_TROLL, a->x + 4.f + float(i), a->y);
+        for (int i = 0; i < 6; ++i) m.spawn(K_TROLL, a->x + 4.f + float(i) * 0.7f, a->y); // (more than needed: a step may kill some before the storm)
         m.step();
         a = folk(0), a->calling = CL_STORM, a->cd[0] = a->cd[1] = a->cd[2] = 0;
         m.sorcerersAct();

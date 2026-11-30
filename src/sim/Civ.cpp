@@ -963,7 +963,7 @@ void World::stepCiv() {
     if (tick % (YEAR / 2) == 0) diplomacy(), plotsStep();
     if (rules.diplomacy && rules.borderTheft && tick % (YEAR / 2) == 0) stealBorders();
     if (tick % (YEAR / 4) == 0) trade();
-    if (tick % YEAR == 0) yearlyRecords(), researchAll(), clanJudge(), languageStep();
+    if (tick % YEAR == 0) yearlyRecords(), levelsYearly(), researchAll(), clanJudge(), languageStep();
     cultureStep();
     if (log.size() > 400) log.erase(log.begin(), log.begin() + 200);
 }
@@ -1068,8 +1068,9 @@ void World::thinkFolk(Creature& c) {
             }
             const bool alien = c.weapon && itemDoctrine(c.weapon) == DO_ALIEN;
             const float guard = (isFolk(foe->kind) ? guardOf(*foe) : 0.f) * (alien && itemTier(c.weapon) == 3 ? 0.5f : 1.f); // disintegrators eat through armour
+            const bool crit = rng.chance(gearMod(c, GF_CRIT) + 0.01f * float(c.lvl)); // veterans land critical blows more often
             float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * defMul(*foe) * dmgMul(c) * k.attack * atkMul(c) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
-                              (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * condMul(c, SL_WEAPON) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (rng.chance(gearMod(c, GF_CRIT)) ? 2.f : 1.f) * econDmgMul(c);
+                              (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * condMul(c, SL_WEAPON) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (crit ? 2.f : 1.f) * econDmgMul(c);
             float dealt = dmg;
             if (defend(c, *foe, dealt, rangeT > 2.f)) dmg = 0; // dodged, blocked or deflected: nothing lands
             if (mounted(c)) { // horsemen hit harder, and the opening charge on an unhurt enemy hits harder still
@@ -1078,6 +1079,12 @@ void World::thinkFolk(Creature& c) {
             }
             foe->hp -= dealt;
             addFx(FX_HIT, foe->x, foe->y, dealt); // r carries the damage, for the floating number
+            gainXp(c, 1);
+            if (crit && dealt > 0.f) { // a critical blow throws the victim back half a tile (wiki: knockback)
+                addFx(FX_SPARK, foe->x, foe->y, 0.7f);
+                const float dx = foe->x - c.x, dy = foe->y - c.y, d = std::max(0.2f, std::hypot(dx, dy)), nx = foe->x + dx / d * 0.5f, ny = foe->y + dy / d * 0.5f;
+                if (passable(kinds[foe->kind], nx, ny)) foe->x = nx, foe->y = ny;
+            }
             onHit(c, *foe, dmg);
             if (c.rune || (isFolk(foe->kind) && foe->arune)) runeStrike(c, *foe, dmg);
             if (c.weapon && c.wq >= Q_FINE) modStrike(c, *foe); // Flame, Ice, Slowness and Stun weapons

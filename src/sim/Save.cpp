@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 62; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 63; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -131,7 +131,7 @@ bool World::load(const std::string& path) {
     for (uint8_t l : w.blvl) ok &= l <= 2;
     for (int i : w.burning) ok &= i >= 0 && size_t(i) < n;
     for (auto& c : w.cr) {
-        const bool good = c.kind < K_COUNT && c.rune < RU_COUNT && c.arune < RU_COUNT && c.calling < CL_COUNT && c.bound <= w.kingdoms.size() && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
+        const bool good = c.kind < K_COUNT && c.rune < RU_COUNT && c.arune < RU_COUNT && c.calling < CL_COUNT && c.lvl <= 20 && c.bound <= w.kingdoms.size() && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
         if (!good && ok) std::fprintf(stderr, "save check: creature %u kind %d at %.2f,%.2f village %u follow %u\n", c.id, int(c.kind), double(c.x), double(c.y), unsigned(c.village), unsigned(c.follow));
         ok &= good && c.weapon <= DO_COUNT * 4 && c.armor <= DO_COUNT * 4 && c.wq < Q_COUNT && c.aq < Q_COUNT; // kit ids index the item tables
     }

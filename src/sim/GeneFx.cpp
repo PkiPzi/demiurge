@@ -162,6 +162,7 @@ void World::onHit(Creature& c, Creature& v, float damage) {
 }
 
 void World::onKill(Creature& c, Creature& victim) {
+    gainXp(c, 12 + std::min(20, int(kinds[victim.kind].maxHp / 15.f)) + (isMonster(victim.kind) ? 10 : 0)); // a kill teaches (Levels.cpp)
     if (isFolk(c.kind) && isFolk(victim.kind) && victim.weapon && victim.wq > c.wq && !itemCursed(victim.wseed) && (c.st[ST_OUTLAW] || c.job == J_SOLDIER)) { // the victor takes a better blade from the fallen (wiki: Equipment, stealing)
         if (victim.wq >= Q_RARE) addLog(nameOf(c) + " took " + gearLabel(SL_WEAPON, victim.weapon, victim.wq, victim.wseed, 0) + " from " + nameOf(victim), c.x, c.y);
         c.weapon = victim.weapon, c.wq = victim.wq, c.wseed = victim.wseed, c.rune = victim.rune, c.wear[SL_WEAPON] = victim.wear[SL_WEAPON];
