@@ -56,7 +56,7 @@ bool drawPeopleWindow(World& w, bool& open, float scale, uint32_t selected, uint
     ImVec2 disp = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({1020 * scale, 600 * scale}, ImGuiCond_Appearing);
-    if (!ImGui::Begin(ICON_USERS "  People", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End(), false;
+    if (!ImGui::Begin(ICON_USERS "  People", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End(), false;
     static char search[40] = "";
     static int tab = 0;
     // a quick census
@@ -111,7 +111,7 @@ bool drawPeopleWindow(World& w, bool& open, float scale, uint32_t selected, uint
     if (list.empty()) ImGui::TextDisabled("Nobody here yet. Raise peoples, wage wars, found libraries: they will turn up.");
     // cards, two columns
     const float cw = (ImGui::GetContentRegionAvail().x - 14 * scale) * 0.5f, chh = 178 * scale;
-    ImGui::BeginChild("##cards", {0, 0});
+    ImGui::BeginChild("##cards", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
     for (size_t i = 0; i < list.size(); ++i) {
         const Person& p = list[i];
         const Creature& c = *p.c;

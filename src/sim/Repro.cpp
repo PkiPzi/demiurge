@@ -166,7 +166,7 @@ bool World::uplift(Creature& c) {
     }
     addFx(FX_SPARK, c.x, c.y, 2.f);
     if (home && rng.chance(0.6f)) {
-        c.village = home->id, c.cult = home->culture, c.follow = 0, c.tx = float(home->x) + rng.range(-3.f, 3.f), c.ty = float(home->y) + rng.range(-3.f, 3.f);
+        c.village = home->id, c.lvl = knows(home->kingdom, M_ANCESTRAL) ? std::max<uint8_t>(c.lvl, 2) : c.lvl, c.cult = home->culture, c.follow = 0, c.tx = float(home->x) + rng.range(-3.f, 3.f), c.ty = float(home->y) + rng.range(-3.f, 3.f);
         addLog(std::string("A monolith uplifted a ") + kinds[c.kind].name + ": wise and Pure, it came to live in " + home->name, c.x, c.y);
     } else
         addLog(std::string("A monolith uplifted a ") + kinds[c.kind].name + ": wise and Pure, it wanders on", c.x, c.y);

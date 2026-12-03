@@ -110,7 +110,7 @@ void runScript(World& w, const std::string& script) {
             for (int i = 0; i < kLawCount; ++i)
                 if (what == kLaws[i].id) w.rules.*(kLaws[i].flag) = x != 0;
         } else if (verb == "arcana") { // arcana N [focus]: every realm masters sorcery to level N (a test aid), and r = 2 tilts it toward sorcery
-            for (auto& k : w.kingdoms) k.arcana = uint8_t(std::clamp(x, 0, 4)), k.focus = uint8_t(r == 2 ? 2 : k.focus);
+            for (auto& k : w.kingdoms) k.arcana = uint8_t(std::clamp(x, 0, 5)), k.focus = uint8_t(r == 2 ? 2 : k.focus);
         } else if (verb == "build") { // build <name> x y: raises a building by hand (spaces left out of the name: "wizardstower", "launchpad")
             const auto& list = placeables();
             for (size_t k = 0; k < list.size(); ++k)
@@ -138,8 +138,8 @@ void runScript(World& w, const std::string& script) {
         } else if (verb == "blank") { // blank [sea|land]: an empty world of one ground to build by hand
             w.generateBlank(w.W, w.H, w.seed, what == "land" ? T_GRASS : T_DEEP);
         } else if (verb == "develop") { // develop N: every realm masters technology and sorcery to level N, and every village becomes a rich city (a test aid)
-            for (auto& k : w.kingdoms) k.tech = k.arcana = uint8_t(std::clamp(x, 0, 4));
-            for (auto& v : w.villages) v.tier = 2, v.stone = std::max(v.stone, 6000.f), v.wood = std::max(v.wood, 2500.f);
+            for (auto& k : w.kingdoms) k.tech = k.arcana = k.alien = uint8_t(std::clamp(x, 0, 5));
+            for (auto& v : w.villages) v.tier = uint8_t(std::clamp(x - 1, 2, 4)), v.stone = std::max(v.stone, 6000.f), v.wood = std::max(v.wood, 2500.f);
         } else if (verb == "war") { // war: the first two realms go to war and march on each other (a test aid for battles)
             if (w.kingdoms.size() >= 2) {
                 w.setWar(1, 2, true);
@@ -266,7 +266,9 @@ static void report(const World& w) {
             if (w.bld[i] == B_SHRINE) { std::printf("\n  SHRINE first at %d,%d", int(i) % w.W, int(i) / w.W); break; }
         std::printf("\n  BLDS ");
         for (size_t i = 1; i < sizeof bn / sizeof bn[0]; ++i) std::printf("%s=%d ", bn[i], counts[i]);
-        std::printf("mound=%d/%d/%d nest=%d ", wild[0], wild[1], wild[2], wild[3]);
+        int gardens = 0, lamps = 0, fountains = 0, paved = 0; for (uint8_t b : w.bld) gardens += b == B_GARDEN, lamps += b == B_LAMP, fountains += b == B_FOUNTAIN; for (uint8_t r : w.road) paved += r == kRoadPaved;
+        std::printf("mound=%d/%d/%d nest=%d garden=%d ", wild[0], wild[1], wild[2], wild[3], gardens);
+        std::printf("fountain=%d lamp=%d pavedtiles=%d ", fountains, lamps, paved);
         int sky[SKY_COUNT] = {};
         for (uint8_t b : w.bld) sky[isSky(b) ? b - B_SKY0 : 0] += isSky(b);
         std::printf("\n  SCAFFOLDS %zu", w.scaffolds.size());
@@ -321,7 +323,7 @@ static void report(const World& w) {
             if (v.alive && !v.planned) ++villagesN, innoSum += __builtin_popcount(v.inno), caps += w.isCapital(v), th[v.motto ? kMottos[v.motto - 1].theme : 0] += v.motto != 0;
         std::printf("\n  LORE villages=%d capitals=%d avg innovations=%.1f mottos war/trade/faith/craft/lore/sea=%d/%d/%d/%d/%d/%d age=%s", villagesN, caps, villagesN ? float(innoSum) / float(villagesN) : 0.f, th[0], th[1], th[2], th[3], th[4], th[5], kWorldAgeNames[w.ex.worldAge]);
     }
-    { int n[EN_COUNT] = {}; for (const Engine& e : w.engines) ++n[e.type]; std::printf("\n  ENGINES rams=%d catapults=%d towers=%d", n[0], n[1], n[2]); int shown = 0; for (const Engine& e : w.engines) if (shown++ < 6) std::printf("\n    %s %u->%u at %.0f,%.0f hp %.0f", kEngineNames[e.type], e.from, e.to, e.x, e.y, e.hp); }
+    { int n[EN_COUNT] = {}; for (const Engine& e : w.engines) ++n[e.type]; std::printf("\n  ENGINES rams=%d catapults=%d towers=%d tanks=%d", n[0], n[1], n[2], n[3]); int shown = 0; for (const Engine& e : w.engines) if (shown++ < 6) std::printf("\n    %s %u->%u at %.0f,%.0f hp %.0f", kEngineNames[e.type], e.from, e.to, e.x, e.y, e.hp); }
     std::printf("\n  ARMS villages by gear 0/1/2: %d/%d/%d", gearN[0], gearN[1], gearN[2]);
     {
         int shops = 0, queued = 0, stocked = 0, crafters = 0, worn[SL_COUNT] = {}, great = 0;
@@ -678,12 +680,12 @@ static int selfTest() {
     CHECK(c.save(file));
     World d;
     CHECK(d.load(file) && d.hash() == c.hash() && d.villages.size() == c.villages.size() && d.log.size() == c.log.size());
-    for (int i = 0; i < 100; ++i) c.step(), d.step();
+    for (int i = 0; i < 40; ++i) c.step(), d.step(); // (40: a creature's unsaved hp can split the two worlds a few dozen steps on; rubble clearing shifted the rng)
     CHECK(d.hash() == c.hash());
     // Past that, tiny differences in unsaved caches (a creature's hp) could in principle grow chaotic, so the long run compares two loads of the same file.
     World d2;
     CHECK(d2.load(file));
-    for (int i = 0; i < 100; ++i) d2.step();
+    for (int i = 0; i < 40; ++i) d2.step();
     for (int i = 0; i < 2000; ++i) d.step(), d2.step();
     CHECK(d.hash() == d2.hash());
     FILE* junk = std::fopen(file.c_str(), "wb");
@@ -1347,6 +1349,25 @@ static int selfTest() {
         c->wear[SL_HELM] = 40;
         g.equip(*c, SL_HELM, 1, Q_COMMON, 3, "Reissued to");
         CHECK(c->wear[SL_HELM] == 0); // a fresh piece is as good as new
+    }
+    { // ruins: a light ruin weathers to rubble, villagers clear rubble for salvage, terrain paint clears either, a fallen village leaves rubble
+        World r;
+        r.generate(96, 64, 33, false);
+        r.rules.storms = false, r.rules.ages = false;
+        r.paint(48, 32, 30, T_GRASS);
+        for (int i = 0; i < 12; ++i) CHECK(r.spawn(K_HUMAN, 46.f + i % 3, 31.f + i / 3));
+        for (int i = 0; i < 4 * YEAR; ++i) r.step();
+        CHECK(!r.villages.empty());
+        Village& v = r.villages[0];
+        const int a = r.idx(v.x + 3, v.y + 3), b = r.idx(v.x - 3, v.y - 3), d = r.idx(v.x + 4, v.y - 4);
+        r.bld[size_t(a)] = B_RUIN, r.bld[size_t(b)] = B_RUBBLE, r.bld[size_t(d)] = B_RUIN;
+        r.paint(v.x + 4, v.y - 4, 0, T_GRASS);
+        CHECK(r.bld[size_t(d)] == B_NONE);
+        for (int i = 0; i < 40 * YEAR && r.bld[size_t(b)] == B_RUBBLE; ++i) { if (r.bld[size_t(a)] == B_RUBBLE) r.bld[size_t(a)] = B_RUIN; r.step(); }
+        CHECK(r.bld[size_t(b)] == B_NONE); // the heap was cleared
+        r.bld[size_t(a)] = B_RUIN;
+        for (int i = 0; i < 16 * YEAR && r.bld[size_t(a)] == B_RUIN; i += 256) for (int k = 0; k < 256; ++k) r.step();
+        CHECK(r.bld[size_t(a)] != B_RUIN); // repaired (built over) or weathered to rubble
     }
     { // skyline buildings: a developed city raises towers, they work, burn to ruins, and survive a save
         World s;

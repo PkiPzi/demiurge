@@ -133,7 +133,7 @@ bool drawArmoury(World& w, bool& open, float scale, ArmouryState& st, float& fx,
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos({io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({900 * scale, 560 * scale}, ImGuiCond_Appearing);
-    if (!ImGui::Begin(ICON_CROSSHAIRS "  Armoury", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+    if (!ImGui::Begin(ICON_CROSSHAIRS "  Armoury", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) {
         ImGui::End();
         return false;
     }
@@ -160,7 +160,7 @@ bool drawArmoury(World& w, bool& open, float scale, ArmouryState& st, float& fx,
             std::stable_sort(rows.begin(), rows.end(), [&](int a, int b) { return w.gs.notables[size_t(a)].q != w.gs.notables[size_t(b)].q ? w.gs.notables[size_t(a)].q > w.gs.notables[size_t(b)].q : w.gs.notables[size_t(a)].made > w.gs.notables[size_t(b)].made; });
             ImGui::TextDisabled("%zu of %zu great items", rows.size(), w.gs.notables.size());
             const float listH = ImGui::GetContentRegionAvail().y * 0.55f;
-            if (ImGui::BeginTable("notables", 4, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit, {0, listH})) {
+            if (ImGui::BeginTable("notables", 4, ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit, {0, listH})) {
                 ImGui::TableSetupScrollFreeze(0, 1);
                 ImGui::TableSetupColumn("Item", 0, 340 * scale), ImGui::TableSetupColumn("Slot", 0, 80 * scale), ImGui::TableSetupColumn("Now", 0, 280 * scale), ImGui::TableSetupColumn("Made", 0, 60 * scale);
                 ImGui::TableHeadersRow();
@@ -208,7 +208,7 @@ bool drawArmoury(World& w, bool& open, float scale, ArmouryState& st, float& fx,
                     ImGui::SameLine();
                     if (ImGui::SmallButton("Go there")) fx = tx, fy = ty, go = true;
                 }
-                if (ImGui::BeginChild("hist", {0, 0}, 0)) {
+                if (ImGui::BeginChild("hist", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar)) {
                     for (const std::string& line : n.notes) ImGui::TextWrapped(ICON_HISTORY "  %s.", line.c_str());
                 }
                 ImGui::EndChild();
@@ -216,7 +216,7 @@ bool drawArmoury(World& w, bool& open, float scale, ArmouryState& st, float& fx,
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Workshops")) {
-            if (ImGui::BeginTable("shops", 7, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit, {0, ImGui::GetContentRegionAvail().y - 70 * scale})) {
+            if (ImGui::BeginTable("shops", 7, ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit, {0, ImGui::GetContentRegionAvail().y - 70 * scale})) {
                 ImGui::TableSetupScrollFreeze(0, 1);
                 ImGui::TableSetupColumn("Village", 0, 130 * scale), ImGui::TableSetupColumn("Realm", 0, 150 * scale), ImGui::TableSetupColumn("Shops", 0, 44 * scale), ImGui::TableSetupColumn("Crew", 0, 44 * scale),
                     ImGui::TableSetupColumn("Made", 0, 50 * scale), ImGui::TableSetupColumn("Queue", 0, 130 * scale), ImGui::TableSetupColumn("Stock", 0, 220 * scale);

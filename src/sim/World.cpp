@@ -359,6 +359,7 @@ void World::paint(int cx, int cy, int r, Tile t) {
             veg[i] = (t == T_GRASS || t == T_FOREST || t == T_SWAMP || t == T_GLOW) ? 140 : 0;
             fire[i] = 0;
             biome[i] = 0; // painting terrain wipes the biome skin
+            if (derelict(i)) bld[i] = B_NONE; // and clears ruins and rubble, so the ground can be used again
             if (t <= T_WATER || t == T_MOUNTAIN || t == T_SNOW || t == T_LAVA || t == T_WALL) bld[i] = B_NONE, road[i] = 0; // nothing built survives the sea or a mountain
         }
 }
@@ -650,7 +651,7 @@ void World::move(Creature& c) {
     }
     float dx = c.tx - c.x, dy = c.ty - c.y, d = std::sqrt(dx * dx + dy * dy);
     if (d < 0.05f) return;
-    float sp = k.speed * mod(c, &CrMods::speed) * (1.f + gearMod(c, GF_SPEED)) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_CAFF] ? 1.25f : 1.f) * (c.st[ST_PREGNANT] ? 0.8f : 1.f) * (c.village && c.village < ex.vs.size() && ex.vs[c.village].captain == c.id ? 0.85f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f) * (c.job == J_SOLDIER && mounted(c) ? 1.5f : 1.f);
+    float sp = k.speed * mod(c, &CrMods::speed) * (1.f + gearMod(c, GF_SPEED)) * (c.st[ST_INSPIRED] ? 1.3f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.st[ST_CAFF] ? 1.25f : 1.f) * (c.st[ST_PREGNANT] ? 0.8f : 1.f) * (c.village && c.village < ex.vs.size() && ex.vs[c.village].captain == c.id ? 0.85f : 1.f) * (c.st[ST_BURN] ? 1.2f : 1.f) * (c.job == J_SOLDIER && mounted(c) ? 1.5f : 1.f) * (c.stam < 25 ? 0.75f : 1.f);
     const uint32_t mg = c.sub ? genesOf(c) : 0;
     if (c.traits & TR_COLDBLOOD) sp *= season() > 0.75f ? 0.66f : season() > 0.2f && season() < 0.45f ? 1.15f : 1.f; // sluggish in winter, brisk in summer
     if (!k.aquatic && !k.flying && !(mg & GN_HOVER)) {
@@ -667,6 +668,7 @@ void World::move(Creature& c) {
             addFx(FX_SPARK, c.x, c.y, 2.f);
             forNear(c.x, c.y, 2.5f, [&](Creature& o) { if (!o.dead) o.st[ST_SLEEP] = 200; });
         }
+        if (!light && tile[i] <= T_WATER && !(mg & (GN_FINS | GN_AQUATIC)) && c.stam && ((tick + c.id) & 3) == 0) --c.stam; // swimming is hard work
         sp *= light ? 1.f : c.sail && tile[i] <= T_WATER ? 1.3f : road[i] == kRoadPaved ? 1.85f : road[i] ? 1.4f : tile[i] == T_WATER || (tile[i] == T_DEEP && (mg & (GN_FINS | GN_AQUATIC))) ? water : tile[i] == T_SWAMP ? 0.6f : 1.f;
     }
     sp = std::min(d, sp);
@@ -685,6 +687,7 @@ void World::step() {
     buildHash();
     lawsStep();
     if ((tick & 7) == 0 && !scaffolds.empty()) constructStep();
+    if ((tick & 255) == 0) weatherRuins();
     adventureStep(); // the hash is fresh: ruins, parties, quests, mysteries
     caravanStep();
     agesStep();
@@ -753,7 +756,7 @@ void World::step() {
         if (tile[ti] == T_GLOW && c.hp < mh) c.hp += mh / 400;
         if (biome[ti] == 4 && ((tick + c.id) & 31) == 0) c.joy = uint8_t(std::min(100, c.joy + 4)); // candy land: everyone is a little happier
         if (tile[ti] == T_BLIGHT && !c.sick && !c.immune && c.kind != K_UNDEAD && rng.chance(0.01f)) c.sick = 600;
-        float lifespan = k.maxAge * (0.8f + 0.4f * float(c.id * 2654435761u >> 24) / 255.f) * mod(c, &CrMods::life);
+        float lifespan = k.maxAge * (0.8f + 0.4f * float(c.id * 2654435761u >> 24) / 255.f) * mod(c, &CrMods::life) * (knows(realmOf(c), M_LONGEVITY) ? 1.15f : 1.f);
         if ((c.hp <= 0 || c.age > lifespan) && (genes & (GN_FENIX | GN_MORPH_MASK)) && rng.chance(0.5f)) { // strain genes: rise again, or change into a butterfly, bee, frog or crab
             if (genes & GN_FENIX) c.hp = mh, c.age = std::min(c.age, kinds[c.kind].adultAge), c.food = 0.8f;
             else {

@@ -49,7 +49,7 @@ const char* const kCallingNames[CL_COUNT] = {"", "Lightweaver", "Emberist", "Wil
 const char* const kCallingHelp[CL_COUNT] = {"", "Mends everyone nearby, of any people, and cures sickness.", "Burns monsters that come near with fire.",
                                             "Wakes the land: grass thickens and meadows grow into forest around them.", "Adds to the realm's learning.",
                                             "Calls lightning down on the realm's foes, in chains.", "Shields the realm's fighters and sends monsters away."};
-const char* const kAgeNames[4] = {"Stone Age", "Bronze Age", "Iron Age", "Steel Age"};
+const char* const kAgeNames[5] = {"Stone Age", "Bronze Age", "Iron Age", "Steel Age", "Gilded Age"};
 static const char* kTitles[] = {"King", "Elder", "Warlord", "Thane", "Luminary", "Captain", "Jarl", "Emir", "Warden", "Forgelord", "Warchief", "Archmage"};
 
 void World::crown(Creature& c) {
@@ -243,7 +243,7 @@ void World::destroyVillage(Village& v, const char* why) {
     loseBooks(v, false);
     v.alive = false;
     for (int i : v.blds)
-        if (own[i] == v.id && bld[i]) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUIN;
+        if (own[i] == v.id && bld[i]) bld[i] = bld[i] == B_FARM ? B_NONE : B_RUBBLE; // a fallen village is destroyed all over: nothing here can be mended
     for (auto& o : own)
         if (o == v.id) o = 0;
     v.blds.clear();
@@ -259,6 +259,8 @@ static bool fitsPlan(int plan, int dx, int dy) {
         case 3: { const float r = std::hypot(float(dx), float(dy)); return std::fabs(r - 4.f * std::round(r / 4.f)) < 0.75f; } // concentric rings
         case 4: return std::abs(dx) <= 1 || std::abs(dy) <= 1;                         // streets crossing at the hall
         case 5: return (dx + dy) % 4 == 0 || (dx - dy) % 4 == 0;                       // diagonal lanes
+        case 6: return (((dx % 4 + 4) % 4) / 2 + ((dy % 4 + 4) % 4) / 2) % 2 == 0;     // royal checkers: blocks of four buildings alternate with paved squares
+        case 7: return (std::abs(dx) + std::abs(dy)) % 4 == 0;                         // diamond: building rings in a diamond, ring roads between
         default: return true;
     }
 }
@@ -276,9 +278,9 @@ static int constructTime(uint8_t b) {
     }
     if (isSky(b)) {
         switch (b) {
-            case B_SKYSCRAPER: case B_LAUNCHPAD: return 700;
+            case B_SKYSCRAPER: case B_LAUNCHPAD: case B_FUSION: case B_ASTRALGATE: case B_MOTHERSHIP: case B_PALACE: return 700;
             case B_CATHEDRAL: case B_KEEP: case B_COLOSSEUM: return 560;
-            case B_AIRFIELD: case B_FACTORY: case B_AQUEDUCT: case B_PYLON: case B_WIZTOWER: case B_BANK: case B_THEATRE: return 380;
+            case B_LEYOBELISK: case B_SEEDVAULT: case B_AIRFIELD: case B_FACTORY: case B_AQUEDUCT: case B_PYLON: case B_WIZTOWER: case B_BANK: case B_THEATRE: return 380;
             default: return 260;
         }
     }
@@ -300,17 +302,18 @@ uint8_t World::scaffoldType(int tile) const {
 }
 
 namespace {
-struct UpDef { uint8_t b; const char* name[2]; const char* gives[2]; int wood[2], stone[2]; };
-const UpDef kUp[8] = { // index = World::Village::up slot
-    {B_HOUSE, {"Townhouse", "Terrace"}, {"Room for four more people", "Room for four more again"}, {8, 12}, {6, 14}},
-    {B_FARM, {"Irrigated farm", "Orchard farm"}, {"+0.35 food each step", "+0.35 food more"}, {6, 10}, {4, 8}},
-    {B_MILL, {"Water mill", "Great mill"}, {"+0.4 food each step", "+0.4 food more"}, {8, 12}, {8, 14}},
-    {B_TOWER, {"Reinforced tower", "Fortified tower"}, {"Arrows hit 30% harder", "Arrows hit 30% harder again"}, {10, 14}, {14, 22}},
-    {B_LIBRARY, {"Academy", "Great library"}, {"Books come faster; +0.08 sorcery research", "Books come faster still"}, {10, 16}, {18, 30}},
-    {B_MARKET, {"Bazaar", "Exchange"}, {"+0.25 food and +0.2 stone each step", "+0.25 food and +0.2 stone more"}, {10, 14}, {10, 20}},
-    {B_TEMPLE, {"Grand temple", "Cathedral hall"}, {"Room for more worshippers; +0.1 loyalty each step", "Room for more again; +0.1 loyalty more"}, {8, 12}, {16, 28}},
-    {B_BARRACKS, {"Drill hall", "War hall"}, {"The armoury fills faster", "The armoury fills faster still"}, {10, 14}, {14, 22}},
+struct UpDef { uint8_t b; const char* name[4]; const char* gives[4]; int wood[4], stone[4]; };
+const UpDef kUp[8] = { // index = World::Village::up slot; four upgrades take a building from level 1 to level 5
+    {B_HOUSE, {"Townhouse", "Terrace", "Apartment block", "Tower flats"}, {"Room for four more people", "Room for four more again", "Room for four more again", "Room for four more again"}, {8, 12, 18, 26}, {6, 14, 24, 40}},
+    {B_FARM, {"Irrigated farm", "Orchard farm", "Terraced farm", "Seed-bred farm"}, {"+0.35 food each step", "+0.35 food more", "+0.35 food more", "+0.35 food more"}, {6, 10, 15, 22}, {4, 8, 14, 22}},
+    {B_MILL, {"Water mill", "Great mill", "Steam mill", "Dynamo mill"}, {"+0.4 food each step", "+0.4 food more", "+0.4 food more", "+0.4 food more"}, {8, 12, 18, 26}, {8, 14, 24, 38}},
+    {B_TOWER, {"Reinforced tower", "Fortified tower", "Bastion tower", "Citadel tower"}, {"Arrows hit 30% harder", "Arrows hit 30% harder again", "Arrows hit 30% harder again", "Arrows hit 30% harder again"}, {10, 14, 20, 30}, {14, 22, 36, 56}},
+    {B_LIBRARY, {"Academy", "Great library", "Grand archive", "Athenaeum"}, {"Books come faster; +0.08 sorcery research", "Books come faster still", "Books come faster still", "Books come faster still"}, {10, 16, 24, 36}, {18, 30, 48, 74}},
+    {B_MARKET, {"Bazaar", "Exchange", "Merchants' hall", "Grand exchange"}, {"+0.25 food and +0.2 stone each step", "+0.25 food and +0.2 stone more", "+0.25 food and +0.2 stone more", "+0.25 food and +0.2 stone more"}, {10, 14, 22, 32}, {10, 20, 34, 52}},
+    {B_TEMPLE, {"Grand temple", "Cathedral hall", "Basilica", "Great cathedral"}, {"Room for more worshippers; +0.1 loyalty each step", "Room for more again; +0.1 loyalty more", "Room for more again; +0.1 loyalty more", "Room for more again; +0.1 loyalty more"}, {8, 12, 18, 28}, {16, 28, 46, 70}},
+    {B_BARRACKS, {"Drill hall", "War hall", "Garrison keep", "War academy"}, {"The armoury fills faster", "The armoury fills faster still", "The armoury fills faster still", "The armoury fills faster still"}, {10, 14, 22, 32}, {14, 22, 36, 56}},
 };
+const char* const kTierNames[5] = {"village", "town", "city", "metropolis", "world city"};
 int upSlot(uint8_t b) {
     for (int k = 0; k < 8; ++k)
         if (kUp[k].b == b) return k;
@@ -325,13 +328,14 @@ World::UpgradeInfo World::upgradeInfo(int tile) const {
     if (s < 0) return u;
     u.exists = true, u.level = uint8_t(bldLevel(tile));
     const Village* v = own[size_t(tile)] && own[size_t(tile)] <= villages.size() ? &villages[own[size_t(tile)] - 1] : nullptr;
-    const int L = std::min<int>(u.level, 1);
+    const int L = std::min<int>(u.level, 3);
     if (u.level) u.cur = kUp[s].name[u.level - 1];
     u.name = kUp[s].name[L], u.gives = kUp[s].gives[L], u.wood = kUp[s].wood[L], u.stone = kUp[s].stone[L];
     if (v && v->kingdom && kingdoms[v->kingdom - 1].techs >> TC_ENGINEERING & 1) u.wood = u.wood * 3 / 4, u.stone = u.stone * 3 / 4; // engineers build cheaper
-    if (u.level >= 2) u.why = "Fully upgraded";
+    if (v && v->kingdom && kingdoms[v->kingdom - 1].techs >> TC_ARCHITECTURE & 1) u.wood = u.wood * 5 / 6, u.stone = u.stone * 5 / 6; // and architects cheaper still
+    if (u.level >= 4) u.why = "Fully upgraded (level 5)";
     else if (!v) u.why = "Belongs to no village";
-    else if (v->tier < u.level + 1) u.why = u.level ? "Needs a city" : "Needs a town";
+    else if (v->tier < u.level + 1) u.why = std::string("Needs a ") + kTierNames[u.level + 1];
     else if (v->wood < float(u.wood) || v->stone < float(u.stone)) u.why = "Needs " + std::to_string(u.wood) + " wood and " + std::to_string(u.stone) + " stone in store";
     else u.allowed = true;
     return u;
@@ -345,7 +349,7 @@ bool World::upgradeBuilding(int tile) {
     if (blvl.empty()) blvl.assign(bld.size(), 0);
     ++blvl[size_t(tile)];
     addFx(FX_DUST, float(tile % W) + 0.5f, float(tile / W) + 0.5f, 1.5f);
-    if (blvl[size_t(tile)] == 2 || rng.chance(0.3f)) addLog(v.name + " raised a " + u.name + ".", float(tile % W), float(tile / W));
+    if (blvl[size_t(tile)] >= 2 || rng.chance(0.3f)) addLog(v.name + " raised a " + u.name + ".", float(tile % W), float(tile / W));
     return true;
 }
 
@@ -358,6 +362,102 @@ void World::autoUpgrade(Village& v) { // a town that can spare the stock upgrade
             return;
         }
     }
+}
+
+int World::townPlan(const Village& v) const {
+    if (v.tier >= 3) return v.tier >= 4 ? 7 : 6; // a metropolis redraws itself as royal checkers, a world city as a diamond (wiki: town plan traits)
+    const int p = planOf(kingdoms[v.kingdom - 1]);
+    return p ? p : v.tier >= 1 || v.houses >= 5 ? (v.id % 2 ? 4 : 1) : 0; // a handful of huts grows as it pleases; once it is a settled place it draws up streets, a cross at the hall or a grid of blocks
+}
+
+void World::tidyTown(Village& v) { // effort: people with hands to spare make the town core fit to look at, a tile or two at a time
+    if ((v.tier < 1 && v.houses < 5) || v.pop < 12 || !rng.chance(0.6f)) return;
+    const int R = 5 + 3 * v.tier + int(std::sqrt(float(v.houses)));
+    int work = 2 + v.pop / 20; // the more hands, the more tiles tidied per visit
+    for (int n = 0; n < 24 * work && work > 0; ++n) {
+        const int dx = rng.below(2 * R + 1) - R, dy = rng.below(2 * R + 1) - R, x = v.x + dx, y = v.y + dy;
+        if (!in(x, y) || std::hypot(float(dx), float(dy)) > float(R)) continue;
+        const int i = idx(x, y);
+        if (own[size_t(i)] != v.id || bld[size_t(i)] || fire[size_t(i)]) continue;
+        const uint8_t t = tile[size_t(i)];
+        const bool grove = (dx & 3) == 2 && (dy & 3) == 2; // a tree is left standing on a lattice: parks, not stumps
+        if (t == T_FOREST && !grove) tile[size_t(i)] = T_GRASS, veg[size_t(i)] = 60, v.wood += 2.f;
+        else if (t == T_SWAMP) tile[size_t(i)] = T_GRASS, veg[size_t(i)] = 80; // drained and sown (fungus is left to the gods' own hazards)
+        else if (t == T_HILL && v.tier >= 2 && !ore[size_t(i)] && std::hypot(float(dx), float(dy)) < 3.f + 2.f * float(v.tier)) tile[size_t(i)] = T_GRASS, elev[size_t(i)] = uint8_t(kTiles[T_GRASS].elev + rng.below(8)), veg[size_t(i)] = 80, v.stone += 2.f; // levelled for building
+        else continue;
+        v.distTick = tick - 100000;
+        addFx(FX_DUST, float(x) + 0.5f, float(y) + 0.5f, 1.2f);
+        --work;
+    }
+}
+
+// The streets of a plan: the lanes between the building lattice (fitsPlan), seen from the hall.
+static bool onStreet(int plan, int dx, int dy) {
+    auto m = [](int a, int n) { return ((a % n) + n) % n; };
+    switch (plan) {
+        case 1: return m(dx, 3) == 1 || m(dy, 3) == 1;
+        case 2: return m(dy, 3) == 1;
+        case 3: { const float r = std::hypot(float(dx), float(dy)); return std::fabs(r - (4.f * std::floor(r / 4.f) + 2.f)) < 0.5f; }
+        case 4: return dx == 0 || dy == 0;
+        case 5: return m(dx + dy, 4) == 2;
+        case 6: return !fitsPlan(6, dx, dy);
+        case 7: return (std::abs(dx) + std::abs(dy)) % 4 == 2;
+        default: return false;
+    }
+}
+
+void World::layStreets(Village& v) { // effort: a settled town lays dirt lanes along its plan, paves them in a town, and raises a plaza fountain and lamp posts as it grows
+    if ((v.tier < 1 && v.houses < 6) || v.pop < 14) return;
+    const int plan = townPlan(v);
+    if (!plan) return;
+    const int R = 4 + 3 * v.tier + int(std::sqrt(float(v.houses)));
+    if (!v.fountains && v.tier >= 1 && v.stone >= 30.f) { // the plaza fountain, a few steps from the hall
+        static const int off[8][2] = {{0, 3}, {3, 0}, {0, -3}, {-3, 0}, {2, 3}, {-2, 3}, {3, 2}, {-3, -2}};
+        for (const auto& o : off) {
+            const int x = v.x + o[0], y = v.y + o[1];
+            if (!in(x, y)) continue;
+            const int i = idx(x, y);
+            if ((bld[size_t(i)] && bld[size_t(i)] != B_RUIN) || fire[size_t(i)] || own[size_t(i)] != v.id || tile[size_t(i)] <= T_WATER || tile[size_t(i)] == T_MOUNTAIN || tile[size_t(i)] == T_LAVA || tile[size_t(i)] == T_FOREST) continue;
+            bld[size_t(i)] = B_FOUNTAIN, v.blds.push_back(i), v.stone -= 25.f;
+            addFx(FX_DUST, float(x) + 0.5f, float(y) + 0.5f, 1.4f);
+            return;
+        }
+    }
+    int work = 3 + v.pop / 25;
+    for (int n = 0; n < 40 && work > 0; ++n) {
+        const int dx = rng.below(2 * R + 1) - R, dy = rng.below(2 * R + 1) - R, x = v.x + dx, y = v.y + dy;
+        if (!in(x, y) || (dx == 0 && dy == 0) || std::hypot(float(dx), float(dy)) > float(R) || !onStreet(plan, dx, dy)) continue;
+        const int i = idx(x, y);
+        const uint8_t t = tile[size_t(i)];
+        if (own[size_t(i)] != v.id || bld[size_t(i)] || fire[size_t(i)] || t <= T_WATER || t == T_MOUNTAIN || t == T_LAVA || t == T_FOREST || t == T_WALL || t == T_SWAMP) continue;
+        if (road[size_t(i)] == 0 && v.wood >= 0.3f) road[size_t(i)] = kRoadDirt, v.wood -= 0.3f, --work;
+        else if (road[size_t(i)] == kRoadDirt && v.tier >= 1 && v.stone >= 0.6f) road[size_t(i)] = kRoadPaved, v.stone -= 0.6f, --work;
+        else if (road[size_t(i)] == kRoadPaved && v.tier >= 2 && v.stone >= 2.f && ((dx * 3 + dy * 5) & 7) == 0) { // lamp posts on the paved lanes, a few tiles apart
+            bool near = false;
+            for (int yy = y - 3; yy <= y + 3 && !near; ++yy)
+                for (int xx = x - 3; xx <= x + 3 && !near; ++xx) near = in(xx, yy) && bld[idx(xx, yy)] == B_LAMP;
+            if (!near) bld[size_t(i)] = B_LAMP, v.stone -= 1.5f, --work;
+        }
+    }
+}
+
+void World::clearRubble(Village& v) { // effort: a village with hands to spare clears a heap now and then, and keeps the stone and timber
+    if (v.pop < 6 || !rng.chance(0.08f)) return;
+    const int R = 6 + v.tier * 2 + int(std::sqrt(float(v.houses)));
+    for (int n = 0; n < 24; ++n) {
+        const int x = v.x + rng.below(2 * R + 1) - R, y = v.y + rng.below(2 * R + 1) - R;
+        if (!in(x, y)) continue;
+        const int i = idx(x, y);
+        if (bld[size_t(i)] != B_RUBBLE || (own[size_t(i)] && own[size_t(i)] != v.id)) continue; // (v.d() is a cache that a load leaves empty, so it must not steer the sim)
+        bld[size_t(i)] = B_NONE, v.stone += 1.5f, v.wood += 1.f, v.distTick = tick - 100000; // the cleared tile may open a path: redo the distance field
+        addFx(FX_DUST, float(x) + 0.5f, float(y) + 0.5f, 1.2f);
+        return;
+    }
+}
+
+void World::weatherRuins() { // a light ruin left alone collapses in time (about eight years on average)
+    for (size_t i = 0; i < bld.size(); ++i)
+        if (bld[i] == B_RUIN && rng.chance(256.f / (8.f * YEAR))) bld[i] = B_RUBBLE;
 }
 
 void World::constructStep() {
@@ -373,7 +473,9 @@ void World::constructStep() {
             scaffolds.erase(scaffolds.begin() + long(k));
             continue;
         }
-        s.left = uint16_t(s.left - 8);
+        const uint16_t ownerV = own[size_t(s.tile)];
+        const bool mech = ownerV && ownerV <= villages.size() && villages[ownerV - 1].kingdom && (kingdoms[villages[ownerV - 1].kingdom - 1].techs >> TC_MECHANICS & 1);
+        s.left = uint16_t(s.left - (mech && s.left > 12 ? 12 : 8)); // mechanics: cranes and gears
         ++k;
     }
 }
@@ -385,8 +487,8 @@ bool World::place(Village& v, Bld b) {
         if (!in(x, y)) continue;
         int i = idx(x, y);
         Tile t = Tile(tile[i]);
-        if (bld[i] || fire[i] || (own[i] && own[i] != v.id) || v.d(x, y) == 0xFFFF) continue;
-        if (n < 26 && b != B_FARM && b != B_DOCK && b != B_MINE && b != B_LIGHTHOUSE && b != B_QUARRY && !fitsPlan(planOf(kingdoms[v.kingdom - 1]), x - v.x, y - v.y)) continue; // the last tries ignore the plan, so a cramped town still grows
+        if ((bld[i] && bld[i] != B_RUIN) || fire[i] || (own[i] && own[i] != v.id) || v.d(x, y) == 0xFFFF) continue; // a light ruin is built over (repaired)
+        if (n < 26 && b != B_FARM && b != B_DOCK && b != B_MINE && b != B_LIGHTHOUSE && b != B_QUARRY && !fitsPlan(townPlan(v), x - v.x, y - v.y)) continue; // the last tries ignore the plan, so a cramped town still grows
         if (b == B_FARM ? t != T_GRASS : b == B_MINE || b == B_QUARRY ? t != T_HILL : (t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN || t == T_WALL)) continue;
         if (b == B_DOCK || b == B_LIGHTHOUSE) { // a dock and a lighthouse stand on the shore
             bool shore = false;
@@ -394,7 +496,9 @@ bool World::place(Village& v, Bld b) {
             if (!shore) continue;
         }
         if (t == T_FOREST && kFolk[v.kind - K_HUMAN].clearing > 0) tile[i] = T_GRASS; // Mossborn build among the trees
+        const bool mend = bld[i] == B_RUIN;
         startBuilding(i, b);
+        if (mend && bld[i] == B_SCAFFOLD && !scaffolds.empty()) scaffolds.back().left /= 2; // mending goes at twice the speed
         if (b == B_FARM) veg[i] = 0;
         v.blds.push_back(i);
         claim(v, x, y, b == B_HOUSE ? 5 : 2);
@@ -407,13 +511,13 @@ void World::stepVillage(Village& v) {
     if (ex.vs.size() <= villages.size()) ex.vs.resize(villages.size() + 1); // a village founded this tick has no extras yet
     std::erase_if(v.blds, [&](int i) { return own[i] != v.id || bld[i] == B_NONE || bld[i] == B_RUIN; });
     v.houses = v.farms = v.mills = v.towers = v.docks = v.mines = v.libraries = 0;
-    v.temples = v.barracks = v.markets = v.wells = v.dummies = v.stockpiles = v.bonfires = v.spires = v.batteries = v.statues = v.labs = v.plants = v.radars = 0; // recount all (these used to pile up every step)
+    v.temples = v.barracks = v.markets = v.wells = v.dummies = v.stockpiles = v.bonfires = v.spires = v.batteries = v.statues = v.gardens = v.fountains = v.labs = v.plants = v.radars = 0; // recount all (these used to pile up every step)
     bool hall = false;
     std::fill(std::begin(v.up), std::end(v.up), 0);
     for (int i : v.blds) {
         if (const int us = upSlot(builtType(i)); us >= 0) v.up[us] += bldLevel(i);
         v.houses += builtType(i) == B_HOUSE, v.farms += builtType(i) == B_FARM, hall |= builtType(i) == B_HALL;
-        v.mills += builtType(i) == B_MILL, v.towers += builtType(i) == B_TOWER, v.docks += builtType(i) == B_DOCK, v.mines += builtType(i) == B_MINE, v.libraries += builtType(i) == B_LIBRARY, v.statues += builtType(i) == B_STATUE;
+        v.mills += builtType(i) == B_MILL, v.towers += builtType(i) == B_TOWER, v.docks += builtType(i) == B_DOCK, v.mines += builtType(i) == B_MINE, v.libraries += builtType(i) == B_LIBRARY, v.statues += builtType(i) == B_STATUE, v.gardens += builtType(i) == B_GARDEN, v.fountains += builtType(i) == B_FOUNTAIN;
         v.temples += builtType(i) == B_TEMPLE, v.barracks += builtType(i) == B_BARRACKS, v.markets += builtType(i) == B_MARKET, v.wells += builtType(i) == B_WELL, v.dummies += builtType(i) == B_DUMMY;
         v.stockpiles += builtType(i) == B_STOCKPILE, v.bonfires += builtType(i) == B_BONFIRE, v.spires += builtType(i) == B_SPIRE, v.batteries += builtType(i) == B_BATTERY;
         v.labs += builtType(i) == B_LAB, v.plants += builtType(i) == B_POWER, v.radars += builtType(i) == B_RADAR;
@@ -443,15 +547,17 @@ void World::stepVillage(Village& v) {
     const FolkDef& f = kFolk[v.kind - K_HUMAN];
     const auto sky = skyCounts(v);
     const int houseEq = v.houses + v.up[0] + 2 * sky[B_APARTMENT - B_SKY0] + 5 * sky[B_SKYSCRAPER - B_SKY0]; // a block of flats houses as many as two houses, a skyscraper five
-    const int room = 5 + houseEq * (kingdoms[v.kingdom - 1].techs >> TC_MEDICINE & 1 ? 5 : 4);
-    static const int capBase[] = {8, 14, 22}; // houses a village, town and city can hold: about 37, 61 and 93 people
+    const int room = 5 + houseEq * (4 + (kingdoms[v.kingdom - 1].techs >> TC_MEDICINE & 1) + (kingdoms[v.kingdom - 1].techs >> TC_ARCHITECTURE & 1) + (knows(v.kingdom, M_AUTOMATION) ? 1 : 0));
+    static const int capBase[] = {8, 14, 22, 32, 44}; // houses a village, town, city, metropolis and world city can hold: about 37, 61, 93, 133 and 181 people
     const uint64_t cu = kingdoms[v.kingdom - 1].customs;
     const int capN = int(100.f * std::max(0.3f, 1.f + v.fx[MOD_HOUSE])), capD = 100; // Close Quarters x1.5, Wide Hearths x0.8, ... (Traits.hpp)
-    const int civic = 2 * v.temples + v.up[6] + 3 * std::min(1, v.wells) + 3 * std::min(2, v.statues) + std::min(3, v.dummies); // wiki: temples, wells, statues and dummies all make room for more houses
-    const int cap[] = {capBase[0] * capN / capD + civic, capBase[1] * capN / capD + civic, capBase[2] * capN / capD + civic};
-    if (v.tier < 2 && houseEq >= cap[v.tier] && v.stone >= (v.tier ? 80 : 30)) { // quarried stone turns a village into a town
-        v.stone -= v.tier ? 80 : 30, ++v.tier;
-        addLog(v.name + (v.tier == 1 ? " grew into a town" : " grew into a city"), float(v.x), float(v.y));
+    const int civic = 2 * v.temples + v.up[6] + 3 * std::min(1, v.wells) + 3 * std::min(2, v.statues) + std::min(3, v.dummies) + std::min(4, v.gardens); // wiki: temples, wells, statues and dummies all make room for more houses
+    const int cap[] = {capBase[0] * capN / capD + civic, capBase[1] * capN / capD + civic, capBase[2] * capN / capD + civic, capBase[3] * capN / capD + civic, capBase[4] * capN / capD + civic};
+    static const int tierCost[] = {30, 80, 150, 260};
+    const Kingdom& rk = kingdoms[v.kingdom - 1];
+    if (v.tier < 4 && houseEq >= cap[v.tier] && v.stone >= tierCost[v.tier] && (v.tier < 2 || std::max(rk.tech, rk.arcana) >= v.tier - 1)) { // quarried stone turns a village into a town, and on to a world city once the realm has the learning for it
+        v.stone -= tierCost[v.tier], ++v.tier;
+        addLog(v.name + " grew into a " + kTierNames[v.tier], float(v.x), float(v.y));
     }
     if (v.pop >= room - 1 && v.houses < cap[v.tier] && v.wood >= 8 && place(v, B_HOUSE)) v.wood -= 8;
     if (v.farms < v.pop / 3 + 1 && v.wood >= 3 && place(v, B_FARM)) v.wood -= 3;
@@ -471,15 +577,16 @@ void World::stepVillage(Village& v) {
     else if (v.tier >= 1 && v.markets < 3 && v.pop >= 16 * (v.markets + 1) && v.wood >= 14 && place(v, B_MARKET)) v.wood -= 12;
     else if (v.barracks && v.dummies < 3 && v.wood >= 10 && place(v, B_DUMMY)) v.wood -= 8;
     else if (v.tier >= 1 && !v.stockpiles && v.wood >= 20 && place(v, B_STOCKPILE)) v.wood -= 15;
-    else if (v.tier >= 1 && realm.arcana >= 2 && v.libraries && v.spires < (v.tier == 2 && realm.arcana >= 3 ? 2 : 1) && v.stone >= 50 && place(v, B_SPIRE)) v.stone -= 45;
-    else if (v.tier >= 1 && realm.tech >= 2 && v.batteries < (v.tier == 2 && realm.tech >= 3 ? 2 : 1) && v.stone >= 60 && place(v, B_BATTERY)) v.stone -= 50;
+    else if (v.tier >= 1 && realm.arcana >= 2 && v.libraries && v.spires < (v.tier >= 2 && realm.arcana >= 3 ? 2 : 1) && v.stone >= 50 && place(v, B_SPIRE)) v.stone -= 45;
+    else if (v.tier >= 1 && realm.tech >= 2 && v.batteries < (v.tier >= 2 && realm.tech >= 3 ? 2 : 1) && v.stone >= 60 && place(v, B_BATTERY)) v.stone -= 50;
     // Advanced works: a laboratory (technology 1) feeds both schools of research, radar (1, needs a lab) watches for raiders, a power plant (2) drives the workshops, batteries and laboratories.
-    else if (v.tier >= 1 && realm.tech >= 1 && v.labs < (v.tier == 2 ? 2 : 1) && v.stone >= 45 && v.wood >= 20 && place(v, B_LAB)) v.stone -= 40, v.wood -= 15;
+    else if (v.tier >= 1 && realm.tech >= 1 && v.labs < (v.tier >= 2 ? 2 : 1) && v.stone >= 45 && v.wood >= 20 && place(v, B_LAB)) v.stone -= 40, v.wood -= 15;
     else if (v.tier >= 1 && realm.tech >= 1 && v.labs && !v.radars && v.stone >= 55 && place(v, B_RADAR)) v.stone -= 45;
     else if (v.tier >= 1 && realm.tech >= 2 && v.labs && v.mines && !v.plants && v.stone >= 70 && place(v, B_POWER)) v.stone -= 60;
     arcaneBuild(v, realm);
     skylineBuild(v, realm);
     skylineWork(v, realm);
+    upgradeMastery(v, realm);
     const bool wars = !realm.wars.empty();
     // What they do, once a step each.
     for (int i : v.blds) {
@@ -554,6 +661,10 @@ void World::stepVillage(Village& v) {
         }
     }
     autoUpgrade(v);
+    clearRubble(v);
+    tidyTown(v);
+    layStreets(v);
+    if ((v.tier >= 1 || v.houses >= 5) && v.gardens < 2 * v.tier + 2 && v.houses >= 4 * (v.gardens + 1) && v.wood >= 12 && place(v, Bld(B_GARDEN))) v.wood -= 12; // a planned town lays out pleasure gardens as it grows
     techStep(v, sky[B_ACADEMY - B_SKY0]);
     v.food += 0.35f * float(v.up[1]) + 0.4f * float(v.up[2]) + 0.25f * float(v.up[5]), v.stone += 0.2f * float(v.up[5]); // upgraded farms, mills and markets
     v.loyalty = std::min(100.f, v.loyalty + 0.1f * float(v.up[6])), v.arms = std::min(60.f, v.arms + 0.05f * float(v.up[7]));
@@ -564,7 +675,7 @@ void World::stepVillage(Village& v) {
     realm.lore += 0.04f * float(v.books); // learning accumulates
     for (int i : v.blds)
         if (bld[i] == B_WONDER) realm.lore += 12; // a wonder keeps a realm's scholars busy
-    if (v.tier == 2 && realm.age >= 2 && v.stone >= 120) { // one wonder per realm, raised by a great city in the Iron Age or later
+    if (v.tier >= 2 && realm.age >= 2 && v.stone >= 120) { // one wonder per realm, raised by a great city in the Iron Age or later
         bool has = false;
         for (auto& u : villages)
             if (u.alive && u.kingdom == v.kingdom)
@@ -625,7 +736,7 @@ void World::stepVillage(Village& v) {
         if (kr.persona == 3) target += 3.f;
         if (v.pop > 0) target += (v.joySum / float(v.pop) - 55.f) * 0.5f; // content people stay
         if (kr.creed == 4) target += 6.f; // mercy keeps the peace
-        target += (kr.customs & CU_STATUES ? 4.f : 2.f) * float(std::min(v.statues, 5)) + (v.bonfires ? 2.f : 0.f); // proud of its heroes; the bonfire is home
+        target += (kr.customs & CU_STATUES ? 4.f : 2.f) * float(std::min(v.statues, 5)) + (v.bonfires ? 2.f : 0.f) + 1.5f * float(std::min(v.gardens, 6)) + 2.f * float(std::min(v.fountains, 1)); // proud of its heroes; the bonfire is home; a pretty town is a loved one
         if (isCapital(v)) target += 12.f; // the capital is the realm's heart
         if (kr.tax == 2 && !isCapital(v) && v.food > 30.f && kr.id < capitals.size() && capitals[kr.id] && capitals[kr.id] <= villages.size()) { // high tax: the capital's granary fills
             Village& cap = villages[capitals[kr.id] - 1];
@@ -746,8 +857,8 @@ void World::stepVillage(Village& v) {
             if (e.to != v.id || e.from > villages.size() || std::hypot(e.x - float(v.x), e.y - float(v.y)) > 7.f) continue;
             const uint16_t kd = villages[e.from - 1].kingdom;
             for (auto& sl : seen) {
-                if (sl.first == kd) { sl.second += e.type == EN_TOWER ? 6 : e.type == EN_RAM ? 3 : 2; break; }
-                if (!sl.first) { sl = {kd, e.type == EN_TOWER ? 6 : e.type == EN_RAM ? 3 : 2}; break; }
+                if (sl.first == kd) { sl.second += engineWeight(e.type); break; }
+                if (!sl.first) { sl = {kd, engineWeight(e.type)}; break; }
             }
         }
         for (auto& sl : seen)
@@ -851,8 +962,8 @@ void World::diplomacy() {
             }
         }
         k.lore += k.pop * 0.5f * (k.creed == 3 ? 1.35f : 1.f);
-        static const float need[] = {400, 2000, 6000};
-        if (k.age < 3 && k.lore >= need[k.age]) ++k.age, addLog(k.name + " entered the " + kAgeNames[k.age], 0, 0);
+        static const float need[] = {400, 2000, 6000, 16000};
+        if (k.age < 4 && k.lore >= need[k.age]) ++k.age, addLog(k.name + " entered the " + kAgeNames[k.age], 0, 0);
         for (size_t i = k.allies.size(); i-- > 0;) { // alliances end in a quarrel, or quietly
             uint16_t o = k.allies[i];
             if (atWar(k.id, o) || (o > k.id && rng.chance(0.03f))) {
@@ -1079,6 +1190,10 @@ void World::thinkFolk(Creature& c) {
             }
             foe->hp -= dealt;
             addFx(FX_HIT, foe->x, foe->y, dealt); // r carries the damage, for the floating number
+            if (rangeT <= 2.f && isFolk(foe->kind) && dealt > 0.f) { // melee between peoples: steel rings and the ground is churned
+                if (rng.chance(0.3f)) addFx(FX_SPARK, (c.x + foe->x) * 0.5f, (c.y + foe->y) * 0.5f - 0.3f, 0.5f);
+                if (rng.chance(0.12f)) addFx(FX_DUST, foe->x, foe->y + 0.3f, 1.f);
+            }
             gainXp(c, 1);
             if (crit && dealt > 0.f) { // a critical blow throws the victim back half a tile (wiki: knockback)
                 addFx(FX_SPARK, foe->x, foe->y, 0.7f);

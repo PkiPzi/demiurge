@@ -43,7 +43,7 @@ float flyX = 0, flyY = 0;
 // --- plagues ------------------------------------------------------------------------------------------------------------------------------------
 void plagueWindow(World& w, float scale) {
     ImGui::SetNextWindowPos({120 * scale, 110 * scale}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Plagues and weather", &ui.plague, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End();
+    if (!ImGui::Begin("Plagues and weather", &ui.plague, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End();
     ImGui::SetWindowSize({520 * scale, 520 * scale}, ImGuiCond_FirstUseEver);
     ImGui::Text("Weather: %s", kWeatherNames[w.ex.wx]);
     ImGui::SameLine();
@@ -72,7 +72,7 @@ void plagueWindow(World& w, float scale) {
     }
     ImGui::Separator();
     ImGui::TextDisabled("Villages with the sick (Q = in quarantine; an infirmary or temple or well lets a village close its doors)");
-    if (ImGui::BeginTable("sick", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit, {0, 170 * scale})) {
+    if (ImGui::BeginTable("sick", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_SizingFixedFit, {0, 170 * scale})) {
         ImGui::TableSetupColumn("Village", 0, 190 * scale), ImGui::TableSetupColumn("People", 0, 60 * scale), ImGui::TableSetupColumn("Sick", 0, 60 * scale), ImGui::TableSetupColumn("", 0, 40 * scale);
         ImGui::TableHeadersRow();
         for (const Village& v : w.villages) {
@@ -94,7 +94,7 @@ void plagueWindow(World& w, float scale) {
 // --- armies -------------------------------------------------------------------------------------------------------------------------------------
 void armiesWindow(World& w, float scale) {
     ImGui::SetNextWindowPos({180 * scale, 150 * scale}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Armies", &ui.armies, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End();
+    if (!ImGui::Begin("Armies", &ui.armies, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End();
     ImGui::SetWindowSize({620 * scale, 480 * scale}, ImGuiCond_FirstUseEver);
     std::vector<int> sold(w.villages.size() + 1, 0);
     std::vector<const Creature*> cap(w.villages.size() + 1, nullptr);
@@ -157,12 +157,12 @@ void armiesWindow(World& w, float scale) {
 // --- realm history ------------------------------------------------------------------------------------------------------------------------------
 void historyWindow(World& w, float scale) {
     ImGui::SetNextWindowPos({240 * scale, 190 * scale}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Realm history", &ui.history, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End();
+    if (!ImGui::Begin("Realm history", &ui.history, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End();
     ImGui::SetWindowSize({720 * scale, 520 * scale}, ImGuiCond_FirstUseEver);
     if (ui.realm == 0 || ui.realm > w.kingdoms.size()) {
         for (const Kingdom& k : w.kingdoms) if (k.alive) { ui.realm = k.id; break; }
     }
-    ImGui::BeginChild("realms", {190 * scale, 0}, ImGuiChildFlags_Borders);
+    ImGui::BeginChild("realms", {190 * scale, 0}, ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
     for (const Kingdom& k : w.kingdoms) {
         if (!k.alive) continue;
         ImGui::ColorButton("##c", realmVec(k), ImGuiColorEditFlags_NoTooltip, {12 * scale, 12 * scale});
@@ -211,7 +211,7 @@ void historyWindow(World& w, float scale) {
     ImGui::Dummy({b.x - a.x, b.y - a.y});
     ImGui::Separator();
     ImGui::Text("Wars of this realm");
-    if (ImGui::BeginTable("wars", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit, {0, 150 * scale})) {
+    if (ImGui::BeginTable("wars", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_SizingFixedFit, {0, 150 * scale})) {
         ImGui::TableSetupColumn("War", 0, 240 * scale), ImGui::TableSetupColumn("Cause", 0, 80 * scale), ImGui::TableSetupColumn("Years", 0, 90 * scale), ImGui::TableSetupColumn("Lost", 0, 60 * scale), ImGui::TableSetupColumn("Foe lost", 0, 70 * scale);
         ImGui::TableHeadersRow();
         for (size_t i = w.wars.size(); i-- > 0;) {
@@ -235,7 +235,7 @@ void historyWindow(World& w, float scale) {
 // --- city overview ------------------------------------------------------------------------------------------------------------------------------
 void cityWindow(World& w, float scale, uint16_t sel) {
     ImGui::SetNextWindowPos({300 * scale, 230 * scale}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("City overview", &ui.city, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End();
+    if (!ImGui::Begin("City overview", &ui.city, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End();
     ImGui::SetWindowSize({430 * scale, 560 * scale}, ImGuiCond_FirstUseEver);
     const Village* v = w.village(sel);
     if (!v) {
@@ -243,7 +243,7 @@ void cityWindow(World& w, float scale, uint16_t sel) {
         return ImGui::End();
     }
     const Kingdom& k = w.kingdoms[v->kingdom - 1];
-    static const char* tiers[] = {"village", "town", "city"};
+    static const char* tiers[] = {"village", "town", "city", "metropolis", "world city"};
     ImGui::TextColored(realmVec(k), "%s", v->name.c_str());
     ImGui::SameLine(), ImGui::TextDisabled("%s %s of %s", kKinds[v->kind].name, tiers[v->tier], k.name.c_str());
     if (ImGui::Button("Go there")) flyReq = true, flyX = float(v->x), flyY = float(v->y);
@@ -319,7 +319,7 @@ void cityWindow(World& w, float scale, uint16_t sel) {
 // --- world info ---------------------------------------------------------------------------------------------------------------------------------
 void infoWindow(World& w, float scale) {
     ImGui::SetNextWindowPos({360 * scale, 270 * scale}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("World info", &ui.info, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End();
+    if (!ImGui::Begin("World info", &ui.info, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End();
     ImGui::SetWindowSize({470 * scale, 560 * scale}, ImGuiCond_FirstUseEver);
     ImGui::Text("Seed %llu   %d x %d tiles   year %lld, %s", (unsigned long long)w.seed, w.W, w.H, (long long)(w.tick / YEAR) + 1, kSeasonNames[int(w.season() * 4) & 3]);
     int terrain[T_COUNT] = {};
@@ -558,7 +558,19 @@ void drawWorldFx(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
             if (it == at.end() || !x.vs[v].captain) continue;
             const Kingdom& k = w.kingdoms[w.villages[v - 1].kingdom - 1];
             const ImVec2 p = toScreen(it->second->x, it->second->y - 0.9f);
-            if (on(p, 20)) pb.draw(dl, "b_pennant", p, zoom * 1.0f, night, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255));
+            if (!on(p, 40)) continue;
+            if (zoom < 8) { pb.draw(dl, "b_pennant", p, zoom * 1.0f, night, IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255)); continue; }
+            // the host's standard: a pole above the captain's head and a banner in the realm colour that ripples in the wind
+            const ImU32 cloth = IM_COL32(int(k.r * nt[0]), int(k.g * nt[1]), int(k.b * nt[2]), 255), edge = IM_COL32(int(k.r * nt[0] * 0.55f), int(k.g * nt[1] * 0.55f), int(k.b * nt[2] * 0.55f), 255);
+            const float h = zoom * 1.5f, bw = zoom * 1.1f, bh = zoom * 0.7f;
+            px::line(dl, {p.x, p.y + zoom * 0.2f}, {p.x, p.y - h}, IM_COL32(86, 60, 40, 255), std::max(1.5f, zoom * 0.1f));
+            for (int s = 0; s < 5; ++s) {
+                const float u0 = float(s) / 5.f, u1 = float(s + 1) / 5.f;
+                const float w0 = std::sin(time * 5.f + u0 * 3.2f + float(v)) * zoom * 0.09f * u0, w1 = std::sin(time * 5.f + u1 * 3.2f + float(v)) * zoom * 0.09f * u1;
+                const ImVec2 a0{p.x + bw * u0, p.y - h + w0}, a1{p.x + bw * u1, p.y - h + w1}, b1{p.x + bw * u1, p.y - h + bh + w1 + (u1 > 0.7f ? bh * 0.25f * (u1 - 0.7f) : 0.f)}, b0{p.x + bw * u0, p.y - h + bh + w0};
+                dl->AddQuadFilled(a0, a1, b1, b0, s & 1 ? cloth : edge);
+            }
+            dl->AddCircleFilled({p.x, p.y - h - zoom * 0.05f}, std::max(2.f, zoom * 0.1f), IM_COL32(255, 214, 80, 255));
         }
     }
     if (zoom >= 8)

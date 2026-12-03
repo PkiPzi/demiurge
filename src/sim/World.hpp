@@ -42,7 +42,12 @@ using KMask = unsigned __int128; // one bit per Kind: 128 bits, so there is room
 constexpr KMask FOLK_MASK = ((KMask(1) << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
 enum Diet : uint8_t { D_GRAZER, D_PREDATOR, D_OMNIVORE, D_NONE, D_FOLK };
 enum Bld : uint8_t { B_NONE, B_HALL, B_HOUSE, B_FARM, B_RUIN, B_MILL, B_TOWER, B_DOCK, B_MINE, B_WONDER, B_MONOLITH, B_LIBRARY, B_STATUE, B_TEMPLE, B_BARRACKS, B_MARKET, B_WELL, B_DUMMY, B_STOCKPILE, B_BONFIRE, B_SPIRE, B_BATTERY, B_LAB, B_POWER, B_RADAR, B_WRECK, B_CIRCLE, B_FORGE, B_ARCHIVE, B_SHRINE, B_SCAFFOLD, B_COUNT };
-enum BldWild : uint8_t { B_MOUND1 = 40, B_MOUND2, B_MOUND3, B_NEST }; // ant mound in three stages, and a dragon's nest (Beasts.cpp); a separate block so other building ids can keep appending above
+enum BldWild : uint8_t { B_MOUND1 = 40, B_MOUND2, B_MOUND3, B_NEST, B_RUBBLE, B_GARDEN, B_FOUNTAIN, B_LAMP }; // ant mound in three stages, a dragon's nest (Beasts.cpp), and rubble: a ruin collapsed past mending, cleared by villagers (Civ.cpp); a separate block so other building ids can keep appending above
+// Methods: what a realm learns by reaching level 4 or 5 in a school (wiki: culture knowledge at a high level, such as Offensive Strategy, Way of Life, Ancestors
+// Knowledge). Derived from the levels, so nothing is saved. Effects live where they bite (dmgMul, defMul, lifespan, births, village room, the army step).
+enum Method : uint8_t { M_COMBINED, M_AUTOMATION, M_ANCESTRAL, M_LONGEVITY, M_PHASE, M_SYMBIOSIS, M_COUNT };
+struct MethodDef { const char* name; uint8_t school, level; const char* help; }; // school: 0 technology, 1 sorcery, 2 alien
+extern const MethodDef kMethods[M_COUNT];
 enum Job : uint8_t { J_IDLE, J_FOOD, J_WOOD, J_STONE, J_HOME, J_SOLDIER, J_CRAFT };
 enum Carry : uint8_t { C_NONE, C_FOOD, C_WOOD, C_STONE };
 struct KindDef {
@@ -196,9 +201,9 @@ enum Doctrine : uint8_t { DO_MARTIAL, DO_TECH, DO_ARCANE, DO_ALIEN, DO_COUNT }; 
 enum Quality : uint8_t { Q_COMMON, Q_FINE, Q_RARE, Q_EPIC, Q_LEGEND, Q_COUNT };
 extern const char* const kDoctrineNames[DO_COUNT];
 extern const char* const kQualityNames[Q_COUNT];
-extern const char* const kTechNames[5];   // what each technology level is called (0 = none)
-extern const char* const kArcanaNames[5]; // and each sorcery level
-extern const char* const kAlienNames[5];  // and each level of alien technology (0 = none)
+extern const char* const kTechNames[6];   // what each technology level is called (0 = none)
+extern const char* const kArcanaNames[6]; // and each sorcery level
+extern const char* const kAlienNames[6];  // and each level of alien technology (0 = none)
 inline int itemDoctrine(int item) { return (item - 1) / 4; }
 inline int itemTier(int item) { return (item - 1) % 4; }
 float weaponPower(int item, int q);
@@ -249,6 +254,7 @@ struct Creature {
     uint16_t gseed[EXTRA_SLOTS];
     uint8_t wear[6];       // condition of the six slots, 0 new .. 100 broken (Gear.cpp: fights wear it, workshops mend it)
     uint16_t xp;           // experience towards the next level (Levels.cpp)
+    uint8_t stam = 100;    // stamina 0..100: blows and swimming spend it, rest, sleep and lemon groves restore it; under 25 it is winded (slower, softer blows)
     uint8_t lvl;           // level 0..20 (monsters stop at 10): +4% health, +3% damage and +1% critical chance each
 };
 // How well an item still works: 1 when new, 0.6 when about to break (Creature::wear).
@@ -312,7 +318,7 @@ struct Village {
     uint8_t kind = 0;
     bool alive = true, planned = false; // planned = settlers are still on their way
     bool overseas = false;              // planned across the sea: its settlers sail
-    uint8_t tier = 0;                   // 0 village, 1 town, 2 city: each allows more houses
+    uint8_t tier = 0;                   // 0 village, 1 town, 2 city, 3 metropolis, 4 world city (levels 1-5): each allows more houses
     int x = 0, y = 0;
     int pop = 0, adults = 0, houses = 0, farms = 0;
     int up[8] = {};                  // summed upgrade levels per upgradable kind (Civ.cpp kUp), recounted every step, not saved
@@ -336,6 +342,8 @@ struct Village {
     uint32_t inno = 0;                // bit per village innovation (kInnos) its people have devised or learned; saved
     uint16_t festival = 0;           // ticks of festival left (everyone is merrier)
     Mods fx;                         // trait effects on this village (realm + culture + faith + clans seated here), refreshed every step, not saved
+    int fountains = 0;    // a plaza fountain (loyalty); recounted, not saved
+    int gardens = 0;      // likewise: pleasure gardens of a planned town (loyalty, room for houses)
     int statues = 0;      // likewise: monuments to fallen heroes, each makes the people prouder (and more loyal)
     float joySum = 0;     // summed over its people every tick, not saved
     uint16_t parent = 0;  // village its settlers came from
@@ -427,7 +435,7 @@ constexpr int PX_COUNT = PY_END - PX_INFERNAL; // names are indexed by id - 125;
 extern const char* const kBigPowerNames[PX_COUNT]; // the script verbs
 extern const char* const kPowerNamesW1[5]; extern const char* const kPowerNamesW2[5]; extern const char* const kPowerNamesW3[5];
 extern const char* const kPowerNamesW4[5]; extern const char* const kPowerNamesW5[5]; extern const char* const kPowerNamesW6[5];
-extern const char* const kAgeNames[4];
+extern const char* const kAgeNames[5];
 enum WorldAge : uint8_t { AG_HOPE, AG_SUN, AG_CHAOS, AG_DESPAIR, AG_TEARS, AG_ASH, AG_WONDERS, AG_MOON, AG_ICE, AG_DARK, AG_PLENTY, AG_COUNT };
 extern const char* const kWorldAgeNames[AG_COUNT];
 extern const char* const kWorldAgeHelp[AG_COUNT];
@@ -554,8 +562,10 @@ struct Caravan { // a trade train walking between two friendly villages (Navy.cp
     uint8_t pad = 0;
 };
 
-enum EngineType : uint8_t { EN_RAM, EN_CATAPULT, EN_TOWER, EN_COUNT };
+enum EngineType : uint8_t { EN_RAM, EN_CATAPULT, EN_TOWER, EN_TANK, EN_COUNT }; // the tank is the technology realms' engine: armoured, fast, it drives with the host and shells soldiers and buildings
 extern const char* const kEngineNames[EN_COUNT];
+extern const float kEngineHp[EN_COUNT];
+inline int engineWeight(uint8_t t) { return t == EN_TANK ? 8 : t == EN_TOWER ? 6 : t == EN_RAM ? 3 : 2; } // what an engine adds to an occupation
 struct Engine { // a siege engine rolling out with an army (Siege.cpp): a ram breaks walls and buildings, a catapult hurls stone from a distance, a tower adds weight to an occupation
     uint32_t id = 0;
     uint16_t from = 0, to = 0; // the village that built it and the enemy village it marches on
@@ -632,7 +642,13 @@ struct World {
     float joyMod(const Creature& c) const { return (c.traits ? modSum(c.traits, &CrMods::joy) : 0.f) + (c.sub && c.sub <= subspecies.size() ? strainSum(subspecies[c.sub - 1], &CrMods::joy) : 0.f); }
     float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * mod(c, &CrMods::hp) * (c.st[ST_BUDDING] ? 2.f : 1.f) * (1.f + 0.04f * float(c.lvl)); }
     float atkMul(const Creature& c) const; // traits and genes that change the damage it deals (Strong, Berserker, ...)
-    float defMul(const Creature& c) const { return mod(c, &CrMods::def); } // and what it takes
+    uint16_t realmOf(const Creature& c) const { return c.village && c.village <= villages.size() ? villages[c.village - 1].kingdom : 0; }
+    bool knows(uint16_t realm, Method m) const { // has the realm reached the level that teaches this method?
+        if (!realm || realm > kingdoms.size()) return false;
+        const Kingdom& k = kingdoms[realm - 1];
+        return (kMethods[m].school == 0 ? k.tech : kMethods[m].school == 1 ? k.arcana : k.alien) >= kMethods[m].level;
+    }
+    float defMul(const Creature& c) const { return mod(c, &CrMods::def) * (knows(realmOf(c), M_PHASE) ? 0.95f : 1.f); } // and what it takes
     void onHit(Creature& c, Creature& victim, float damage); // on-hit trait effects: venom, vampirism, stunning, fire, plague; thorns and kill rewards
     void onKill(Creature& c, Creature& victim);
     void gainXp(Creature& c, int amount);  // experience and levels (Levels.cpp)
@@ -824,7 +840,16 @@ struct World {
     void maybeBranch(Creature& kid, const Creature& parent); // a newborn animal may found a new subspecies
     void hurt(Creature& v, float damage); // damage after a shield, and it wakes the sleeping
     float dmgMul(const Creature& c) const {
-        return (c.st[ST_RAGE] ? 2.f : 1.f) * (c.st[ST_BUDDING] ? 2.f : 1.f) * (c.st[ST_ENCHANT] ? 1.25f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.relic ? 1.4f : 1.f) * (1.f + traitMod(c, MOD_DMG)) * (1.f + 0.03f * float(c.lvl));
+        return (c.st[ST_RAGE] ? 2.f : 1.f) * (c.st[ST_BUDDING] ? 2.f : 1.f) * (c.st[ST_ENCHANT] ? 1.25f : 1.f) * (c.st[ST_CURSE] ? 0.8f : 1.f) * (c.relic ? 1.4f : 1.f) * (1.f + traitMod(c, MOD_DMG)) * (1.f + 0.03f * float(c.lvl)) * (c.stam < 25 ? 0.7f : 1.f) * masteryMul(c) * (knows(realmOf(c), M_COMBINED) ? 1.05f : 1.f);
+    }
+    // Level 5 is mastery: a soldier whose weapon belongs to a doctrine its realm has fully mastered hits a fifth harder.
+    float masteryMul(const Creature& c) const {
+        if (!c.weapon || !c.village || c.village > villages.size()) return 1.f;
+        const uint16_t kd = villages[c.village - 1].kingdom;
+        if (!kd || kd > kingdoms.size()) return 1.f;
+        const Kingdom& k = kingdoms[kd - 1];
+        const int d = itemDoctrine(c.weapon);
+        return (d == DO_TECH && k.tech >= 5) || (d == DO_ARCANE && k.arcana >= 5) || (d == DO_ALIEN && k.alien >= 5) ? 1.2f : 1.f;
     }
     int totalPeople() const { int n = 0; for (int k = K_HUMAN; k < K_COUNT; ++k) n += pop[k]; return n; }
     bool roomForPeople(int more = 1) const { return rules.maxPeople <= 0 || totalPeople() + more <= rules.maxPeople; }
@@ -910,9 +935,17 @@ struct World {
     static bool razable(uint8_t b) { return b < B_MOUND1 || isSky(b); } // fire, monsters and war turn these into ruins (walls, mounds and ruins of old do not)
     // Sorcery (Arcane.cpp)
     void runeStrike(Creature& att, Creature& def, float dmg); // weapon runes of the striker, armour runes of the struck
-    std::vector<uint8_t> blvl;                                // upgrade level (0..2) of the building on each tile; empty until the first upgrade (Civ.cpp)
+    std::vector<uint8_t> blvl;                                // upgrade level (0..4: levels 1-5) of the building on each tile; empty until the first upgrade (Civ.cpp)
     std::vector<Scaffold> scaffolds;                          // buildings under construction (Civ.cpp)
     void startBuilding(int tile, uint8_t type);               // puts a scaffold up (or the finished building at once if construction is off or instant)
+    int townPlan(const Village& v) const;                     // the layout a village builds to: its realm's plan, else towns and cities lay themselves out on a grid or a cross (Civ.cpp)
+    void announceMethods(const Kingdom& k, int school, int level); // a log line for each method a new level teaches (Methods.cpp)
+    void upgradeMastery(Village& v, Kingdom& realm);          // what buildings at upgrade level 4 and 5 can do that lower levels cannot (Methods.cpp)
+    void layStreets(Village& v);                              // a planned town lays dirt lanes along its plan, paves them in a town, and raises a plaza fountain and lamp posts (Civ.cpp)
+    void tidyTown(Village& v);                                // civic works: fell the stray trees, drain swamp and level hills in the town core, keeping groves on a lattice (Civ.cpp)
+    void clearRubble(Village& v);                             // a village clears collapsed ruins near it for salvage (Civ.cpp)
+    void weatherRuins();                                      // every 256 ticks: old light ruins collapse into rubble
+    bool derelict(int i) const { return bld[size_t(i)] == B_RUIN || bld[size_t(i)] == B_RUBBLE; }
     void constructStep();                                     // every 8 ticks: work goes on, finished buildings appear
     uint8_t scaffoldType(int tile) const;                     // what the scaffold on a tile will be (0 if none)
     uint8_t builtType(int tile) const { return bld[size_t(tile)] == B_SCAFFOLD ? scaffoldType(tile) : bld[size_t(tile)]; } // counts a scaffold as the thing it will be

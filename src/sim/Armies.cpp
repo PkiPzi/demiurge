@@ -11,7 +11,8 @@ namespace dm {
 
 int World::armyQuota(const Village& v) const { // percent of adults who answer the call to arms: customs and traits (fx), barracks, and the realm's policy
     const int pol = v.kingdom < ex.policy.size() ? ex.policy[v.kingdom] : 0; // a levy calls one in five more, total war two
-    return int(100.f * std::clamp(0.4f + (v.barracks ? 0.2f : 0.f) + v.fx[MOD_ARMY] + 0.2f * float(pol), 0.1f, 1.f));
+    const float levy = v.kingdom ? 0.1f * float(kingdoms[v.kingdom - 1].techs >> TC_CONSCRIPTION & 1) : 0.f;
+    return int(100.f * std::clamp(0.4f + (v.barracks ? 0.2f : 0.f) + v.fx[MOD_ARMY] + 0.2f * float(pol) + levy, 0.1f, 1.f));
 }
 
 void World::armiesStep() { // every 32 ticks
@@ -77,6 +78,7 @@ void World::armiesStep() { // every 32 ticks
     selectionStep();
     for (Creature& c : cr) { // a captain's presence steadies the soldiers beside him
         if (c.dead || c.job != J_SOLDIER || !isFolk(c.kind) || !c.village || c.village > villages.size()) continue;
+        if (c.hp < maxHp(c) && knows(kingdomOf(c), M_SYMBIOSIS)) c.hp = std::min(maxHp(c), c.hp + 0.03f * maxHp(c)); // alien symbiosis: soldiers knit between blows
         const uint32_t cap = ex.vs[c.village].captain;
         if (!cap) continue;
         if (c.id == cap) c.st[ST_INSPIRED] = std::max<uint16_t>(c.st[ST_INSPIRED], 120);

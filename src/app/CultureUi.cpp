@@ -91,7 +91,7 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
     ImGui::SetNextWindowSize({640 * scale, 500 * scale}, ImGuiCond_Appearing);
     ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.48f}, ImGuiCond_Appearing, {0.5f, 0.5f});
     bool keep = true;
-    ImGui::Begin(ICON_STAR "  Faiths and cultures", &keep, ImGuiWindowFlags_NoSavedSettings);
+    ImGui::Begin(ICON_STAR "  Faiths and cultures", &keep, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar);
     // live counts straight from the villages
     std::vector<int> fPop(w.religions.size() + 1, 0), fVil(w.religions.size() + 1, 0), cPop(w.cultures.size() + 1, 0), cVil(w.cultures.size() + 1, 0);
     std::vector<const Village*> fBig(w.religions.size() + 1, nullptr), cBig(w.cultures.size() + 1, nullptr);
@@ -124,7 +124,7 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
             }
         };
         tabItem(0, "Faiths", [&] {
-            ImGui::BeginChild("faiths");
+            ImGui::BeginChild("faiths", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             std::vector<size_t> order;
             for (size_t i = 0; i < w.religions.size(); ++i)
                 if (fPop[i + 1] > 0) order.push_back(i);
@@ -157,7 +157,7 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
             ImGui::EndChild();
         });
         tabItem(1, "Cultures", [&] {
-            ImGui::BeginChild("cultures");
+            ImGui::BeginChild("cultures", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             std::vector<size_t> order;
             for (size_t i = 0; i < w.cultures.size(); ++i)
                 if (cPop[i + 1] > 0) order.push_back(i);
@@ -199,7 +199,7 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
             ImGui::EndChild();
         });
         tabItem(2, "Festivals", [&] {
-            ImGui::BeginChild("festivals");
+            ImGui::BeginChild("festivals", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             const int now = int(w.season() * 4.f) % 4;
             ImGui::TextDisabled("It is %s. Every culture keeps a festival and every faith a holy day.", kSeasonNames[now]);
             for (int s = 0; s < 4; ++s) {
@@ -226,7 +226,7 @@ bool drawFaithsWindow(const World& w, bool& open, float scale, int& tab, float& 
             int sel = topic + 1;
             ImGui::SetNextItemWidth(160 * scale);
             if (ImGui::Combo("##topic", &sel, names, BKT_COUNT + 1)) topic = sel - 1;
-            ImGui::BeginChild("books");
+            ImGui::BeginChild("books", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             int shown = 0;
             for (size_t i = w.books.size(); i-- > 0 && shown < 250;) {
                 const Book& b = w.books[i];

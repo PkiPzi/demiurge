@@ -363,7 +363,7 @@ void World::arcaneBuild(Village& v, Kingdom& realm) {
     for (int i : v.blds) v.forges += builtType(i) == B_FORGE, v.circles += builtType(i) == B_CIRCLE, v.archives += builtType(i) == B_ARCHIVE;
     if (v.planned || v.tier < 1 || !v.libraries) return;
     if (!v.forges && realm.arcana >= 1 && v.stone >= 45 && place(v, B_FORGE)) v.stone -= 35;
-    else if (v.circles < (v.tier == 2 && realm.arcana >= 3 ? 2 : 1) && realm.arcana >= 2 && v.stone >= 60 && place(v, B_CIRCLE)) v.stone -= 50;
+    else if (v.circles < (v.tier >= 2 && realm.arcana >= 3 ? 2 : 1) && realm.arcana >= 2 && v.stone >= 60 && place(v, B_CIRCLE)) v.stone -= 50;
     else if (!v.archives && realm.arcana >= 2 && v.stone >= 70 && place(v, B_ARCHIVE)) v.stone -= 60;
     for (int n = 0; n < v.archives; ++n) realm.lore += 1.5f, realm.arcPts += 1.f; // the archive keeps the realm's sorcerers studying
     if (!v.forges) return;
@@ -503,7 +503,7 @@ void World::runeStorm(int cx, int cy, int r) {
 // Summon circle: a circle of standing runes. In a village it joins the realm's works and binds a guardian at once; in the wild it raises a free guardian.
 void World::raiseCircle(int cx, int cy) {
     const int i = idx(cx, cy);
-    if (bld[i] || fire[i] || tile[i] <= T_WATER || tile[i] == T_LAVA || tile[i] == T_MOUNTAIN || tile[i] == T_WALL) return;
+    if ((bld[i] && !derelict(i)) || fire[i] || tile[i] <= T_WATER || tile[i] == T_LAVA || tile[i] == T_MOUNTAIN || tile[i] == T_WALL) return;
     static const Kind kinds3[] = {K_FIREEL, K_STORMEL, K_GOLEM};
     const Kind kd = kinds3[rng.below(3)];
     bld[i] = B_CIRCLE;

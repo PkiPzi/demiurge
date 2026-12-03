@@ -108,7 +108,7 @@ bool drawTraitEditor(World& w, bool& open, float scale, TraitEditorState& st, fl
     ImGui::SetNextWindowSize({760 * scale, 560 * scale}, ImGuiCond_Appearing);
     ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.5f}, ImGuiCond_Appearing, {0.5f, 0.5f});
     bool keep = true;
-    ImGui::Begin(ICON_MAGIC "  Trait editor", &keep, ImGuiWindowFlags_NoSavedSettings);
+    ImGui::Begin(ICON_MAGIC "  Trait editor", &keep, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar);
     if (ImGui::BeginTabBar("##traitsets")) {
         for (int ti = 0; ti < TS_COUNT; ++ti) {
             if (!ImGui::BeginTabItem(kSetNames[ti], nullptr, st.want == ti ? ImGuiTabItemFlags_SetSelected : 0)) continue;
@@ -134,7 +134,7 @@ bool drawTraitEditor(World& w, bool& open, float scale, TraitEditorState& st, fl
             for (const Entry& e : list) have |= e.id == st.sel[s];
             if (!have) st.sel[s] = list.empty() ? 0 : list[0].id;
 
-            ImGui::BeginChild("##list", {210 * scale, 0}, ImGuiChildFlags_Borders);
+            ImGui::BeginChild("##list", {210 * scale, 0}, ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
             for (const Entry& e : list) {
                 char lab[96];
                 std::snprintf(lab, sizeof lab, "%s##e%d", e.label.c_str(), e.id);
@@ -148,7 +148,7 @@ bool drawTraitEditor(World& w, bool& open, float scale, TraitEditorState& st, fl
             if (list.empty()) ImGui::TextDisabled("Nothing here yet.");
             ImGui::EndChild();
             ImGui::SameLine();
-            ImGui::BeginChild("##edit");
+            ImGui::BeginChild("##edit", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             const uint16_t id = st.sel[s];
             if (!id) {
                 ImGui::TextDisabled("%s", kSetHelp[s]);
@@ -197,7 +197,7 @@ bool drawTraitEditor(World& w, bool& open, float scale, TraitEditorState& st, fl
             ImGui::SameLine();
             if (ImGui::SmallButton(ICON_RANDOM " Whisper a random trait")) w.whisper(s, id);
             ImGui::SetItemTooltip("Adds one trait chosen by rarity (common ones are likelier). A full set forgets one first.");
-            ImGui::BeginChild("##held", {0, 150 * scale}, ImGuiChildFlags_Borders);
+            ImGui::BeginChild("##held", {0, 150 * scale}, ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
             for (int i = 0; i < traitCount(s); ++i)
                 if (bits >> i & 1 && traitRow(s, i, scale, false, "Click to take it away.")) w.editTrait(s, id, i, false);
             if (!held) ImGui::TextDisabled("None. Pick some below.");
@@ -216,7 +216,7 @@ bool drawTraitEditor(World& w, bool& open, float scale, TraitEditorState& st, fl
                     if (ImGui::Selectable(categoryNames()[c], st.cat == c)) st.cat = c;
                 ImGui::EndCombo();
             }
-            ImGui::BeginChild("##catalogue", {0, 0}, ImGuiChildFlags_Borders);
+            ImGui::BeginChild("##catalogue", {0, 0}, ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
             const bool full = held >= traitCap(s);
             for (int pass = 0; pass < R_COUNT; ++pass) // rarest last, so the rare finds stand out at the bottom
                 for (int i = 0; i < traitCount(s); ++i) {

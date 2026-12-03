@@ -37,6 +37,7 @@ void World::statusStep(Creature& c, float mh, int ti) {
         const Village* hv = c.village && c.village <= villages.size() ? &villages[c.village - 1] : nullptr;
         c.mana = uint8_t(std::min(100, c.mana + 1 + (biome[ti] == 11 ? 3 : 0) + (hv && hv->wells ? 1 : 0)));
     }
+    if (c.stam < 100 && ((tick + c.id) & 7) == 0) c.stam = uint8_t(std::min(100, c.stam + (c.st[ST_SLEEP] ? 4 : 1) + (biome[ti] == 10 ? 3 : 0))); // wind comes back; sleep and lemon groves speed it
     if (biome[ti] == 8 && rng.chance(0.002f)) c.age += 1.f; // paradox: time runs wild
     if (biome[ti] == 9 && rng.chance(0.012f)) { // singularity swamp: a step lands you on another singularity tile
         for (int t = 0; t < 40; ++t) {

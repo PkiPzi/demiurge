@@ -55,7 +55,7 @@ void World::wallsStep() { // every 16 ticks
             if (isFolk(o.kind) ? (atWar(v.kingdom, kingdomOf(o)) && o.job == J_SOLDIER) : (isMonster(o.kind) && !kinds[o.kind].flying && o.kind != K_BANDITLORD)) threat = true;
         });
         const bool war = !kingdoms[v.kingdom - 1].wars.empty();
-        if (rules.cityWalls && (v.tier == 2 || (v.tier == 1 && (war || v.pop >= 30))) && v.stone >= 35.f && (tick / 16 + v.id) % 4 == 0) wallRing(v, 4);
+        if (rules.cityWalls && (v.tier >= 2 || (v.tier == 1 && (war || v.pop >= 30))) && v.stone >= 35.f && (tick / 16 + v.id) % 4 == 0) wallRing(v, 4);
         bool any = false;
         for (int i : v.blds) {
             const uint8_t b = bld[i];

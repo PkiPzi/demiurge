@@ -34,6 +34,12 @@ const SkyDef kSky[SKY_COUNT] = {
     {"Sawmill", "sawmill", false, "A busy village. Planks and beams."},
     {"Quarry", "quarry", false, "A village by the hills. Cut stone."},
     {"Aqueduct", "aqueduct", false, "A city with twelve farms. Water for fields, a cure for the sick and a hand against fires."},
+    {"Fusion reactor", "fusion", true, "Technology 5, a city with a laboratory and a power plant. Clean power for the whole town: research, arms, stone, and the labs run faster."},
+    {"Ley obelisk", "leyobelisk", true, "Sorcery 4, a city with a crystal pylon. Draws on the ley lines: research, and bolts of raw magic on enemies."},
+    {"Astral gate", "astralgate", true, "Sorcery 5, a city with a crystal pylon and a summoning circle. A ring that opens on the stars: great research and guardians that step through."},
+    {"Mothership dock", "mothership", true, "Alien 5, a city with a laboratory. A saucer from the stars rides at the dock: research, rare finds and a beam on raiders."},
+    {"Seed vault", "seedvault", false, "Farming: Seed breeding, a town with four farms. Keeps the seed stock: no famine, richer harvests."},
+    {"Palace", "palace", false, "A metropolis (village tier 4) with a cathedral or a bank. The seat of the realm: loyalty, lore and tribute from every village."},
 };
 
 std::array<int, SKY_COUNT> World::skyCounts(const Village& v) const {
@@ -54,7 +60,7 @@ void World::skylineBuild(Village& v, Kingdom& realm) {
         v.stone -= 0.85f * stone, v.wood -= 0.8f * wood;
         return true;
     };
-    const bool city = tier == 2;
+    const bool city = tier >= 2; // city, metropolis and world city
     if (n(B_INN) < 1 && v.pop >= 24 && go(B_INN, 10, 25)) return;
     if (!n(B_GRANARY) && v.farms >= 6 && go(B_GRANARY, 15, 30)) return;
     if (n(B_SAWMILL) < 1 + (tier >= 2) && v.pop >= 14 && go(B_SAWMILL, 5, 20)) return;
@@ -68,6 +74,7 @@ void World::skylineBuild(Village& v, Kingdom& realm) {
     if (n(B_APARTMENT) < 2 * tier && T >= 1 && v.houses >= 10 && go(B_APARTMENT, 60, 25)) return;
     if (n(B_OBSERVATORY) < 1 && (T >= 1 || A >= 1) && (v.labs || v.libraries) && go(B_OBSERVATORY, 70, 20)) return;
     if (n(B_WIZTOWER) < tier && A >= 2 && v.spires && go(B_WIZTOWER, 90, 25)) return;
+    if (n(B_SEEDVAULT) < 1 && v.farms >= 4 && (realm.techs & (1u << TC_SEEDBREEDING)) && go(B_SEEDVAULT, 110, 40)) return;
     if (!city) return;
     if (n(B_CATHEDRAL) < 1 && v.temples && go(B_CATHEDRAL, 120, 30)) return;
     if (n(B_BANK) < 1 && v.markets >= 2 && go(B_BANK, 100, 25)) return;
@@ -80,6 +87,12 @@ void World::skylineBuild(Village& v, Kingdom& realm) {
     if (n(B_PYLON) < 1 && A >= 3 && v.circles && go(B_PYLON, 130, 20)) return;
     if (n(B_AIRFIELD) < 1 && T >= 3 && n(B_FACTORY) && go(B_AIRFIELD, 160, 60)) return;
     if (n(B_LAUNCHPAD) < 1 && (T >= 4 || realm.alien >= 3) && v.labs && v.plants && go(B_LAUNCHPAD, 220, 80)) return;
+    // the level-four and level-five works
+    if (n(B_LEYOBELISK) < 1 && A >= 4 && n(B_PYLON) && go(B_LEYOBELISK, 240, 60)) return;
+    if (n(B_FUSION) < 1 && T >= 5 && v.labs && v.plants && go(B_FUSION, 320, 80)) return;
+    if (n(B_ASTRALGATE) < 1 && A >= 5 && n(B_PYLON) && v.circles && go(B_ASTRALGATE, 340, 80)) return;
+    if (n(B_MOTHERSHIP) < 1 && realm.alien >= 5 && v.labs && go(B_MOTHERSHIP, 320, 100)) return;
+    if (n(B_PALACE) < 1 && tier >= 3 && (n(B_CATHEDRAL) || n(B_BANK)) && go(B_PALACE, 400, 120)) return;
 }
 
 // What each does, once a village step.
@@ -170,6 +183,54 @@ void World::skylineWork(Village& v, Kingdom& realm) {
                         if (in(x, y)) fire[idx(x, y)] = 0;
                 folk(10, [&](Creature& o) { if (o.sick && rng.chance(0.2f)) o.sick = 0; });
                 break;
+            case B_FUSION: // a star in a bottle: the whole town runs on it
+                realm.techPts += 1.2f, v.stone += 3.f, v.wood += 1.f, v.rare += 0.15f, v.arms = std::min(60.f, v.arms + 0.5f), keen(0.15f);
+                if (rng.chance(0.2f)) addFx(FX_SPARK, bx, by - 1.f, 1.6f);
+                break;
+            case B_LEYOBELISK: { // raw magic from the ley lines: research, and a bolt on an enemy now and then
+                realm.arcPts += 1.f;
+                if (rng.chance(0.35f)) {
+                    int shots = 2;
+                    forNear(bx, by, 14.f, [&](Creature& o) {
+                        if (shots <= 0 || o.dead) return;
+                        if (!(isFolk(o.kind) ? (atWar(v.kingdom, kingdomOf(o)) || o.st[ST_OUTLAW]) : isMonster(o.kind))) return;
+                        --shots, o.hp -= 30.f + 5.f * float(realm.arcana);
+                        addFx(FX_BOLT, o.x, o.y, 1.4f);
+                    });
+                }
+                break;
+            }
+            case B_ASTRALGATE: // a ring on the stars: a guardian steps through now and then while the realm has fewer than a dozen
+                realm.arcPts += 1.5f; keen(0.1f);
+                if (rng.chance(0.012f)) {
+                    int bound = 0;
+                    for (const Creature& o : cr) bound += !o.dead && o.bound == v.kingdom;
+                    if (bound < 12) {
+                        static const Kind guards[] = {K_FIREEL, K_STORMEL, K_GOLEM, K_SPECTRE};
+                        if (summonBound(v.kingdom, guards[rng.below(4)], bx + 0.5f, by + 1.5f)) addLog("A guardian stepped through the astral gate of " + v.name, bx, by);
+                    }
+                }
+                break;
+            case B_MOTHERSHIP: { // the saucer harvests: research, rare finds and a beam on raiders
+                realm.alienPts += 1.f; realm.techPts += 0.4f, v.rare += 0.2f;
+                int shots = 2;
+                forNear(bx, by, 16.f, [&](Creature& o) {
+                    if (shots <= 0 || o.dead || !rng.chance(0.4f)) return;
+                    if (!(isFolk(o.kind) ? (atWar(v.kingdom, kingdomOf(o)) || o.st[ST_OUTLAW]) : isMonster(o.kind))) return;
+                    --shots, o.hp -= 40.f, o.st[ST_STUN] = std::max<uint16_t>(o.st[ST_STUN], 30);
+                    addFx(FX_BOLT, o.x, o.y, 1.6f);
+                });
+                break;
+            }
+            case B_SEEDVAULT: // the seed stock: harvests are richer and no village starves while it stands
+                v.food += 1.5f + 0.1f * float(v.farms);
+                if (v.food < 15.f) v.food += 8.f;
+                break;
+            case B_PALACE: // the seat of the realm: it pulls tribute from every village and keeps them loyal
+                realm.lore += 1.f; v.stone += 3.f; keen(0.5f); cheer(12, 3);
+                for (Village& o : villages)
+                    if (o.alive && !o.planned && o.kingdom == v.kingdom && o.id != v.id) o.loyalty = std::min(100.f, o.loyalty + 0.05f);
+                break;
             default: break; // apartment blocks only make room (see stepVillage)
         }
     }
@@ -221,7 +282,7 @@ void World::raiseBuilding(int idx_, int cx, int cy) {
     const uint8_t b = list[size_t(idx_)].bld;
     const int i = idx(cx, cy);
     const Tile t = Tile(tile[i]);
-    if (bld[i] || fire[i] || t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN || t == T_WALL) return;
+    if ((bld[i] && !derelict(i)) || fire[i] || t <= T_WATER || t == T_LAVA || t == T_MOUNTAIN || t == T_WALL) return; // a god may raise one over ruins
     if (b == B_DOCK) {
         bool shore = false;
         for (int d = 0; d < 4; ++d) shore |= in(cx + (d == 0) - (d == 1), cy + (d == 2) - (d == 3)) && tile[idx(cx + (d == 0) - (d == 1), cy + (d == 2) - (d == 3))] <= T_WATER;

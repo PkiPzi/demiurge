@@ -26,6 +26,17 @@ const TechDef kTech[TECHS] = {
     {"Warding", BR_ARCANE, TC_RUNES, 170, "Temples calm the people more"},
     {"High magic", BR_ARCANE, TC_WARDING, 280, "A steady flow of sorcery research"},
     {"Horsemanship", BR_WAR, TC_BRONZE, 170, "Barracks raise horsemen: faster, harder-hitting, with a charge"},
+    {"Terracing", BR_FARM, TC_ROTATION, 260, "+0.3 more food per farm each step"},
+    {"Composting", BR_FARM, TC_TERRACING, 420, "+0.3 more food per farm each step, and the stores keep better"},
+    {"Seed breeding", BR_FARM, TC_COMPOST, 650, "+0.4 more food per farm each step"},
+    {"Architecture", BR_CRAFT, TC_ENGINEERING, 300, "Every house shelters one more again; upgrades cost less"},
+    {"Mechanics", BR_CRAFT, TC_ARCHITECTURE, 450, "Buildings go up half as fast again"},
+    {"Cartography", BR_SEA, TC_NAVIGATION, 330, "+0.25 food more per dock each step"},
+    {"Naval doctrine", BR_SEA, TC_CARTOGRAPHY, 480, "Ships hit harder and sail truer"},
+    {"Conscription", BR_WAR, TC_TACTICS, 400, "A tenth more of the people answer the call to arms"},
+    {"Printing", BR_LORE, TC_PHILOSOPHY, 380, "Libraries write books faster again; the realm gains more lore"},
+    {"Ley-lines", BR_ARCANE, TC_HIGHMAGIC, 360, "Sorcery research flows from every library, spire and circle"},
+    {"Astral binding", BR_ARCANE, TC_LEYLINES, 520, "A great flow of sorcery research, and the temples calm the people more"},
 };
 
 namespace {
@@ -66,6 +77,7 @@ void World::techStep(Village& v, int academies) {
     // research: every village adds a little; libraries and academies a lot
     float pts = 0.15f + 0.01f * float(v.pop) + 0.4f * float(v.libraries) + 0.5f * float(academies) + 0.3f * float(v.up[4]);
     if (has(TC_WRITING)) pts *= 1.25f;
+    if (has(TC_PRINTING)) pts *= 1.2f;
     k.sci += pts;
     if (k.researching < 0 || !canResearch(k, k.researching)) { // choose the next discovery: the cheapest for its people, with some whim
         int best = -1;
@@ -83,14 +95,21 @@ void World::techStep(Village& v, int academies) {
     if (has(TC_ROTATION)) v.food += 0.3f * float(v.farms);
     if (has(TC_SEAFARING) && v.docks && !blockaded(v)) v.food += 0.125f * float(v.docks);
     if (has(TC_NAVIGATION) && v.docks && !blockaded(v)) v.food += 0.25f * float(v.docks);
+    if (has(TC_CARTOGRAPHY) && v.docks && !blockaded(v)) v.food += 0.25f * float(v.docks);
+    if (has(TC_TERRACING)) v.food += 0.3f * float(v.farms);
+    if (has(TC_COMPOST)) v.food += 0.3f * float(v.farms);
+    if (has(TC_SEEDBREEDING)) v.food += 0.4f * float(v.farms);
     if (has(TC_BRONZE)) v.arms = std::min(60.f, v.arms + 0.03f * float(v.barracks + 1));
     if (has(TC_IRON)) v.arms = std::min(60.f, v.arms + 0.03f * float(v.barracks + 1));
     if (has(TC_CURRENCY)) v.food += 0.2f * float(v.markets), v.stone += 0.2f * float(v.markets);
     if (has(TC_PHILOSOPHY)) v.loyalty = std::min(100.f, v.loyalty + 0.05f), k.lore += 0.1f;
+    if (has(TC_PRINTING)) k.lore += 0.15f * float(v.libraries + 1);
+    if (has(TC_LEYLINES)) k.arcPts += 0.15f * float(v.libraries + v.spires + v.circles);
+    if (has(TC_ASTRAL)) k.arcPts += 0.3f, v.loyalty = std::min(100.f, v.loyalty + 0.05f * float(v.temples));
     if (has(TC_RUNES)) k.arcPts += 0.1f * float(v.libraries + academies);
     if (has(TC_WARDING)) v.loyalty = std::min(100.f, v.loyalty + 0.1f * float(v.temples));
     if (has(TC_HIGHMAGIC)) k.arcPts += 0.2f;
-    if (has(TC_WRITING) && v.libraries && rng.chance(0.008f)) writeBook(v);
+    if (has(TC_WRITING) && v.libraries && rng.chance(has(TC_PRINTING) ? 0.014f : 0.008f)) writeBook(v);
 }
 
 } // namespace dm

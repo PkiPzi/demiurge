@@ -65,13 +65,13 @@ void drawSeaLife(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
         const Kingdom* k = v ? &w.kingdoms[v->kingdom - 1] : nullptr;
         const ImU32 realm = k ? IM_COL32(int(k->r * nt[0]), int(k->g * nt[1]), int(k->b * nt[2]), 255) : IM_COL32_WHITE;
         if (zoom < 4) { dl->AddRectFilled({p.x - 2.5f, p.y - 2.5f}, {p.x + 2.5f, p.y + 2.5f}, realm); continue; }
-        static const char* kNm[EN_COUNT] = {"ram", "cat", "tower"};
+        static const char* kNm[EN_COUNT] = {"ram", "cat", "tower", "tank"};
         const float sz = zoom * (e.type == EN_TOWER ? 3.2f : 2.4f);
         px::ellipse(dl, {p.x, p.y + zoom * 0.35f}, {zoom * 0.9f, zoom * 0.2f}, IM_COL32(0, 0, 0, 60));
         const float bob = std::sin(time * 6.f + float(e.id)) * zoom * 0.04f; // the wheels judder
         pb.draw(dl, std::string("b_siege_") + kNm[e.type] + (e.face > 0 ? "_r" : "_l"), {p.x, p.y + zoom * 0.5f + bob}, sz, night, realm);
-        if (zoom >= 9 && e.hp < (e.type == EN_RAM ? 140.f : e.type == EN_CATAPULT ? 80.f : 180.f)) {
-            const float bw = zoom * 0.6f, by = p.y - zoom * (e.type == EN_TOWER ? 2.2f : 1.0f), full = e.type == EN_RAM ? 140.f : e.type == EN_CATAPULT ? 80.f : 180.f;
+        if (zoom >= 9 && e.hp < kEngineHp[e.type]) {
+            const float bw = zoom * 0.6f, by = p.y - zoom * (e.type == EN_TOWER ? 2.2f : 1.0f), full = kEngineHp[e.type];
             dl->AddRectFilled({p.x - bw, by}, {p.x + bw, by + 3}, IM_COL32(0, 0, 0, 160));
             dl->AddRectFilled({p.x - bw, by}, {p.x - bw + 2 * bw * std::max(0.f, e.hp / full), by + 3}, realm);
         }
@@ -115,7 +115,7 @@ bool fleetTable(const World& w, float scale, float& fx, float& fy) {
     if (w.boats.empty() && w.caravans.empty()) ImGui::TextDisabled("No boats or caravans yet: villages launch boats from their docks, and allies send caravans overland.");
     bool clicked = false;
     static const char* icons[BT_COUNT] = {"i_boat_fish", "i_boat_trade", "i_boat_transport", "i_boat_war", "i_boat_siege"};
-    if (ImGui::BeginTable("fleet", 5, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit)) {
+    if (ImGui::BeginTable("fleet", 5, ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit)) {
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn("Boat", 0, 190 * scale);
         ImGui::TableSetupColumn("Port", 0, 150 * scale);

@@ -141,6 +141,7 @@ bool World::passableFor(const Creature& c, float x, float y) const {
 }
 
 void World::onHit(Creature& c, Creature& v, float damage) {
+    c.stam = uint8_t(std::max(0, int(c.stam) - 3)); // every blow tires the arm
     if (isFolk(c.kind) && c.weapon && rng.chance(0.15f)) wearItem(c, SL_WEAPON, 2); // blows chip the blade, and take the edge off the armour that meets them
     if (isFolk(v.kind) && damage > 0.f) {
         if (v.armor && rng.chance(0.2f)) wearItem(v, SL_ARMOR, 2);

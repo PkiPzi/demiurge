@@ -18,7 +18,7 @@ void grant(World& w, Kingdom& k, int t) {
 
 void drawTechWindow(World& w, bool& open, float scale, uint16_t& pick, uint16_t hint) {
     ImGui::SetNextWindowSize({980 * scale, 640 * scale}, ImGuiCond_Appearing);
-    if (!ImGui::Begin(ICON_FLASK "  Technology", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End();
+    if (!ImGui::Begin(ICON_FLASK "  Technology", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End();
     if (pick == 0 || pick > w.kingdoms.size() || !w.kingdoms[pick - 1].alive) {
         pick = hint && hint <= w.kingdoms.size() && w.kingdoms[hint - 1].alive ? hint : 0;
         for (const Kingdom& k : w.kingdoms)
@@ -50,7 +50,7 @@ void drawTechWindow(World& w, bool& open, float scale, uint16_t& pick, uint16_t 
     const ImVec2 o = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     static const ImU32 bcol[BRANCHES] = {IM_COL32(110, 190, 90, 255), IM_COL32(200, 160, 100, 255), IM_COL32(90, 160, 230, 255), IM_COL32(220, 90, 80, 255), IM_COL32(240, 210, 110, 255), IM_COL32(170, 120, 240, 255)};
-    ImGui::Dummy({float(BRANCHES) * (cw + gx), 4 * (ch + gy) + 20 * scale});
+    ImGui::Dummy({float(BRANCHES) * (cw + gx), 5 * (ch + gy) + 20 * scale});
     for (int b = 0; b < BRANCHES; ++b) {
         dl->AddText({o.x + float(b) * (cw + gx), o.y}, bcol[b], kBranchNames[b]);
         auto rowOf = [&](int t) { int r = 0; for (int u = 0; u < t; ++u) r += kTech[u].branch == b; return r; };
@@ -91,6 +91,16 @@ void drawTechWindow(World& w, bool& open, float scale, uint16_t& pick, uint16_t 
             }
             ImGui::PopID();
         }
+    }
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::TextDisabled("Methods: learned the moment a school reaches level 4 or 5");
+    static const char* const school[3] = {"Technology", "Sorcery", "Alien"};
+    for (int m = 0; m < M_COUNT; ++m) {
+        const bool on = w.knows(k.id, Method(m));
+        ImGui::TextColored(on ? ImVec4(0.6f, 0.92f, 0.6f, 1) : ImVec4(0.6f, 0.62f, 0.7f, 1), "%s %s  (%s %d)", on ? "[x]" : "[ ]", kMethods[m].name, school[kMethods[m].school], int(kMethods[m].level));
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", kMethods[m].help);
     }
     ImGui::End();
 }

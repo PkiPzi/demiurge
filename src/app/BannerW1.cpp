@@ -101,7 +101,7 @@ void drawRealmMottoW1(const World& w, const Kingdom& k) {
 
 void drawRealmHistoryW1(const World& w, const Kingdom& k) {
     if (!ImGui::TreeNode("Realm history")) return;
-    ImGui::TextDisabled("Founded in year %lld (%lld years ago), now the %s.", (long long)(k.founded / YEAR) + 1, (long long)((w.tick - k.founded) / YEAR), kAgeNames[k.age % 4]);
+    ImGui::TextDisabled("Founded in year %lld (%lld years ago), now the %s.", (long long)(k.founded / YEAR) + 1, (long long)((w.tick - k.founded) / YEAR), kAgeNames[k.age % 5]);
     int shown = 0;
     for (size_t i = w.wars.size(); i-- > 0 && shown < 6;) {
         const War& x = w.wars[i];

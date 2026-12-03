@@ -36,7 +36,7 @@ uint8_t rollQ(Rng& rng, float lk) {
     return roll < 0.0006f * lk ? Q_LEGEND : roll < 0.006f * lk ? Q_EPIC : roll < 0.04f * lk ? Q_RARE : roll < 0.18f * lk ? Q_FINE : Q_COMMON;
 }
 bool itemOk(int slot, int item) { return slot >= 0 && slot < SL_COUNT && item >= 1 && item <= DO_COUNT * 4; }
-int availTier(const Kingdom& k, int doc) { return doc == DO_MARTIAL ? std::min<int>(3, k.age) : doc == DO_TECH ? k.tech - 1 : doc == DO_ARCANE ? k.arcana - 1 : k.alien - 1; }
+int availTier(const Kingdom& k, int doc) { return std::min(3, doc == DO_MARTIAL ? int(k.age) : doc == DO_TECH ? k.tech - 1 : doc == DO_ARCANE ? k.arcana - 1 : k.alien - 1); }
 
 struct Cost { float wood, stone, rare; };
 Cost craftCost(int slot, int item) {

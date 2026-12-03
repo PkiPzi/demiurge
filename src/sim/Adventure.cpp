@@ -137,8 +137,8 @@ static const char* relicName(World& w, bool cursed) {
 static void legendKit(World& w, Creature& c, bool armor) {
     const Kingdom* k = w.kingdom(w.kingdomOf(c));
     int doc = DO_MARTIAL, tier = k ? std::min<int>(3, k->age) : 0;
-    if (k && k->arcana && w.rng.chance(0.4f)) doc = DO_ARCANE, tier = k->arcana - 1;
-    else if (k && k->tech && w.rng.chance(0.5f)) doc = DO_TECH, tier = k->tech - 1;
+    if (k && k->arcana && w.rng.chance(0.4f)) doc = DO_ARCANE, tier = std::min(3, k->arcana - 1);
+    else if (k && k->tech && w.rng.chance(0.5f)) doc = DO_TECH, tier = std::min(3, k->tech - 1);
     (armor ? c.armor : c.weapon) = uint8_t(1 + doc * 4 + tier), (armor ? c.aq : c.wq) = Q_LEGEND, (armor ? c.aseed : c.wseed) = uint16_t(w.rng.below(4096));
 }
 

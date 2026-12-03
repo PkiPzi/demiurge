@@ -94,7 +94,26 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, PW_RANGE, "Mountain range", ICON_UP, "Draws a wandering ridge of peaks with hills along its flanks."},
      {TL_POWER, PW_RIVER, "River", ICON_TINT, "A river runs downhill from the click to the sea, or as far as it can."},
      {TL_POWER, PW_ROAD, "Road", ICON_ARROWS_H, "Lays dirt road under the brush. Walkers on it go 1.4 times as fast. Villages build their own between neighbours."},
-     {TL_POWER, PW_PAVE, "Pave", ICON_CUBES, "Paves the road under the brush with stone: walkers go 1.85 times as fast."}},
+     {TL_POWER, PW_PAVE, "Pave", ICON_CUBES, "Paves the road under the brush with stone: walkers go 1.85 times as fast."},
+     {TL_POWER, P_SAVANNA, "Savanna seeds", ICON_LEAF, "A skin of dry golden savanna over the land under the brush; it creeps slowly outward. Terrain paint wipes it."},
+     {TL_POWER, P_JUNGLE, "Jungle seeds", ICON_LEAF, "A skin of dense jungle: everything grows faster. Creeps slowly outward."},
+     {TL_POWER, P_CRYSTAL, "Crystal seeds", ICON_LEAF, "Pale crystal ground that breeds ore deposits in the hills."},
+     {TL_POWER, P_CANDY, "Candy seeds", ICON_LEAF, "Candy land: everyone on it grows a little happier. Evil in its sweetness."},
+     {TL_POWER, P_PARADOX, "Paradox seeds", ICON_STAR, "Ground where time runs wild: creatures age a year now and then just by standing on it."},
+     {TL_POWER, P_SINGULAR, "Singularity seeds", ICON_STAR, "A black swamp that teleports whoever steps in it to another singularity tile."},
+     {TL_POWER, P_LEMON, "Lemon seeds", ICON_LEAF, "Bright lemon groves that heal and restore stamina."},
+     {TL_POWER, P_ARCANE, "Arcane desert seeds", ICON_MAGIC, "Violet-flecked sand that restores mana fast."},
+     {TL_POWER, P_INFERNAL, "Infernal seeds", ICON_FIRE, "Ground that lights its own fires but can never burn away. Creeps slowly outward. Terrain paint wipes it."},
+     {TL_POWER, P_CORRUPT, "Corrupted seeds", ICON_SKULL, "Ground that curses and confuses whoever lingers; people who die on it rise as spectres."},
+     {TL_POWER, P_PERMAFROST, "Permafrost seeds", ICON_STAR, "Ground that never thaws, whatever the season or the age; the people who live on it freeze."},
+     {TL_POWER, P_GROWLAKE, "Grow lake", ICON_GLOBE, "Low land under the brush floods into a lake with a sandy rim."},
+     {TL_POWER, P_HEALLAND, "Heal the land", ICON_LEAF, "Washes away creep, goo, spores, corruption and blight, greens the ground and heals whoever stands on it."},
+     {TL_POWER, P_BUSH, "Fruit bush", ICON_LEAF, "Plants fruit bushes. Villages pick them for food, and the bushes seed themselves nearby."},
+     {TL_POWER, P_GOLD, "Gold", ICON_STAR, "Scatters gold deposits on the land. Miners carry them home: richer villages forge finer kit."},
+     {TL_POWER, P_SILVER, "Silver", ICON_STAR, "Scatters silver deposits. Mossborn prize it double."},
+     {TL_POWER, P_MYTHRIL, "Mythril", ICON_STAR, "Scatters mythril deposits. Deepwrights prize it double."},
+     {TL_POWER, P_ADAMANT, "Adamantine", ICON_STAR, "Scatters adamantine, the finest metal: six times gold, double for Cinderfolk."},
+     {TL_POWER, P_MONOLITH, "Monolith", ICON_CUBE, "Raises a standing stone. With the monoliths law on it mutates and evolves creatures nearby."}},
     {{TL_SPAWN, K_RABBIT, "Rabbit", 0, "Small grazer. Breeds fast, eaten by everything."},
      {TL_SPAWN, K_DEER, "Deer", 0, "Large grazer. Flees from hunters."},
      {TL_SPAWN, K_WOLF, "Wolf", 0, "Hunts rabbits and deer."},
@@ -154,7 +173,17 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_HORDE, "Spawn horde", ICON_PAW, "A horde of the wild animal that suits the ground under the brush: wolves on the plain, penguins on the ice, crocodiles in the swamp."},
      {TL_POWER, P_EVOLVE, "Evolution", ICON_STAR, "Animals under the brush step up a form (rabbit to fox, ant to blast beetle, snake to dune wyrm...); the rest grow stronger."},
      {TL_POWER, P_EGGSTORM, "Egg storm", ICON_STAR, "A meteor shower of dragon eggs: each lands in a spark of fire and hatches into a drake, in time a dragon."},
-     {TL_GRAB, 0, "Hand", ICON_MOVE, "Pick a creature up, carry it, and drop it anywhere. Anywhere."}},
+     {TL_GRAB, 0, "Hand", ICON_MOVE, "Pick a creature up, carry it, and drop it anywhere. Anywhere."},
+     {TL_POWER, P_ICETOWER, "Ice tower", ICON_STAR, "A cold spire that spawns snowmen and Cold Ones now and then."},
+     {TL_POWER, P_FLAMETOWER, "Flame tower", ICON_FIRE, "A tower of living flame: fire elementals step out of it."},
+     {TL_POWER, P_ANGLETOWER, "Angle tower", ICON_HEART, "A white spire: healers come out of it and mend everyone near."},
+     {TL_POWER, P_BIOMASS, "Biomass", ICON_FLASK, "A growing mass of flesh that throws out mutants."},
+     {TL_POWER, P_PUMPKIN, "Super pumpkin", ICON_GIFT, "A giant pumpkin that hatches swarms of little ones, which blast when they die."},
+     {TL_POWER, P_HIVE, "Beehive", ICON_LEAF, "A hive of bees that pollinate the land around it."},
+     {TL_POWER, P_DESIRE, "Desire tower", ICON_MAGIC, "Everyone who comes near is lured in and dazed."},
+     {TL_POWER, P_GOLDBRAIN, "Golden brain", ICON_STAR, "Calls animals from far away."},
+     {TL_POWER, P_CORRBRAIN, "Corrupted brain", ICON_SKULL, "Drives everyone near it mad."},
+     {TL_POWER, P_CLONE, "Clone rain", ICON_COPY, "Everyone under the brush gets a twin with the same traits, skills and kit."}},
     {{TL_SPAWN, K_HUMAN, "Humans", 0, "Balanced farmers and builders. Drop a few on land and they found a village."},
      {TL_SPAWN, K_MOSSBORN, "Mossborn", 0, "Long-lived and peaceful. They never clear the forest."},
      {TL_SPAWN, K_CINDERFOLK, "Cinderfolk", 0, "Short-lived, quick to breed, quick to start wars."},
@@ -166,67 +195,36 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_ELF, "Elves", 0, "Graceful, long-lived archers of the woods. Gifted at sorcery; their towers shoot half again as hard."},
      {TL_SPAWN, K_DWARF, "Dwarves", 0, "Bearded miners and smiths of the hills. Their mines yield double and they prize mythril and adamantine."},
      {TL_SPAWN, K_ORC, "Orcs", 0, "Green-skinned warbands. Breed fast, hit hard, start wars, and do not live long."},
-     {TL_SPAWN, K_MAGI, "Magi", 0, "A people of sorcerers in pointed hats. Their realms start with the first arcane arts and raise sorcerers in numbers."},
-     {TL_POWER, P_DISCORD, "Whisper of war", ICON_FLAG, "Whisper into a realm's ear: it goes to war with its nearest neighbour, a war no peace talk can end."},
-     {TL_POWER, P_PARADOX, "Paradox seeds", ICON_STAR, "Ground where time runs wild: creatures age a year now and then just by standing on it."},
-     {TL_POWER, P_SINGULAR, "Singularity seeds", ICON_STAR, "A black swamp that teleports whoever steps in it to another singularity tile."},
-     {TL_POWER, P_LEMON, "Lemon seeds", ICON_LEAF, "Bright lemon groves that heal and restore stamina."},
-     {TL_POWER, P_ARCANE, "Arcane desert seeds", ICON_MAGIC, "Violet-flecked sand that restores mana fast."},
-     {TL_POWER, P_GOO, "Grey goo", ICON_FLASK, "A spreading goo that eats buildings, plants and ground and hurts everything in it."},
-     {TL_POWER, P_MUSH, "Mush spores", ICON_FLASK, "Spreading spores: whoever lingers has their soul harvested and rises as the undead."},
-     {TL_POWER, P_ICETOWER, "Ice tower", ICON_STAR, "A cold spire that spawns snowmen and Cold Ones now and then."},
-     {TL_POWER, P_FLAMETOWER, "Flame tower", ICON_FIRE, "A tower of living flame: fire elementals step out of it."},
-     {TL_POWER, P_ANGLETOWER, "Angle tower", ICON_HEART, "A white spire: healers come out of it and mend everyone near."},
-     {TL_POWER, P_BIOMASS, "Biomass", ICON_FLASK, "A growing mass of flesh that throws out mutants."},
-     {TL_POWER, P_PUMPKIN, "Super pumpkin", ICON_GIFT, "A giant pumpkin that hatches swarms of little ones, which blast when they die."},
-     {TL_POWER, P_HIVE, "Beehive", ICON_LEAF, "A hive of bees that pollinate the land around it."},
-     {TL_POWER, P_DESIRE, "Desire tower", ICON_MAGIC, "Everyone who comes near is lured in and dazed."},
-     {TL_POWER, P_GOLDBRAIN, "Golden brain", ICON_STAR, "Calls animals from far away."},
-     {TL_POWER, P_CORRBRAIN, "Corrupted brain", ICON_SKULL, "Drives everyone near it mad."},
-     {TL_POWER, P_REFORGE, "Reforge", ICON_COG, "Everyone under the brush has their weapon and armour reforged: a new quality, fresh from the forge."},
-     {TL_POWER, P_TRANSMUTE, "Transmutation", ICON_COG, "Reforges the weapon and armour of everyone under the brush five times over and keeps the best quality."},
-     {TL_POWER, P_DIVINEREFORGE, "Divine reforge", ICON_STAR, "Reforges weapon and armour thirty times over, keeping the best, and lifts any curse on them."},
-     {TL_POWER, P_MINT, "Mint", ICON_STAR, "Villages near the brush find their treasuries filled with coin."},
-     {TL_POWER, P_THIEVES, "Thieves", ICON_SKULL, "Everyone under the brush robs their own village's stores and turns suspicious: they run from soldiers."},
-     {TL_POWER, P_WILDFIRE, "Wildfire", ICON_FIRE, "Dry fire catches across the brush and forest under a wide brush, far more than a spark does."},
-     {TL_POWER, P_HURRICANE, "Hurricane", ICON_FLASK, "A great storm cloud with three twisters in it drifts over the land: rain, wind and ruin."},
-     {TL_POWER, P_HEALLAND, "Heal the land", ICON_LEAF, "Washes away creep, goo, spores, corruption and blight, greens the ground and heals whoever stands on it."},
-     {TL_POWER, P_GROWLAKE, "Grow lake", ICON_GLOBE, "Low land under the brush floods into a lake with a sandy rim."},
-     {TL_POWER, P_TUMOR, "Tumor", ICON_SKULL, "A mound of flesh that breeds mutants and leaves creeping ground around it. The creep slows and gnaws at anyone not a monster, and stays if the Forever creep law is on."},
-     {TL_POWER, P_POKE, "Poke", ICON_BULLSEYE, "Poke whoever is under the brush: a little damage and a bad mood."},
-     {TL_POWER, P_DISPEL, "Dispel", ICON_TIMES, "Every blessing and boost under the brush (enchantment, shield, inspiration, rage, festive spirit) is stripped away."},
-     {TL_POWER, P_DIVINE, "Divine light", ICON_STAR, "Burns away madness, plague, curses, flames, possession and the other afflictions, and closes wounds a little."},
-     {TL_POWER, P_POSSESS, "Possess", ICON_SKULL, "One person is possessed: the village follows them, and in the end they are sacrificed."},
-     {TL_POWER, P_INFERNAL, "Infernal seeds", ICON_FIRE, "Ground that lights its own fires but can never burn away. Creeps slowly outward. Terrain paint wipes it."},
-     {TL_POWER, P_CORRUPT, "Corrupted seeds", ICON_SKULL, "Ground that curses and confuses whoever lingers; people who die on it rise as spectres."},
-     {TL_POWER, P_PERMAFROST, "Permafrost seeds", ICON_STAR, "Ground that never thaws, whatever the season or the age; the people who live on it freeze."},
-     {TL_POWER, P_FREEZE, "Freeze", ICON_STAR, "Everyone under the brush is locked in a block of ice for a few seconds."},
-     {TL_POWER, P_NAPALM, "Napalm", ICON_FIRE, "A sea of fire over a wide area: it burns for a long time."},
-     {TL_POWER, P_ATOMIC, "Atomic bomb", ICON_BOMB, "A huge blast: the core melts to lava, the fireball turns to ash, fallout poisons the rest and the survivors fall sick."},
-     {TL_POWER, P_ANTIMATTER, "Antimatter bomb", ICON_BOMB, "Annihilates the land under it: buildings, trees, ground, all gone into deep water."},
-     {TL_POWER, P_TSAR, "Tsar bomb", ICON_BOMB, "The biggest bomb of all. Do not click near anything you want to keep."},
-     {TL_POWER, P_INFINITY, "Infinity coin", ICON_STAR, "Half of all life in the world snaps away at once."},
-     {TL_POWER, P_CRABBOMB, "Crab bomb", ICON_PAW, "Dozens of crabs rain down: it is rave time."},
-     {TL_POWER, P_ZOMBIE, "Zombie infection", ICON_SKULL, "Everyone under the brush rises as the undead and goes hunting the living."},
-     {TL_POWER, P_SEVER, "Discord", ICON_FLAG, "Plant seeds of dispute: the realm under the brush breaks every alliance it has."},
-     {TL_POWER, P_UNITY, "Unity", ICON_HEART, "Every realm with a village near the brush swears an alliance with the others (three each at most), even ending wars between them."},
-     {TL_POWER, P_HARMONY, "Harmony", ICON_CHECK, "Click a realm: it makes peace with everyone."},
-     {TL_POWER, Power(245), "Raise levy", ICON_FLAG, "Click a village: its realm calls its people to arms one step higher (volunteers, levy, total war) and every village may hire at once."},
-     {TL_POWER, Power(246), "Send spy", ICON_EYE, "Click a village: its realm sends a spy to the nearest enemy village. The spy counts the host, may burn a granary, break a gate or kill, and is hanged if caught."},
-     {TL_POWER, Power(247), "Call ceasefire", ICON_CHECK, "Click a village: its realm ends every war the gods did not force. Prisoners are ransomed or freed."},
-     {TL_POWER, Power(248), "Land host", ICON_FLAG, "Click a village: it loads soldiers on a transport and sails them to the nearest enemy coast it can reach by boat."},
-     {TL_POWER, Power(250), "Anoint", ICON_STAR, "Everyone under the brush gains a level: +4% health, +3% damage and +1% critical chance each (people top out at level 20, monsters at 10)."},
-     {TL_POWER, Power(249), "Rally host", ICON_TROPHY, "Click a village: its realm's soldiers mend and take heart, and a broken host is whole again."},
-     {TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
+     {TL_SPAWN, K_MAGI, "Magi", 0, "A people of sorcerers in pointed hats. Their realms start with the first arcane arts and raise sorcerers in numbers."}},
+    {{TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
      {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Inspiration: click a village that is not its realm's only one and it breaks away as a new realm, at war with its old one."},
      {TL_POWER, P_SOWPLOT, "Sow plot", ICON_SITEMAP, "The village under the brush's best mind or fighter starts a scheme at once (Plots window): brush size 0 rebellion, 1 new culture, 2 cultural divide, 3 new language, 4 new book, then it repeats."},
      {TL_POWER, P_RAISEBANNER, "Raise banner", ICON_FLAG, "Raises the realm's banner over the village under the brush: its people are rallied (a lighter mood, more loyalty), and any plot there collapses."},
-     {TL_POWER, P_SEALPACT, "Seal pact", ICON_HEART, "The realm under the brush swears an alliance with its nearest neighbour. Pacts deepen with the years."},
-     {TL_POWER, P_GIFT, "Gift traits", ICON_GIFT, "Gives the traits picked below to everyone under the brush. Their children inherit them."},
-     {TL_POWER, P_STRIP, "Strip traits", ICON_TRASH, "Takes the traits picked below away from everyone under the brush."},
+     {TL_POWER, P_PROPHET, "Prophet", ICON_STAR, "A prophet rises in the village under the brush and founds a new faith (a schism of its old one); neighbours of the old faith follow."},
+     {TL_POWER, P_FESTIVAL, "Festival", ICON_GIFT, "The villages under the brush hold their culture's festival now: a feast, games or lanterns, and merrier, more loyal people."},
+     {TL_POWER, P_TOME, "Tome", ICON_LIST, "A rare book falls from the heavens into the nearest library: a topic of knowledge and a burst of learning."},
+     {TL_POWER, P_BABEL, "Babel", ICON_RANDOM, "Confounds the tongue of the village under the brush and its neighbours: they become a new culture with a new language."},
+     {TL_POWER, PW_CUPID, "Cupid", ICON_HEART, "Adults under the brush of the same village pair off. Couples have the children, and are seen together."},
      {TL_POWER, PW_WALLS, "Raise walls", ICON_CUBES, "The village under the brush raises its whole ring of stone walls and four gates at once. Gates shut when enemies come near."},
+     {TL_POWER, P_MINT, "Mint", ICON_STAR, "Villages near the brush find their treasuries filled with coin."},
+     {TL_POWER, P_THIEVES, "Thieves", ICON_SKULL, "Everyone under the brush robs their own village's stores and turns suspicious: they run from soldiers."},
      {TL_POWER, PW_FAMINE, "Famine", ICON_WARNING, "Empties the stores of the villages under the brush. The hungry sicken and flee as refugees."},
-     {TL_POWER, PW_CUPID, "Cupid", ICON_HEART, "Adults under the brush of the same village pair off. Couples have the children, and are seen together."}},
+     {TL_POWER, P_SEALPACT, "Seal pact", ICON_HEART, "The realm under the brush swears an alliance with its nearest neighbour. Pacts deepen with the years."},
+     {TL_POWER, P_HARMONY, "Harmony", ICON_CHECK, "Click a realm: it makes peace with everyone."},
+     {TL_POWER, P_UNITY, "Unity", ICON_HEART, "Every realm with a village near the brush swears an alliance with the others (three each at most), even ending wars between them."},
+     {TL_POWER, P_FRIENDSHIP, "Friendship", ICON_HEART, "Makes the realm under the brush and its nearest neighbour friends: an alliance, even out of war."},
+     {TL_POWER, P_SEVER, "Discord", ICON_FLAG, "Plant seeds of dispute: the realm under the brush breaks every alliance it has."},
+     {TL_POWER, P_SPITE, "Spite", ICON_SKULL, "Poisons the realm under the brush against its nearest neighbour: they go to war."},
+     {TL_POWER, P_DISCORD, "Whisper of war", ICON_FLAG, "Whisper into a realm's ear: it goes to war with its nearest neighbour, a war no peace talk can end."},
+     {TL_POWER, Power(245), "Raise levy", ICON_FLAG, "Click a village: its realm calls its people to arms one step higher (volunteers, levy, total war) and every village may hire at once."},
+     {TL_POWER, Power(246), "Send spy", ICON_EYE, "Click a village: its realm sends a spy to the nearest enemy village. The spy counts the host, may burn a granary, break a gate or kill, and is hanged if caught."},
+     {TL_POWER, Power(248), "Land host", ICON_FLAG, "Click a village: it loads soldiers on a transport and sails them to the nearest enemy coast it can reach by boat."},
+     {TL_POWER, Power(249), "Rally host", ICON_TROPHY, "Click a village: its realm's soldiers mend and take heart, and a broken host is whole again."},
+     {TL_POWER, Power(247), "Call ceasefire", ICON_CHECK, "Click a village: its realm ends every war the gods did not force. Prisoners are ransomed or freed."},
+     {TL_POWER, P_WHISPER_REALM, "Whisper realm", ICON_MAGIC, "Whispers a random trait (a custom: succession, town plan, warfare, learning, fate...) into the realm under the brush. Common ones are likelier; a full realm forgets one first."},
+     {TL_POWER, P_WHISPER_CULTURE, "Whisper culture", ICON_MAGIC, "Whispers a random culture trait into the culture of the village under the brush."},
+     {TL_POWER, P_WHISPER_CLAN, "Whisper clan", ICON_MAGIC, "Whispers a random clan trait into the family of the nearest person under the brush: warrior, merchant, scholar, healer, giant-blooded..."},
+     {TL_POWER, P_WHISPER_FAITH, "Whisper faith", ICON_MAGIC, "Whispers a random blessing or doctrine into the faith of the village under the brush."}},
     {{TL_POWER, P_LIGHTNING, "Lightning", ICON_BOLT, "Kills what it hits and sets the ground alight."},
      {TL_POWER, P_FIRE, "Fire", ICON_FIRE, "Sets everything under the brush on fire."},
      {TL_POWER, P_RAIN, "Rain", ICON_TINT, "Puts out fire and makes plants grow."},
@@ -242,20 +240,12 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_GEYSER, "Geyser", ICON_TINT, "A vent that spouts water for a few years: douses fires and mends whoever stands near."},
      {TL_POWER, P_ACIDGEYSER, "Acid geyser", ICON_TINT, "A vent that spews acid: poisons the living and strips the ground bare."},
      {TL_POWER, P_BLESS, "Blessing", ICON_HEART, "Heals and feeds everyone, cures plague and madness, fills village stores."},
-     {TL_POWER, P_PROPHET, "Prophet", ICON_STAR, "A prophet rises in the village under the brush and founds a new faith (a schism of its old one); neighbours of the old faith follow."},
-     {TL_POWER, P_FESTIVAL, "Festival", ICON_GIFT, "The villages under the brush hold their culture's festival now: a feast, games or lanterns, and merrier, more loyal people."},
-     {TL_POWER, P_TOME, "Tome", ICON_LIST, "A rare book falls from the heavens into the nearest library: a topic of knowledge and a burst of learning."},
      {TL_POWER, P_RAISERUIN, "Raise ruin", ICON_CUBES, "Raises an ancient ruin or dungeon (temple, barrow, vault, wizard tower, cursed shrine) with guardians, a trap and treasure. A bigger brush makes a deadlier place. Heroes will post quests for it."},
      {TL_POWER, P_PLANTTREASURE, "Plant treasure", ICON_GIFT, "Hides treasure in the ruin under the brush: rare metal, a book, stores. A looted ruin is filled again; with none near, a new mound is buried."},
      {TL_POWER, P_WANDERHERO, "Summon wandering hero", ICON_STAR, "A legendary hero with a named relic and the best kit appears and joins the nearest village, ready to take quests."},
      {TL_POWER, P_CURSESITE, "Curse a site", ICON_SKULL, "Curses the ruin under the brush: deadlier, a new guardian, a curse trap, and a cursed relic inside. Blight creeps round it."},
-     {TL_POWER, P_WHISPER_REALM, "Whisper realm", ICON_MAGIC, "Whispers a random trait (a custom: succession, town plan, warfare, learning, fate...) into the realm under the brush. Common ones are likelier; a full realm forgets one first."},
-     {TL_POWER, P_WHISPER_CULTURE, "Whisper culture", ICON_MAGIC, "Whispers a random culture trait into the culture of the village under the brush."},
-     {TL_POWER, P_WHISPER_CLAN, "Whisper clan", ICON_MAGIC, "Whispers a random clan trait into the family of the nearest person under the brush: warrior, merchant, scholar, healer, giant-blooded..."},
-     {TL_POWER, P_WHISPER_FAITH, "Whisper faith", ICON_MAGIC, "Whispers a random blessing or doctrine into the faith of the village under the brush."},
      {TL_POWER, P_TELEPORT, "Teleport", ICON_ARROWS_H, "Everyone under the brush blinks to open ground 20 to 60 tiles away, keeping their home and kin (Banish sends them anywhere, homeless)."},
      {TL_POWER, P_SKELETONS, "Raise skeletons", ICON_SKULL, "Skeletons claw out of the ground under the brush and attack the living."},
-     {TL_POWER, P_BABEL, "Babel", ICON_RANDOM, "Confounds the tongue of the village under the brush and its neighbours: they become a new culture with a new language."},
      {TL_POWER, P_PLAGUE, "Plague", ICON_BUG, "Infects creatures. It spreads among their own sort; survivors become immune."},
      {TL_POWER, P_MADNESS, "Madness", ICON_MAGIC, "Victims attack whoever is nearest, friend or foe."},
      {TL_POWER, P_DROUGHT, "Drought", ICON_SUN, "Withers plants. Held long enough, grass turns to desert and forest to grass."},
@@ -277,29 +267,6 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_BOMB, "Bomb", ICON_BOMB, "Flattens buildings and scorches the ground."},
      {TL_POWER, P_QUAKE, "Earthquake", ICON_ARROWS_H, "Topples buildings over a wide area and opens a lava fissure."},
      {TL_POWER, P_VOLCANO, "Volcano", ICON_WARNING, "Raises a mountain that pours lava for a while."},
-     {TL_POWER, P_AEGIS, "Aegis", ICON_CROSSHAIRS, "A shield spell: everyone under the brush takes about a third of the damage for a minute."},
-     {TL_POWER, P_FURY, "Fury", ICON_FIRE, "Whips everyone under the brush into a rage: twice the damage for forty seconds."},
-     {TL_POWER, P_MUSE, "Muse", ICON_STAR, "Inspiration: a third faster, and happier, for a minute."},
-     {TL_POWER, P_VENOM, "Venom", ICON_BUG, "Poisons everyone under the brush: steady damage for thirty seconds."},
-     {TL_POWER, P_HEX, "Hex", ICON_SKULL, "A curse: slower, weaker, unhappy, and they stop healing."},
-     {TL_POWER, P_SAVANNA, "Savanna seeds", ICON_LEAF, "A skin of dry golden savanna over the land under the brush; it creeps slowly outward. Terrain paint wipes it."},
-     {TL_POWER, P_JUNGLE, "Jungle seeds", ICON_LEAF, "A skin of dense jungle: everything grows faster. Creeps slowly outward."},
-     {TL_POWER, P_CRYSTAL, "Crystal seeds", ICON_LEAF, "Pale crystal ground that breeds ore deposits in the hills."},
-     {TL_POWER, P_CANDY, "Candy seeds", ICON_LEAF, "Candy land: everyone on it grows a little happier. Evil in its sweetness."},
-     {TL_POWER, P_FRIENDSHIP, "Friendship", ICON_HEART, "Makes the realm under the brush and its nearest neighbour friends: an alliance, even out of war."},
-     {TL_POWER, P_SPITE, "Spite", ICON_SKULL, "Poisons the realm under the brush against its nearest neighbour: they go to war."},
-     {TL_POWER, P_BUSH, "Fruit bush", ICON_LEAF, "Plants fruit bushes. Villages pick them for food, and the bushes seed themselves nearby."},
-     {TL_POWER, P_GOLD, "Gold", ICON_STAR, "Scatters gold deposits on the land. Miners carry them home: richer villages forge finer kit."},
-     {TL_POWER, P_SILVER, "Silver", ICON_STAR, "Scatters silver deposits. Mossborn prize it double."},
-     {TL_POWER, P_MYTHRIL, "Mythril", ICON_STAR, "Scatters mythril deposits. Deepwrights prize it double."},
-     {TL_POWER, P_ADAMANT, "Adamantine", ICON_STAR, "Scatters adamantine, the finest metal: six times gold, double for Cinderfolk."},
-     {TL_POWER, P_CLONE, "Clone rain", ICON_COPY, "Everyone under the brush gets a twin with the same traits, skills and kit."},
-     {TL_POWER, P_LOOT, "Loot rain", ICON_GIFT, "Everyone under the brush finds a full kit (weapon, armour, helmet, boots, ring, amulet) of any doctrine, sometimes epic or even legendary."},
-     {TL_POWER, GP_LOOTDROP, "Loot drop", ICON_GIFT, "Scatters piles of kit on the ground in every slot: helmets, boots, rings, amulets, weapons and armour. Anyone who can use a piece and would gain by it picks it up."},
-     {TL_POWER, GP_RELICRAIN, "Relic rain", ICON_STAR, "A few epic and legendary pieces fall from the sky and lie where they land, each with a written history. Watch who finds them in the Armoury window."},
-     {TL_POWER, GP_FULLKIT, "Full kit", ICON_TROPHY, "Every adult under the brush is dressed in all six slots, in the best their realm can make, of fine to epic quality."},
-     {TL_POWER, P_LEGEND, "Forge legend", ICON_STAR, "Arms the nearest person with a legendary weapon and armour of the highest tier."},
-     {TL_POWER, P_MONOLITH, "Monolith", ICON_CUBE, "Raises a standing stone. With the monoliths law on it mutates and evolves creatures nearby."},
      {TL_POWER, P_FLOOD, "Flood", ICON_TINT, "The sea rises over low coast: beaches and lowland drown, houses wash away. Hills and peaks stay dry."},
      {TL_POWER, P_SHIPWRECK, "Shipwreck", ICON_TINT, "Sinks every boat under the brush and leaves floating wreckage. Ferries drown their settlers."},
      {TL_POWER, P_WHIRLPOOL, "Whirlpool", ICON_REFRESH, "A whirlpool opens in the sea for a minute: it drags boats in and crushes them at the eye."},
@@ -307,7 +274,20 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_LOCUST, "Locusts", ICON_BUG, "A swarm that wanders for a year, stripping plants and crops. Famine follows."},
      {TL_POWER, PW_SHOWER, "Meteor shower", ICON_STAR, "A shower of meteors streaks across the sky and strikes the land below, one after another."},
      {TL_POWER, PW_TSUNAMI, "Tsunami", ICON_TINT, "Click the sea: a great wave runs toward the nearest village, wrecking everything low on the coast. High ground breaks it."},
-     {TL_POWER, PW_ERUPT, "Eruption", ICON_WARNING, "A volcano that erupts for years: lava bombs, drifting ash clouds and ash that blackens the land."}},
+     {TL_POWER, PW_ERUPT, "Eruption", ICON_WARNING, "A volcano that erupts for years: lava bombs, drifting ash clouds and ash that blackens the land."},
+     {TL_POWER, P_GOO, "Grey goo", ICON_FLASK, "A spreading goo that eats buildings, plants and ground and hurts everything in it."},
+     {TL_POWER, P_MUSH, "Mush spores", ICON_FLASK, "Spreading spores: whoever lingers has their soul harvested and rises as the undead."},
+     {TL_POWER, P_TUMOR, "Tumor", ICON_SKULL, "A mound of flesh that breeds mutants and leaves creeping ground around it. The creep slows and gnaws at anyone not a monster, and stays if the Forever creep law is on."},
+     {TL_POWER, P_WILDFIRE, "Wildfire", ICON_FIRE, "Dry fire catches across the brush and forest under a wide brush, far more than a spark does."},
+     {TL_POWER, P_HURRICANE, "Hurricane", ICON_FLASK, "A great storm cloud with three twisters in it drifts over the land: rain, wind and ruin."},
+     {TL_POWER, P_FREEZE, "Freeze", ICON_STAR, "Everyone under the brush is locked in a block of ice for a few seconds."},
+     {TL_POWER, P_NAPALM, "Napalm", ICON_FIRE, "A sea of fire over a wide area: it burns for a long time."},
+     {TL_POWER, P_ATOMIC, "Atomic bomb", ICON_BOMB, "A huge blast: the core melts to lava, the fireball turns to ash, fallout poisons the rest and the survivors fall sick."},
+     {TL_POWER, P_ANTIMATTER, "Antimatter bomb", ICON_BOMB, "Annihilates the land under it: buildings, trees, ground, all gone into deep water."},
+     {TL_POWER, P_TSAR, "Tsar bomb", ICON_BOMB, "The biggest bomb of all. Do not click near anything you want to keep."},
+     {TL_POWER, P_INFINITY, "Infinity coin", ICON_STAR, "Half of all life in the world snaps away at once."},
+     {TL_POWER, P_CRABBOMB, "Crab bomb", ICON_PAW, "Dozens of crabs rain down: it is rave time."},
+     {TL_POWER, P_ZOMBIE, "Zombie infection", ICON_SKULL, "Everyone under the brush rises as the undead and goes hunting the living."}},
     {{TL_POWER, P_VERDANT, "Verdant surge", ICON_LEAF, "Bare ground greens over and grass grows into forest. Hold to keep it coming."},
      {TL_POWER, P_OASIS, "Oasis", ICON_TINT, "A spring wells up under the brush and green spreads around it, even in the desert."},
      {TL_POWER, P_ENCHANT, "Enchant", ICON_MAGIC, "Forest and grass turn to Glowwood that heals whoever walks in it."},
@@ -330,10 +310,30 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_CHARM, "Charm", ICON_HEART, "Monsters, wolves and bears under the brush turn Gentle: they stop fighting and hunting."},
      {TL_POWER, P_RUNESTORM, "Rune storm", ICON_MAGIC, "Graves a random rune (flame, frost, vampiric or ward) on the weapon and armour of everyone under the brush; monsters are scorched and cursed."},
      {TL_POWER, P_CIRCLE, "Summon circle", ICON_MAGIC, "Raises a ring of runes that binds an elemental or golem guardian. In a village it joins the realm and keeps summoning."},
-     {TL_POWER, P_TIMEWARP, "Time warp", ICON_FORWARD, "A year passes under the brush: the young grow up, the old die, forests spread."}},
+     {TL_POWER, P_TIMEWARP, "Time warp", ICON_FORWARD, "A year passes under the brush: the young grow up, the old die, forests spread."},
+     {TL_POWER, P_AEGIS, "Aegis", ICON_CROSSHAIRS, "A shield spell: everyone under the brush takes about a third of the damage for a minute."},
+     {TL_POWER, P_FURY, "Fury", ICON_FIRE, "Whips everyone under the brush into a rage: twice the damage for forty seconds."},
+     {TL_POWER, P_MUSE, "Muse", ICON_STAR, "Inspiration: a third faster, and happier, for a minute."},
+     {TL_POWER, P_VENOM, "Venom", ICON_BUG, "Poisons everyone under the brush: steady damage for thirty seconds."},
+     {TL_POWER, P_HEX, "Hex", ICON_SKULL, "A curse: slower, weaker, unhappy, and they stop healing."},
+     {TL_POWER, P_DISPEL, "Dispel", ICON_TIMES, "Every blessing and boost under the brush (enchantment, shield, inspiration, rage, festive spirit) is stripped away."},
+     {TL_POWER, P_DIVINE, "Divine light", ICON_STAR, "Burns away madness, plague, curses, flames, possession and the other afflictions, and closes wounds a little."},
+     {TL_POWER, P_POKE, "Poke", ICON_BULLSEYE, "Poke whoever is under the brush: a little damage and a bad mood."},
+     {TL_POWER, P_POSSESS, "Possess", ICON_SKULL, "One person is possessed: the village follows them, and in the end they are sacrificed."},
+     {TL_POWER, Power(250), "Anoint", ICON_STAR, "Everyone under the brush gains a level: +4% health, +3% damage and +1% critical chance each (people top out at level 20, monsters at 10)."},
+     {TL_POWER, P_GIFT, "Gift traits", ICON_GIFT, "Gives the traits picked below to everyone under the brush. Their children inherit them."},
+     {TL_POWER, P_STRIP, "Strip traits", ICON_TRASH, "Takes the traits picked below away from everyone under the brush."},
+     {TL_POWER, P_REFORGE, "Reforge", ICON_COG, "Everyone under the brush has their weapon and armour reforged: a new quality, fresh from the forge."},
+     {TL_POWER, P_TRANSMUTE, "Transmutation", ICON_COG, "Reforges the weapon and armour of everyone under the brush five times over and keeps the best quality."},
+     {TL_POWER, P_DIVINEREFORGE, "Divine reforge", ICON_STAR, "Reforges weapon and armour thirty times over, keeping the best, and lifts any curse on them."},
+     {TL_POWER, P_LOOT, "Loot rain", ICON_GIFT, "Everyone under the brush finds a full kit (weapon, armour, helmet, boots, ring, amulet) of any doctrine, sometimes epic or even legendary."},
+     {TL_POWER, GP_LOOTDROP, "Loot drop", ICON_GIFT, "Scatters piles of kit on the ground in every slot: helmets, boots, rings, amulets, weapons and armour. Anyone who can use a piece and would gain by it picks it up."},
+     {TL_POWER, GP_RELICRAIN, "Relic rain", ICON_STAR, "A few epic and legendary pieces fall from the sky and lie where they land, each with a written history. Watch who finds them in the Armoury window."},
+     {TL_POWER, GP_FULLKIT, "Full kit", ICON_TROPHY, "Every adult under the brush is dressed in all six slots, in the best their realm can make, of fine to epic quality."},
+     {TL_POWER, P_LEGEND, "Forge legend", ICON_STAR, "Arms the nearest person with a legendary weapon and armour of the highest tier."}}
 };
-static const char* kTabNames[] = {ICON_GLOBE "  Terrain", ICON_PAW "  Creatures", ICON_USERS "  Peoples", ICON_BOLT "  Powers", ICON_BOMB "  Disasters", ICON_MAGIC "  Sorcery", ICON_FLASK "  Genes", ICON_COG "  World", ICON_CUBES "  Build"};
-constexpr int TAB_PEOPLES = 2, TAB_GENES = 6, TAB_WORLD = 7, TAB_BUILD = 8; // tab 8 is the Build tab (raise any building by hand); it sits after World so the older tab numbers stay
+static const char* kTabNames[] = {ICON_GLOBE "  Terrain", ICON_PAW "  Creatures", ICON_USERS "  Peoples", ICON_FLAG "  Realms", ICON_BOLT "  Powers", ICON_BOMB "  Disasters", ICON_MAGIC "  Sorcery", ICON_FLASK "  Genes", ICON_COG "  World", ICON_CUBES "  Build"};
+constexpr int TAB_PEOPLES = 2, TAB_REALMS = 3, TAB_GENES = 7, TAB_WORLD = 8, TAB_BUILD = 9; // tabs: 0 Terrain 1 Creatures 2 Peoples 3 Realms 4 Powers 5 Disasters 6 Sorcery 7 Genes 8 World 9 Build (--tab N)
 constexpr int DAY = 450; // ticks; two days to the year
 // Powers that keep working while the mouse is held; the rest fire once per click.
 static bool heldPower(int p) {
@@ -983,7 +983,7 @@ void App::useTool(float tx, float ty, bool pressed) {
                 selectedVillage = !c && w.in(x, y) ? w.own[w.idx(x, y)] : 0; // empty ground inside a village selects the village
                 selectedBuilding = -1;
                 if (!c && w.in(x, y)) { // a building: on the tile clicked, or (for the tall ones) standing just below it
-                    auto tall = [](uint8_t b) { return b == B_SKYSCRAPER || b == B_LAUNCHPAD || b == B_WIZTOWER || b == B_LIGHTHOUSE || b == B_CATHEDRAL || b == B_PYLON || b == B_APARTMENT || b == B_SPIRE || b == B_TOWER || b == B_KEEP || b == B_WONDER || b == B_MONOLITH || b == B_RADAR || b == B_OBSERVATORY || b == B_FACTORY || b == B_HALL; };
+                    auto tall = [](uint8_t b) { return b == B_FUSION || b == B_LEYOBELISK || b == B_ASTRALGATE || b == B_MOTHERSHIP || b == B_PALACE || b == B_SKYSCRAPER || b == B_LAUNCHPAD || b == B_WIZTOWER || b == B_LIGHTHOUSE || b == B_CATHEDRAL || b == B_PYLON || b == B_APARTMENT || b == B_SPIRE || b == B_TOWER || b == B_KEEP || b == B_WONDER || b == B_MONOLITH || b == B_RADAR || b == B_OBSERVATORY || b == B_FACTORY || b == B_HALL; };
                     for (int dy = 0; dy <= 3 && selectedBuilding < 0; ++dy)
                         if (w.in(x, y + dy) && w.bld[size_t(w.idx(x, y + dy))] && (dy == 0 || tall(w.bld[size_t(w.idx(x, y + dy))]))) {
                             selectedBuilding = w.idx(x, y + dy);
@@ -1124,6 +1124,12 @@ static inline float tileNoise(int x, int y) {
     return float(h & 255) / 255.f;
 }
 
+// Ground inside a settled village (a town or a handful of houses): the people keep it free of stray saplings, so towns read as planned and fields as tended.
+static bool plannedGround(const World& w, int i) {
+    const uint16_t o = w.own[size_t(i)];
+    return o && o <= w.villages.size() && w.villages[o - 1].alive && (w.villages[o - 1].tier >= 1 || w.villages[o - 1].houses >= 5);
+}
+
 // Trees, peaks and buildings: one sprite per visible tile, row by row so nearer ones overlap farther ones.
 // A puff of smoke: one of the hand-drawn cloud sprites, tinted and faded; r is the old disc radius.
 static void smokePuff(ImDrawList* dl, ImVec2 c, float r, ImU32 col, int key) { // key: which puff this is, so its shape stays put from frame to frame
@@ -1135,6 +1141,8 @@ static void smokePuff(ImDrawList* dl, ImVec2 c, float r, ImU32 col, int key) { /
 static float buildingScale(uint8_t b, const std::string& nm) {
     if (nm.rfind("b_sky_tent", 0) == 0) return 1.3f;
     if (nm.rfind("b_sky_townhouse", 0) == 0) return 1.8f;
+    if (nm.rfind("b_sky_skyscraper", 0) == 0) return 2.2f; // house levels 4 and 5 are blocks of flats and towers
+    if (nm.rfind("b_sky_apartment", 0) == 0) return 1.9f;
     switch (b) {
         case B_HOUSE: return 1.6f;
         case B_HALL: return 2.5f;
@@ -1146,11 +1154,15 @@ static float buildingScale(uint8_t b, const std::string& nm) {
         case B_MONOLITH: return 1.6f;
         case B_STATUE: case B_STOCKPILE: return 1.3f;
         case B_WELL: case B_DUMMY: case B_BONFIRE: case B_RUIN: case B_WRECK: return 1.1f;
+        case B_RUBBLE: return 0.9f;
+        case B_GARDEN: return 1.15f;
+        case B_FOUNTAIN: return 1.3f;
+        case B_LAMP: return 0.55f;
         default: break;
     }
     if (isSpawner(b)) return 1.7f;
     if (isXBuilding(b)) return 1.7f;
-    if (isSky(b)) return (b == B_SKYSCRAPER || b == B_LAUNCHPAD || b == B_CATHEDRAL) ? 2.2f : 1.8f;
+    if (isSky(b)) return (b == B_SKYSCRAPER || b == B_LAUNCHPAD || b == B_CATHEDRAL || b == B_FUSION || b == B_ASTRALGATE || b == B_MOTHERSHIP || b == B_PALACE) ? 2.2f : 1.8f;
     if (b >= B_ADV0 && b < B_ADV_END) return 1.6f;
     return 1.f; // walls, gates, scaffolds, mounds, nests, infirmaries
 }
@@ -1195,7 +1207,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                     std::string nm;
                     switch (b) {
                         case B_HOUSE: // an upgraded house is a townhouse; a young village lives in tents, a city in townhouses; the town between has the people's own house
-                            nm = w.bldLevel(i) ? std::string("b_sky_townhouse_") + pkey : pv && pv->tier == 0 && pv->pop < 14 && n < 0.5f ? "b_sky_tent" : pv && pv->tier == 2 && n < 0.6f ? std::string("b_sky_townhouse_") + pkey : std::string("b_house_") + pkey;
+                            nm = w.bldLevel(i) >= 4 ? std::string("b_sky_skyscraper__") + pkey : w.bldLevel(i) == 3 ? std::string("b_sky_apartment__") + pkey : w.bldLevel(i) ? std::string("b_sky_townhouse_") + pkey : pv && pv->tier == 0 && pv->pop < 14 && n < 0.5f ? "b_sky_tent" : pv && pv->tier >= 2 && n < 0.6f ? std::string("b_sky_townhouse_") + pkey : std::string("b_house_") + pkey;
                             break;
                         case B_HALL: nm = std::string("b_hall_") + pkey; break;
                         case B_MILL: nm = (int(time * 3.f + n * 7.f) & 1) ? "b_mill_1" : "b_mill"; break;
@@ -1205,6 +1217,10 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         case B_WONDER: nm = "b_wonder"; break;
                         case B_MONOLITH: nm = "b_monolith"; break;
                         case B_RUIN: nm = "b_ruin"; break;
+                        case B_RUBBLE: nm = "b_rubble"; break;
+                        case B_GARDEN: nm = "b_garden"; break;
+                        case B_FOUNTAIN: nm = "b_fountain"; break;
+                        case B_LAMP: nm = "b_lamp"; break;
                         case B_LIBRARY: nm = w.bldLevel(i) ? "b_sky_academy" : "b_library"; break;
                         case B_STATUE: nm = "b_statue"; break;
                         case B_TEMPLE: nm = "b_temple"; break;
@@ -1230,7 +1246,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                                 if (sc.tile == i) {
                                     const float done = 1.f - float(sc.left) / float(std::max<uint16_t>(1, sc.total));
                                     const uint8_t ty = sc.type;
-                                    const bool tallT = ty == B_SKYSCRAPER || ty == B_LAUNCHPAD || ty == B_WIZTOWER || ty == B_PYLON || ty == B_LIGHTHOUSE || ty == B_CATHEDRAL || ty == B_APARTMENT || ty == B_SPIRE || ty == B_TOWER || ty == B_WONDER || ty == B_KEEP;
+                                    const bool tallT = ty == B_FUSION || ty == B_LEYOBELISK || ty == B_ASTRALGATE || ty == B_MOTHERSHIP || ty == B_PALACE || ty == B_SKYSCRAPER || ty == B_LAUNCHPAD || ty == B_WIZTOWER || ty == B_PYLON || ty == B_LIGHTHOUSE || ty == B_CATHEDRAL || ty == B_APARTMENT || ty == B_SPIRE || ty == B_TOWER || ty == B_WONDER || ty == B_KEEP;
                                     nm = std::string("b_sky_scaffold_") + (tallT ? "t_" : "s_") + std::to_string(done < 0.34f ? 0 : done < 0.7f ? 1 : 2);
                                     break;
                                 }
@@ -1256,17 +1272,19 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
                         const ImU32 nightTint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
                         const ImU32 realmCol = pv ? C(w.kingdoms[pv->kingdom - 1].r, w.kingdoms[pv->kingdom - 1].g, w.kingdoms[pv->kingdom - 1].b) : nightTint;
                         const ImVec2 foot(c.x, c.y + z * 0.5f);
-                        if (z >= 8 && b != B_RUIN) px::ellipse(dl, {foot.x + z * 0.12f, foot.y - z * 0.04f}, {z * bs * (b == B_HALL || b == B_WONDER || b == B_TEMPLE ? 0.8f : 0.5f), z * bs * 0.14f}, IM_COL32(0, 0, 0, 52));
+                        if (z >= 8 && b != B_RUIN && b != B_RUBBLE && b != B_LAMP) px::ellipse(dl, {foot.x + z * 0.12f, foot.y - z * 0.04f}, {z * bs * (b == B_HALL || b == B_WONDER || b == B_TEMPLE ? 0.8f : 0.5f), z * bs * 0.14f}, IM_COL32(0, 0, 0, 52));
                         PixelBuildings& pb = PixelBuildings::instance();
                         pb.draw(dl, nm, foot, z * bs, nightTint, realmCol);
-                        if (const int lv = w.bldLevel(i); lv && z >= 8) // upgrade pips: one or two gold squares at the foot
-                            for (int k = 0; k < lv; ++k) px::dot(dl, foot.x - z * 0.5f + z * 0.12f + float(k) * z * 0.14f, foot.y - z * 0.08f, px::cell, z * 0.1f, IM_COL32(255, 214, 80, 255));
+                        if (const int lv = w.bldLevel(i); lv && z >= 8) // upgrade pips: a gold square per level at the foot, turning white-blue from the fourth (level 5 shows four)
+                            for (int k = 0; k < lv; ++k) px::dot(dl, foot.x - z * 0.5f + z * 0.12f + float(k) * z * 0.14f, foot.y - z * 0.08f, px::cell, z * 0.1f, lv >= 3 ? IM_COL32(190, 235, 255, 255) : IM_COL32(255, 214, 80, 255));
                         if (b == B_HALL && pv && pv->tier) // towns and cities raise stone towers beside the hall
-                            for (int side = pv->tier == 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f * bs * 0.6f, foot.y}, z * buildingScale(B_TOWER, "b_tower"), nightTint, realmCol);
-                        const bool litB = nightAmt > 0.3f && (b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f) || b == B_LAB || b == B_POWER || (isSky(b) && b != B_SAWMILL && b != B_QUARRY && b != B_GRANARY && b != B_GREENHOUSE && b != B_AQUEDUCT));
+                            for (int side = pv->tier >= 2 ? -1 : 1; side <= 1; side += 2) pb.draw(dl, "b_tower", {foot.x + side * z * 1.0f * bs * 0.6f, foot.y}, z * buildingScale(B_TOWER, "b_tower"), nightTint, realmCol);
+                        const bool litB = nightAmt > 0.3f && (b == B_LAMP || b == B_FOUNTAIN || b == B_HALL || b == B_TEMPLE || b == B_LIBRARY || b == B_BARRACKS || (b == B_HOUSE && n > 0.25f) || b == B_LAB || b == B_POWER || (isSky(b) && b != B_SAWMILL && b != B_QUARRY && b != B_GRANARY && b != B_GREENHOUSE && b != B_AQUEDUCT && b != B_SEEDVAULT));
                         if (litB) {
                             px::disc(dl, {c.x, foot.y - z * 0.25f}, z * 0.45f, IM_COL32(255, 200, 100, 22));
                         }
+                        if (b == B_LAMP && nightAmt > 0.15f && z >= 6) // a pool of lamplight on the street
+                            px::disc(dl, {c.x, foot.y - z * 0.45f}, z * (1.5f + 0.1f * std::sin(time * 3.f + n * 5.f)), IM_COL32(255, 205, 110, int(46 * std::min(1.f, nightAmt * 1.5f))));
                         if (b == B_BONFIRE || b == B_SPIRE || b == B_MONOLITH || b == B_WONDER || b == B_CIRCLE || b == B_FORGE) { // things that glow
                             const float pulse = 0.5f + 0.5f * std::sin(time * 2.f + n * 6.f);
                             const ImU32 gl = b == B_BONFIRE || b == B_FORGE ? IM_COL32(255, 170, 70, 0) : b == B_CIRCLE ? IM_COL32(170, 120, 255, 0) : b == B_WONDER ? IM_COL32(255, 220, 90, 0) : IM_COL32(120, 232, 255, 0);
@@ -1305,7 +1323,7 @@ void App::drawScenery(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float time, const fl
             const SceneAtlas& sc = SceneAtlas::instance();
             const ImU32 tint = IM_COL32(int(255 * nt[0]), int(255 * nt[1]), int(255 * nt[2]), 255);
             const int var = int(n * 4.f) & 3;
-            if (t == T_FOREST || (t == T_SWAMP && n < 0.4f) || (t == T_TUNDRA && n < 0.07f) || (t == T_GRASS && n < 0.03f && w.veg[i] > 120)) {
+            if (t == T_FOREST || (t == T_SWAMP && n < 0.4f) || (t == T_TUNDRA && n < 0.07f) || (t == T_GRASS && n < 0.03f && w.veg[i] > 120 && !plannedGround(w, i))) {
                 if (w.fire[i]) continue; // the flames are drawn by the map
                 const float sz = t == T_GRASS ? 0.5f : 1.f;
                 const ImU32 tc = t == T_SWAMP ? IM_COL32(int(250 * nt[0]), int(222 * nt[1]), int(196 * nt[2]), 255) : tint; // swamp trees are murkier
@@ -1501,9 +1519,9 @@ void App::drawFx(ImDrawList* dl) {
                 break;
             }
             case FX_CAST: { // the spell's name rises over the caster in its own colour
-                static const char* names[] = {"FIREBALL", "SHIELD", "CURSE", "HEAL", "LIGHTNING", "SILENCE", "TORNADO", "BLINK"};
-                static const ImU32 cols[] = {IM_COL32(255, 150, 60, 255), IM_COL32(150, 210, 255, 255), IM_COL32(190, 110, 230, 255), IM_COL32(120, 240, 150, 255), IM_COL32(255, 240, 120, 255), IM_COL32(220, 220, 235, 255), IM_COL32(170, 220, 240, 255), IM_COL32(170, 140, 255, 255)};
-                const int sp = std::clamp(int(e.f.r) - 100, 0, 7);
+                static const char* names[] = {"FIREBALL", "SHIELD", "CURSE", "HEAL", "LIGHTNING", "SILENCE", "TORNADO", "BLINK", "STARFALL"};
+                static const ImU32 cols[] = {IM_COL32(255, 150, 60, 255), IM_COL32(150, 210, 255, 255), IM_COL32(190, 110, 230, 255), IM_COL32(120, 240, 150, 255), IM_COL32(255, 240, 120, 255), IM_COL32(220, 220, 235, 255), IM_COL32(170, 220, 240, 255), IM_COL32(170, 140, 255, 255), IM_COL32(255, 200, 120, 255)};
+                const int sp = std::clamp(int(e.f.r) - 100, 0, 8);
                 const float rise = clamp01(a / 0.8f);
                 if (z >= 4) {
                     const ImVec2 sz = ImGui::CalcTextSize(names[sp]);
@@ -1554,6 +1572,12 @@ void App::drawFx(ImDrawList* dl) {
                 const float k = clamp01(a / 0.25f), s = std::max(4.f, z * 0.5f) * (0.5f + k);
                 const ImU32 col = IM_COL32(255, 240, 220, int(255 * (1 - k)));
                 px::line(dl, {p.x - s, p.y - s}, {p.x + s, p.y + s}, col, 2.f), px::line(dl, {p.x - s, p.y + s}, {p.x + s, p.y - s}, col, 2.f);
+                if (e.f.r >= 1.f && z >= 8) // flecks fly off a real blow: sparks and a few red drops, arcing outward and falling
+                    for (int f = 0; f < 5; ++f) {
+                        const float ang = float(f) * 1.27f + float(int(e.f.x * 13.f + e.f.y * 7.f)), t2 = clamp01(a / 0.45f), sp = z * (0.5f + 0.15f * float(f % 3));
+                        const ImVec2 q{p.x + std::cos(ang) * sp * t2, p.y - z * 0.3f + std::sin(ang) * sp * t2 * 0.6f + z * 0.9f * t2 * t2};
+                        dl->AddRectFilled({q.x - 1.5f, q.y - 1.5f}, {q.x + 1.5f, q.y + 1.5f}, f & 1 ? IM_COL32(255, 220, 120, int(255 * (1 - t2))) : IM_COL32(200, 40, 40, int(255 * (1 - t2))));
+                    }
                 static int numbersThisFrame = 0, numbersFrame = -1;
                 if (numbersFrame != ImGui::GetFrameCount()) numbersFrame = ImGui::GetFrameCount(), numbersThisFrame = 0;
                 if (e.f.r <= -1.f && z >= 6 && ++numbersThisFrame <= 8) { // a defensive move or a thrown bomb, in words
@@ -1742,7 +1766,10 @@ void App::drawWorld() {
             if (k.aquatic) dl->AddRectFilled({p.x - 1, p.y - 1}, {p.x + 1, p.y + 1}, C(k.r, k.g, k.b, 110)); // fish: faint, they are background life
             else if (c.kind == K_DRAGON) px::tri(dl, {p.x - 4, p.y + 3}, {p.x + 4, p.y + 3}, {p.x, p.y - 4}, C(k.r, k.g, k.b));
             else if (isMonster(c.kind)) px::ngon(dl, p, 3.f, C(k.r, k.g, k.b), 4);
-            else dl->AddRectFilled({p.x - 1.5f, p.y - 1.5f}, {p.x + 1.5f, p.y + 1.5f}, c.sail ? C(250, 250, 250) : col);
+            else if (isFolk(c.kind) && c.job == J_SOLDIER && !c.sail) { // a soldier: a bigger dark-backed dot, so armies read as columns and lines against the villagers
+                dl->AddRectFilled({p.x - 2.5f, p.y - 2.5f}, {p.x + 2.5f, p.y + 2.5f}, C(20, 16, 14, 230));
+                dl->AddRectFilled({p.x - 1.5f, p.y - 1.5f}, {p.x + 1.5f, p.y + 1.5f}, col);
+            } else dl->AddRectFilled({p.x - 1.5f, p.y - 1.5f}, {p.x + 1.5f, p.y + 1.5f}, c.sail ? C(250, 250, 250) : col);
             continue;
         }
         const bool folk = isFolk(c.kind);
@@ -1750,7 +1777,7 @@ void App::drawWorld() {
         const bool walking = std::hypot(c.tx - c.x, c.ty - c.y) > 0.1f && !c.frozen;
         const unsigned tool = folk && c.age >= k.adultAge && c.job == J_FOOD ? 1u : c.job == J_WOOD ? 2u : c.job == J_STONE ? 3u : 0u;
         unsigned flags = (crowd++ >= 2 ? CF_NOSHADOW : 0) | (folk && c.kills >= 15 ? CF_HERO : 0) | (folk && c.job == J_SOLDIER ? CF_SOLDIER : 0) | (realm && realm->king == c.id ? CF_KING : 0) |
-                         (zoom >= 8 ? unsigned(c.carry) << CF_CARRY_SHIFT : 0) | (walking ? CF_MOVING : 0) | (folk && zoom >= 8 ? tool << CF_TOOL_SHIFT : 0) | (folk && realm ? unsigned(realm->age & 3) << CF_TIER_SHIFT : 0u) | (folk ? unsigned(c.calling & 7) << CF_CALL_SHIFT : 0u);
+                         (zoom >= 8 ? unsigned(c.carry) << CF_CARRY_SHIFT : 0) | (walking ? CF_MOVING : 0) | (folk && zoom >= 8 ? tool << CF_TOOL_SHIFT : 0) | (folk && realm ? std::min(3u, unsigned(realm->age)) << CF_TIER_SHIFT : 0u) | (folk ? unsigned(c.calling & 7) << CF_CALL_SHIFT : 0u);
         const ImU32 trimRaw = realm ? IM_COL32(realm->r, realm->g, realm->b, 255) : c.kind == K_UNDEAD ? IM_COL32(70, 84, 70, 255) : IM_COL32(214, 214, 214, 255);
         ImU32 trim = nightMul(trimRaw);
         Anim::Out ao;
@@ -2206,6 +2233,7 @@ void App::drawUi() {
     const ImVec2 disp = io.DisplaySize;
     const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar;
+    const ImGuiWindowFlags scrolly = (fixed & ~ImGuiWindowFlags_NoScrollbar) | ImGuiWindowFlags_HorizontalScrollbar; // side panels: scroll down when tall and sideways when a line runs long
     const float pad = 10 * scale;
     const auto room = [] { return ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::GetItemRectMax().x; }; // width left on this row of the window, after the last item
     static float topBottom = 0; // where the top bar ended last frame (it takes a second row in a narrow window)
@@ -2504,7 +2532,8 @@ void App::drawUi() {
         const KindDef& k = w.kinds[c.kind];
         ImGui::SetNextWindowPos({disp.x - pad, sideY}, 0, {1, 0});
         ImGui::SetNextWindowSize({270 * scale, 0});
-        ImGui::Begin("inspect", nullptr, fixed);
+        ImGui::SetNextWindowSizeConstraints({0, 0}, {FLT_MAX, std::max(160.f, disp.y - sideY - pad)});
+        ImGui::Begin("inspect", nullptr, scrolly);
         const Kingdom* realm = w.kingdom(w.kingdomOf(c));
         { // a portrait: the same painted sprite, standing on a soft patch of its own colour
             const float ph = 84 * scale;
@@ -2601,6 +2630,9 @@ void App::drawUi() {
             ImGui::ProgressBar(c.lvl >= cap ? 1.f : clamp01(float(c.xp) / float(World::xpNeed(c.lvl))), {-1, 0}, lv);
             ImGui::SetItemTooltip("Kills, blows, books and holding office teach. Each level: +4%% health, +3%% damage, +1%% critical chance.");
         }
+        ImGui::Text("Stamina");
+        ImGui::ProgressBar(clamp01(c.stam / 100.f), {-1, 0}, c.stam < 25 ? "winded" : nullptr);
+        ImGui::SetItemTooltip("Blows and swimming spend it; rest, sleep and lemon groves restore it. Under a quarter it is slower and hits 30%% softer.");
         if (k.diet != D_NONE) {
             ImGui::Text("Fed");
             ImGui::ProgressBar(clamp01(c.food), {-1, 0});
@@ -2645,7 +2677,8 @@ void App::drawUi() {
     if (!selected && selectedBuilding >= 0 && w.bld[size_t(selectedBuilding)]) { // a building was clicked: its own panel
         ImGui::SetNextWindowPos({disp.x - pad, sideY}, 0, {1, 0});
         ImGui::SetNextWindowSize({300 * scale, 0});
-        ImGui::Begin("building", nullptr, fixed);
+        ImGui::SetNextWindowSizeConstraints({0, 0}, {FLT_MAX, std::max(160.f, disp.y - sideY - pad)});
+        ImGui::Begin("building", nullptr, scrolly);
         const int act = drawBuildingPanel(w, selectedBuilding, scale);
         sideY += ImGui::GetWindowHeight() + pad;
         ImGui::End();
@@ -2656,12 +2689,13 @@ void App::drawUi() {
         const Kingdom& k = w.kingdoms[v->kingdom - 1];
         ImGui::SetNextWindowPos({disp.x - pad, sideY}, 0, {1, 0});
         ImGui::SetNextWindowSize({270 * scale, 0});
-        ImGui::Begin("village", nullptr, fixed);
+        ImGui::SetNextWindowSizeConstraints({0, 0}, {FLT_MAX, std::max(160.f, disp.y - sideY - pad)});
+        ImGui::Begin("village", nullptr, scrolly);
         ImGui::PushFont(bold);
         ImGui::Text("%s", v->name.c_str());
         ImGui::PopFont();
         ImGui::TextColored(ImVec4(k.r / 255.f, k.g / 255.f, k.b / 255.f, 1), "%s", k.name.c_str());
-        static const char* tiers[] = {"village", "town", "city"};
+        static const char* tiers[] = {"village", "town", "city", "metropolis", "world city"};
         ImGui::TextDisabled("%s %s, founded year %lld", kKinds[v->kind].name, tiers[v->tier], (long long)(v->founded / YEAR) + 1);
         ImGui::Separator();
         ImGui::Text("People %d  (%d adults)", v->pop, v->adults);
@@ -2728,7 +2762,7 @@ void App::drawUi() {
         ImGui::SetNextWindowPos({disp.x - pad, sideY}, 0, {1, 0});
         ImGui::SetNextWindowSize({270 * scale, 0});
         ImGui::SetNextWindowSizeConstraints({0, 0}, {FLT_MAX, std::max(120.f, disp.y - sideY - 210 * scale)});
-        ImGui::Begin("realms", nullptr, fixed & ~ImGuiWindowFlags_NoScrollbar);
+        ImGui::Begin("realms", nullptr, scrolly);
         ImGui::TextDisabled(ICON_FLAG "  REALMS");
         ImGui::SameLine();
         if (ImGui::SmallButton(ICON_SITEMAP " Relations")) showRelations = !showRelations;
@@ -2751,8 +2785,8 @@ void App::drawUi() {
             ImGui::TextDisabled("      \"%s\"", kRealmMottos[w.realmMotto(k)].name);
             ImGui::SetItemTooltip("%s", kRealmMottos[w.realmMotto(k)].help);
             ImGui::TextDisabled("      " ICON_FLAG "  Town plan: %s", kPlanNames[planOf(k) % PLANS]);
-            ImGui::TextDisabled("      " ICON_COG "  Technology: %s", kTechNames[std::min<int>(k.tech, 4)]), ImGui::TextDisabled("      " ICON_MAGIC "  Sorcery: %s", kArcanaNames[std::min<int>(k.arcana, 4)]);
-            if (k.alien || k.alienPts > 0) ImGui::TextDisabled("      " ICON_ROCKET "  Alien tech: %s", kAlienNames[std::min<int>(k.alien, 4)]);
+            ImGui::TextDisabled("      " ICON_COG "  Technology: %s", kTechNames[std::min<int>(k.tech, 5)]), ImGui::TextDisabled("      " ICON_MAGIC "  Sorcery: %s", kArcanaNames[std::min<int>(k.arcana, 5)]);
+            if (k.alien || k.alienPts > 0) ImGui::TextDisabled("      " ICON_ROCKET "  Alien tech: %s", kAlienNames[std::min<int>(k.alien, 5)]);
             for (int cb = 0; cb < CUSTOMS; ++cb)
                 if (k.customs >> cb & 1) ImGui::TextDisabled("      " ICON_FLAG "  %s", traitInfo(TS_REALM, cb).name), ImGui::SetItemTooltip("%s", traitInfo(TS_REALM, cb).help);
             if (k.king) {
@@ -2787,7 +2821,7 @@ void App::drawUi() {
         const float histReserve = panelHistory && !w.log.empty() ? (2 + histLines * 2) * ImGui::GetTextLineHeightWithSpacing() + 2 * pad : pad;
         ImGui::SetNextWindowSizeConstraints({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0}, {mw + 2 * ImGui::GetStyle().WindowPadding.x, std::max(200.f * scale, disp.y - topY - histReserve)});
         ImGui::SetNextWindowSize({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0});
-        ImGui::Begin("minimap", nullptr, fixed & ~ImGuiWindowFlags_NoScrollbar); // the list scrolls when the window is short
+        ImGui::Begin("minimap", nullptr, scrolly); // the list scrolls when the window is short
         const ImVec2 a = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("##map", {mw, mh});
         if (ImGui::IsItemActive()) camX = (io.MousePos.x - a.x) / mw * w.W, camY = (io.MousePos.y - a.y) / mh * w.H, follow = false;
@@ -2847,7 +2881,8 @@ void App::drawUi() {
         if (Kingdom* k = w.kingdom(selectedKingdom)) {
             ImGui::SetNextWindowPos({pad, leftY});
             ImGui::SetNextWindowSize({mw + 2 * ImGui::GetStyle().WindowPadding.x, 0});
-            ImGui::Begin("realm", nullptr, fixed);
+            ImGui::SetNextWindowSizeConstraints({0, 0}, {FLT_MAX, std::max(160.f, disp.y - leftY - pad)});
+            ImGui::Begin("realm", nullptr, scrolly);
             if (nameFor != k->id) nameFor = k->id, std::snprintf(nameBuf, sizeof nameBuf, "%s", k->name.c_str());
             { const ImVec2 bp = ImGui::GetCursorScreenPos(); drawBanner(ImGui::GetWindowDrawList(), bp, 2.6f * scale, *k); ImGui::Dummy({0, 38 * scale}); ImGui::SetItemTooltip("This realm's banner."); }
             float col[3] = {k->r / 255.f, k->g / 255.f, k->b / 255.f};
@@ -2865,8 +2900,8 @@ void App::drawUi() {
             ImGui::TextDisabled(ICON_FLAG "  Town plan: %s", kPlanNames[planOf(*k) % PLANS]);
             if (k->royal && k->royal <= w.families.size()) ImGui::TextDisabled(ICON_TROPHY "  Royal house: %s%s", w.families[k->royal - 1].name.c_str(), k->heir ? ("  (heir " + w.nameFor(k->heir, k->kind) + ")").c_str() : "");
             if (const uint16_t rc = w.realmCulture(k->id)) ImGui::TextDisabled(ICON_USERS "  %s culture", w.cultures[rc - 1].name.c_str());
-            ImGui::TextDisabled(ICON_COG "  Technology: %s  (%.0f)", kTechNames[std::min<int>(k->tech, 4)], k->techPts), ImGui::TextDisabled(ICON_MAGIC "  Sorcery: %s  (%.0f)", kArcanaNames[std::min<int>(k->arcana, 4)], k->arcPts);
-            ImGui::TextDisabled(ICON_ROCKET "  Alien tech: %s  (%.0f)", kAlienNames[std::min<int>(k->alien, 4)], k->alienPts), ImGui::SetItemTooltip("Salvaged from crashed UFOs. Villages near a wreck strip it for points (a laboratory and power plant speed it up); the top two tiers also need technology.");
+            ImGui::TextDisabled(ICON_COG "  Technology: %s  (%.0f)", kTechNames[std::min<int>(k->tech, 5)], k->techPts), ImGui::TextDisabled(ICON_MAGIC "  Sorcery: %s  (%.0f)", kArcanaNames[std::min<int>(k->arcana, 5)], k->arcPts);
+            ImGui::TextDisabled(ICON_ROCKET "  Alien tech: %s  (%.0f)", kAlienNames[std::min<int>(k->alien, 5)], k->alienPts), ImGui::SetItemTooltip("Salvaged from crashed UFOs. Villages near a wreck strip it for points (a laboratory and power plant speed it up); the top two tiers also need technology.");
             ImGui::TextDisabled("Leans toward %s", k->focus == 1 ? "technology" : k->focus == 2 ? "sorcery" : "neither: balanced");
             for (int cb = 0; cb < CUSTOMS; ++cb)
                 if (k->customs >> cb & 1) ImGui::TextDisabled(ICON_FLAG "  %s", traitInfo(TS_REALM, cb).name), ImGui::SetItemTooltip("%s", traitInfo(TS_REALM, cb).help);
@@ -2892,23 +2927,23 @@ void App::drawUi() {
             drawRealmHistoryW1(w, *k);
             if (k->overlord) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.4f, 1), "Pays tribute to %s", w.kingdoms[k->overlord - 1].name.c_str());
             {
-                int army = 0, vil[3] = {0, 0, 0};
+                int army = 0, vil[5] = {0, 0, 0, 0, 0};
                 float food = 0, wood = 0, stone = 0;
                 for (const Village& v : w.villages)
                     if (v.alive && !v.planned && v.kingdom == k->id) ++vil[v.tier], food += v.food, wood += v.wood, stone += v.stone;
                 for (const Creature& c : w.cr)
                     if (!c.dead && c.job == J_SOLDIER && isFolk(c.kind) && w.kingdomOf(c) == k->id) ++army;
-                ImGui::TextDisabled("%d cit%s, %d town%s, %d village%s", vil[2], vil[2] == 1 ? "y" : "ies", vil[1], vil[1] == 1 ? "" : "s", vil[0], vil[0] == 1 ? "" : "s");
+                ImGui::TextDisabled("%d cit%s (%d metropolis, %d world), %d town%s, %d village%s", vil[2] + vil[3] + vil[4], vil[2] + vil[3] + vil[4] == 1 ? "y" : "ies", vil[3], vil[4], vil[1], vil[1] == 1 ? "" : "s", vil[0], vil[0] == 1 ? "" : "s");
                 ImGui::Text(ICON_BOMB "  Army %d", army);
                 ImGui::SameLine(0, 14 * scale);
                 ImGui::TextDisabled("food %.0f  wood %.0f  stone %.0f", food, wood, stone);
             }
             ImGui::Separator();
-            ImGui::BeginChild("villages", {0, 132 * scale});
+            ImGui::BeginChild("villages", {0, 132 * scale}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             for (const Village& v : w.villages) {
                 if (!v.alive || v.planned || v.kingdom != k->id) continue;
                 char line[96];
-                std::snprintf(line, sizeof line, "%s  %s  %d", v.tier == 2 ? ICON_STAR : v.tier == 1 ? ICON_FLAG : " ", v.name.c_str(), v.pop);
+                std::snprintf(line, sizeof line, "%s  %s  %d", v.tier >= 2 ? ICON_STAR : v.tier == 1 ? ICON_FLAG : " ", v.name.c_str(), v.pop);
                 ImGui::PushID(v.id);
                 if (ImGui::Selectable(line, selectedVillage == v.id)) selectedVillage = v.id, selected = 0, follow = false, camX = v.x, camY = v.y;
                 ImGui::PopID();
@@ -2924,7 +2959,7 @@ void App::drawUi() {
     if (showTree) { // ancestors above, descendants below; click a living relative to go to them
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.4f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({360 * scale, 420 * scale}, ImGuiCond_Appearing);
-        if (ImGui::Begin(ICON_LIST "  Family tree", &showTree, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        if (ImGui::Begin(ICON_LIST "  Family tree", &showTree, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) {
             const Creature* root = nullptr;
             for (const Creature& c : w.cr)
                 if (c.id == treeId) root = &c;
@@ -2977,7 +3012,7 @@ void App::drawUi() {
     if (showPlots) { // the schemes of the realms' rulers, with progress
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.4f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({520 * scale, 360 * scale}, ImGuiCond_Appearing);
-        if (ImGui::Begin(ICON_SITEMAP "  Plots", &showPlots, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        if (ImGui::Begin(ICON_SITEMAP "  Plots", &showPlots, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) {
             if (!(w.rules.plots && w.rules.diplomacy)) ImGui::TextWrapped("Turn on the Plots and Diplomacy laws (L) and realms will scheme: alliances, wars and peace talks take years to ripen.");
             if (w.plots.empty()) ImGui::TextDisabled("No schemes afoot.");
             static const char* iconOf[PL_COUNT] = {"i_plot_alliance", "i_plot_war", "i_plot_peace", "i_plot_war", "i_plot_rebel", "i_plot_culture", "i_plot_divide", "i_plot_lang", "i_plot_book", "i_plot_pact"};
@@ -3015,7 +3050,7 @@ void App::drawUi() {
     if (showFleet) { // every boat: where it is going, how hurt it is; click a row to fly there
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({760 * scale, 420 * scale}, ImGuiCond_Appearing);
-        if (ImGui::Begin(ICON_GLOBE "  Fleet", &showFleet, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        if (ImGui::Begin(ICON_GLOBE "  Fleet", &showFleet, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) {
             float fx = 0, fy = 0;
             if (fleetTable(w, scale, fx, fy)) camX = fx, camY = fy, follow = false;
         }
@@ -3029,7 +3064,7 @@ void App::drawUi() {
     if (showRoster) { // every person with their skills and kit: sort by any column, click a row to go there
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({980 * scale, 560 * scale}, ImGuiCond_Appearing);
-        if (ImGui::Begin(ICON_CROSSHAIRS "  Roster", &showRoster, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        if (ImGui::Begin(ICON_CROSSHAIRS "  Roster", &showRoster, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) {
             std::vector<const char*> names = {"All realms"};
             std::vector<uint16_t> ids = {0};
             for (const Kingdom& k : w.kingdoms)
@@ -3042,7 +3077,7 @@ void App::drawUi() {
             for (const Creature& c : w.cr)
                 if (!c.dead && isFolk(c.kind) && c.age >= w.kinds[c.kind].adultAge && (ids[size_t(rosterRealm)] == 0 || w.kingdomOf(const_cast<Creature&>(c)) == ids[size_t(rosterRealm)])) rows.push_back({&c});
             ImGui::SameLine(), ImGui::TextDisabled("%zu adults", rows.size());
-            if (ImGui::BeginTable("roster", 12, ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit)) {
+            if (ImGui::BeginTable("roster", 12, ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit)) {
                 ImGui::TableSetupScrollFreeze(0, 1);
                 ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_NoSort, 120 * scale);
                 ImGui::TableSetupColumn("People", ImGuiTableColumnFlags_NoSort, 90 * scale);
@@ -3106,7 +3141,7 @@ void App::drawUi() {
         ImGui::SetNextWindowSize({640 * scale, 520 * scale}, ImGuiCond_Appearing);
         int found = 0;
         for (int k = 0; k < K_COUNT; ++k) found += int(w.seenKinds >> k & 1);
-        if (ImGui::Begin((std::string(ICON_LIST "  Bestiary  ") + std::to_string(found) + "/" + std::to_string(int(K_COUNT))).c_str(), &showBestiary, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        if (ImGui::Begin((std::string(ICON_LIST "  Bestiary  ") + std::to_string(found) + "/" + std::to_string(int(K_COUNT))).c_str(), &showBestiary, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) {
             const float cw = 140 * scale, ch = 128 * scale;
             const int cols = std::max(1, int(ImGui::GetContentRegionAvail().x / (cw + 8 * scale)));
             for (int kind = 0; kind < K_COUNT; ++kind) {
@@ -3198,7 +3233,7 @@ void App::drawUi() {
     if (showChronicle) {
         ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({560 * scale, disp.y * 0.6f}, ImGuiCond_Appearing);
-        if (ImGui::Begin(ICON_HISTORY "  Chronicle", &showChronicle, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        if (ImGui::Begin(ICON_HISTORY "  Chronicle", &showChronicle, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) {
             for (int c = 0; c < LC_COUNT; ++c) { // which kinds of news to show (the pop-up headlines follow the same choice)
                 bool on = chronMask >> c & 1;
                 if (c) ImGui::SameLine();
@@ -3290,7 +3325,7 @@ void App::drawRelations() {
     ImGui::SetNextWindowPos({disp.x - 300 * scale, 90 * scale}, ImGuiCond_Appearing, {1, 0});
     ImGui::SetNextWindowSize({340 * scale, 380 * scale}, ImGuiCond_Appearing);
     bool open = true;
-    ImGui::Begin("Relations", &open, ImGuiWindowFlags_NoSavedSettings);
+    ImGui::Begin("Relations", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar);
     if (ks.size() < 2) ImGui::TextDisabled("Two realms are needed.");
     const ImVec2 o = ImGui::GetCursorScreenPos(), sz = ImGui::GetContentRegionAvail();
     const ImVec2 c(o.x + sz.x * 0.5f, o.y + sz.y * 0.5f);
@@ -3322,7 +3357,7 @@ void App::drawLaws() {
     ImGui::SetNextWindowSize({640 * scale, 600 * scale}, ImGuiCond_Appearing);
     ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.46f}, ImGuiCond_Appearing, {0.5f, 0.5f});
     bool open = true;
-    ImGui::Begin(ICON_BALANCE "  World laws", &open, ImGuiWindowFlags_NoSavedSettings);
+    ImGui::Begin(ICON_BALANCE "  World laws", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar);
     int on = 0;
     for (int i = 0; i < kLawCount; ++i) on += w.rules.*(kLaws[i].flag);
     ImGui::TextDisabled("%d of %d laws on. Changes apply at once and are saved with the world.", on, kLawCount);
@@ -3335,7 +3370,7 @@ void App::drawLaws() {
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##lawfilter", "Filter laws...", lawFilter, sizeof lawFilter);
     ImGui::Separator();
-    ImGui::BeginChild("lawlist", {0, 0});
+    ImGui::BeginChild("lawlist", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
     // The two laws with a number: how many people the world may hold, and how Gaia treats disasters.
     ImGui::TextDisabled("WORLD SIZE AND GAIA");
     bool capped = w.rules.maxPeople > 0;
@@ -3388,10 +3423,10 @@ void App::drawAffairs() {
     ImGui::SetNextWindowSize({620 * scale, 460 * scale}, ImGuiCond_Appearing);
     ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.45f}, ImGuiCond_Appearing, {0.5f, 0.5f});
     bool open = true;
-    ImGui::Begin(ICON_FLAG "  Wars, clans and faiths", &open, ImGuiWindowFlags_NoSavedSettings);
+    ImGui::Begin(ICON_FLAG "  Wars, clans and faiths", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar);
     if (ImGui::BeginTabBar("##affairs")) {
         if (ImGui::BeginTabItem("Wars")) {
-            ImGui::BeginChild("wars");
+            ImGui::BeginChild("wars", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             if (w.wars.empty()) ImGui::TextDisabled("No wars yet.");
             else {
                 int tally[3] = {0, 0, 0}, raging = 0;
@@ -3419,7 +3454,7 @@ void App::drawAffairs() {
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Clans")) {
-            ImGui::BeginChild("clans");
+            ImGui::BeginChild("clans", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             int shown = 0;
             for (const Family& f : w.families)
                 if (f.members >= 4) {
@@ -3436,7 +3471,7 @@ void App::drawAffairs() {
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Faiths")) {
-            ImGui::BeginChild("faiths");
+            ImGui::BeginChild("faiths", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             for (const Religion& r : w.religions)
                 if (r.followers > 0) {
                     ImGui::Text(ICON_STAR "  %s", r.name.c_str());
@@ -3448,7 +3483,7 @@ void App::drawAffairs() {
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Libraries")) {
-            ImGui::BeginChild("libs");
+            ImGui::BeginChild("libs", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             int total = 0;
             for (const Village& v : w.villages)
                 if (v.alive && v.books > 0) {

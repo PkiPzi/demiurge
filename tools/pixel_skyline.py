@@ -332,6 +332,114 @@ for x0 in (4, 14, 24):
 c.rect(28, 5, 31, 23, 'x'); c.rect(28, 5, 28, 23, 'w')
 put('aqueduct', c)
 
+# ============================ the level-four and level-five works (Skyline.cpp): one capstone for each branch ============================
+
+# --- fusion reactor (technology 5): a white containment sphere ringed with coils, a plasma core, cooling stacks and a mast; frame two burns brighter ----
+def fusion(glow):
+    c = Cv(30, 32)
+    c.rect(0, 28, 29, 31, 'h'); c.rect(0, 28, 29, 28, 'g'); c.rect(2, 30, 27, 31, 'e')
+    c.rect(1, 6, 4, 27, 'j'); c.rect(1, 6, 1, 27, 'W'); c.rect(4, 6, 4, 27, 'g'); c.rect(0, 4, 5, 5, 'h'); c.rect(1, 3, 4, 3, 'e')   # a cooling stack
+    c.rect(25, 10, 28, 27, 'j'); c.rect(25, 10, 25, 27, 'W'); c.rect(28, 10, 28, 27, 'g'); c.rect(24, 8, 29, 9, 'h')
+    for y in range(12, 27, 4): c.rect(1, y, 4, y, 'h'); c.rect(25, y + 2, 28, y + 2, 'h')
+    c.disc(14.5, 17, 11, 'h'); c.disc(14.5, 17, 10, 'g'); c.disc(13.5, 15.5, 7, 'j')
+    c.rect(3, 26, 26, 27, 'g')
+    c.rect(3, 16, 26, 17, 'h'); c.rect(3, 16, 26, 16, 'e')                                  # the equatorial coil
+    for x in range(5, 25, 4): c.rect(x, 15, x + 1, 18, 'y'); c.p(x, 15, 'F')
+    c.disc(14.5, 17, 5.5, 'e'); c.disc(14.5, 17, 4.5, 'Z'); c.disc(14.5, 17, 3, 'z'); c.disc(14.5, 17, 1.6, 'W')
+    if glow:
+        c.disc(14.5, 17, 4.5, 'z'); c.disc(14.5, 17, 3, 'W'); c.disc(14.5, 17, 1.3, 'F')
+        for x, y in ((9, 11), (20, 12), (8, 22), (21, 23), (14, 8)): c.p(x, y, 'z')
+        c.p(7, 17, 'z'); c.p(22, 17, 'z')
+    c.rect(14, 0, 14, 6, 'h'); c.rect(13, 0, 15, 0, 'e'); c.p(14, 0, 'r' if glow else 'f')
+    c.rect(11, 6, 18, 7, 'h'); c.rect(11, 6, 18, 6, 'g')
+    c.rect(11, 24, 18, 27, 'd'); c.rect(12, 25, 17, 27, 'k'); c.rect(14, 25, 15, 27, 'e')
+    return c
+put('fusion', fusion(False)); put('fusion_1', fusion(True))
+
+# --- ley obelisk (sorcery 4): a tall dark monolith carved with glowing runes and a hovering shard; frame two pulses the runes -----------------------
+def obelisk(glow):
+    c = Cv(14, 46)
+    c.rect(0, 42, 13, 45, 'e'); c.rect(0, 42, 13, 42, 'h'); c.rect(2, 40, 11, 41, 'h'); c.rect(2, 40, 11, 40, 'g')
+    for y in range(12, 40):
+        w = 3 + (y - 12) // 9
+        c.rect(7 - w, y, 6 + w, y, 'e'); c.p(7 - w, y, 'h'); c.p(6 + w, y, 'd')
+    c.rect(4, 8, 9, 11, 'e'); c.rect(5, 6, 8, 7, 'h'); c.rect(6, 5, 7, 5, 'h')
+    run = 'W' if glow else 'z'
+    for y, x in ((14, 6), (19, 7), (24, 6), (29, 7), (34, 6)):
+        c.p(x, y, run); c.p(x + 1 if x == 6 else x - 1, y + 1, run); c.p(x, y + 2, 'Z' if not glow else 'z')
+    if glow: c.line(7, 12, 7, 38, 'z')
+    c.p(7, 3, 'p'); c.rect(6, 1, 7, 2, 'z' if not glow else 'W'); c.p(7, 0, 'W'); c.p(5, 2, 'p'); c.p(8, 2, 'p')
+    if glow:
+        c.p(3, 1, 'z'); c.p(10, 3, 'z'); c.p(4, 5, 'p'); c.p(9, 0, 'p')
+    return c
+put('leyobelisk', obelisk(False)); put('leyobelisk_1', obelisk(True))
+
+# --- astral gate (sorcery 5): a great stone ring on two plinths holding a swirling violet portal; frame two spins the stars -------------------------
+def gate(glow):
+    c = Cv(32, 36)
+    c.rect(2, 30, 29, 35, 'e'); c.rect(2, 30, 29, 30, 'h'); c.rect(4, 33, 27, 35, 'd')
+    c.rect(0, 22, 6, 33, 'g'); c.rect(0, 22, 0, 33, 'j'); c.rect(6, 22, 6, 33, 'h'); c.rect(25, 22, 31, 33, 'g'); c.rect(25, 22, 25, 33, 'j'); c.rect(31, 22, 31, 33, 'h')
+    c.rect(1, 20, 5, 21, 'h'); c.rect(26, 20, 30, 21, 'h')
+    c.disc(15.5, 15, 15, 'h'); c.disc(15.5, 15, 14, 'g'); c.disc(14.5, 14, 11, 'j')
+    c.disc(15.5, 15, 10, 'e'); c.disc(15.5, 15, 9, 'P'); c.disc(15.5, 15, 6.5, 'p'); c.disc(15.5, 15, 4, 'z'); c.disc(15.5, 15, 2, 'W')
+    for a in range(0, 360, 45):
+        import math
+        r = 12.5; x = round(15.5 + r * math.cos(math.radians(a))); y = round(15 + r * math.sin(math.radians(a)))
+        c.p(x, y, 'y'); c.p(x + 1, y, 'F')
+    for k, (x, y) in enumerate(((9, 9), (21, 10), (8, 19), (22, 20), (15, 6), (15, 24))):
+        if glow: x, y = 31 - x, y
+        c.p(x, y, 'W' if (k + glow) % 2 else 'z')
+    if glow: c.disc(15.5, 15, 3, 'W'); c.disc(15.5, 15, 1.2, 'F')
+    c.rect(10, 28, 21, 31, 'e'); c.rect(11, 29, 20, 31, 'd')
+    return c
+put('astralgate', gate(False)); put('astralgate_1', gate(True))
+
+# --- mothership dock (alien 5): a steel landing deck under a hovering saucer; frame two drops the tractor beam ---------------------------------------
+def mother(beam):
+    c = Cv(38, 36)
+    c.rect(2, 30, 35, 35, 'h'); c.rect(2, 30, 35, 30, 'g'); c.rect(4, 33, 33, 35, 'e'); c.rect(15, 31, 22, 32, 'z' if beam else 'Z')
+    for x in (3, 33): c.rect(x, 12, x + 1, 29, 'g'); c.rect(x, 12, x, 29, 'j'); c.rect(x - 1, 10, x + 2, 11, 'h'); c.p(x, 8, 'r'); c.rect(x, 9, x, 9, 'h')
+    if beam:
+        for y in range(15, 30):
+            w = 3 + (y - 15) // 3
+            c.rect(18 - w // 2, y, 18 + w // 2 + 1, y, 'z' if y % 2 else 'i')
+        c.rect(14, 29, 23, 29, 'W')
+    c.rect(11, 8, 26, 9, 'h'); c.rect(8, 10, 29, 12, 'g'); c.rect(8, 10, 29, 10, 'j'); c.rect(6, 12, 31, 14, 'h'); c.rect(8, 15, 29, 15, 'e')
+    c.rect(13, 3, 24, 7, 'Z'); c.rect(14, 2, 23, 3, 'z'); c.rect(15, 3, 16, 5, 'W'); c.rect(13, 6, 24, 7, 'Z')
+    c.rect(11, 8, 26, 8, 'j')
+    for x in range(9, 30, 4): c.p(x, 13, 'F' if (x // 4 + beam) % 2 else 'y')
+    c.rect(18, 15, 19, 15, 'z' if beam else 'e')
+    return c
+put('mothership', mother(False)); put('mothership_1', mother(True))
+
+# --- seed vault (farming 5): a bunker dug into a green mound, a dark steel door, a glowing sprout window and a sign of grain ------------------------
+c = Cv(26, 20)
+c.disc(13, 19, 12.5, 'V'); c.disc(13, 19, 11.5, 'v'); c.rect(0, 19, 25, 19, 'V')
+c.rect(4, 8, 21, 19, 'g'); c.rect(4, 8, 4, 19, 'j'); c.rect(21, 8, 21, 19, 'h'); c.rect(3, 7, 22, 8, 'h'); c.rect(3, 7, 22, 7, 'j')
+c.rect(9, 11, 16, 19, 'd'); c.rect(10, 12, 15, 19, 'e'); c.rect(12, 12, 13, 19, 'h'); c.rect(11, 15, 14, 15, 'y')
+c.rect(5, 10, 7, 12, 'Z'); c.rect(5, 10, 7, 10, 'z'); c.p(6, 11, 'W'); c.rect(18, 10, 20, 12, 'Z'); c.p(19, 11, 'W')
+for x in (5, 8, 11, 14, 17, 20): c.p(x, 6, 'v'); c.p(x + 1, 5, 'V')
+c.rect(12, 3, 13, 6, 'y'); c.rect(11, 2, 14, 3, 'F'); c.p(12, 1, 'y'); c.p(13, 1, 'y')
+put('seedvault', c)
+
+# --- palace (village tier 4): twin domed towers around a golden dome, a columned front and wide steps, realm pennants flying ---------------------------
+c = Cv(44, 44)
+c.rect(0, 41, 43, 43, 'g'); c.rect(2, 39, 41, 40, 'j'); c.rect(5, 37, 38, 38, 'g')
+c.rect(12, 20, 31, 36, 's'); c.rect(12, 20, 12, 36, 'w'); c.rect(31, 20, 31, 36, 'S')
+for xs in (1, 33):
+    c.rect(xs, 14, xs + 9, 36, 's'); c.rect(xs, 14, xs, 36, 'w'); c.rect(xs + 9, 14, xs + 9, 36, 'S')
+    c.rect(xs - 1, 12, xs + 10, 13, 'S'); c.rect(xs + 1, 8, xs + 8, 11, 'y'); c.rect(xs + 2, 5, xs + 7, 7, 'y'); c.rect(xs + 3, 3, xs + 6, 4, 'F'); c.rect(xs + 4, 1, xs + 5, 2, 'Y')
+    c.rect(xs + 4, 0, xs + 4, 0, 'M'); c.rect(xs + 5, 0, xs + 7, 0, 'M')
+    for y in (18, 25, 31): c.rect(xs + 3, y, xs + 6, y + 3, 'p'); c.rect(xs + 4, y, xs + 5, y + 1, 'z')
+c.rect(11, 18, 32, 19, 'S'); c.rect(14, 15, 29, 17, 'S'); c.rect(16, 13, 27, 14, 'S')
+c.disc(21.5, 12, 7, 'Y'); c.disc(21.5, 12, 6, 'y'); c.disc(20, 10.5, 3.5, 'F'); c.rect(14, 12, 29, 20, 's'); c.rect(14, 12, 14, 20, 'w')
+c.rect(21, 0, 22, 5, 'Y'); c.rect(20, 1, 23, 1, 'y'); c.rect(22, 0, 26, 2, 'M'); c.rect(22, 0, 26, 0, 'n')
+for x in range(13, 31, 3): c.rect(x, 22, x + 1, 36, 'j'); c.rect(x, 22, x, 36, 'W'); c.rect(x, 21, x + 1, 21, 'S')
+c.rect(19, 28, 24, 36, 'd'); c.rect(20, 29, 23, 36, 'c'); c.rect(21, 29, 22, 36, 'o'); c.rect(18, 27, 25, 27, 'y')
+for x in (14, 28): c.rect(x, 25, x + 1, 27, 'z')
+c.rect(0, 41, 43, 41, 'h')
+put('palace', c)
+
 # --- scaffolds: the site of a building going up, three stages (poles and a foundation, a frame with the first walls, nearly done); small and tall --------
 def scaffold(h, stage):
     c = Cv(20, h)

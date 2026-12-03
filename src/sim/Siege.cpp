@@ -9,14 +9,14 @@
 
 namespace dm {
 
-const char* const kEngineNames[EN_COUNT] = {"Battering ram", "Catapult", "Siege tower"};
+const char* const kEngineNames[EN_COUNT] = {"Battering ram", "Catapult", "Siege tower", "Tank"};
 
-static const float kEngineHp[EN_COUNT] = {140.f, 80.f, 180.f};
+const float kEngineHp[EN_COUNT] = {140.f, 80.f, 180.f, 320.f};
 
 bool World::spawnEngine(Village& from, const Village& to, uint8_t type) {
     if (engines.size() >= 96) return false;
     Engine e;
-    e.id = nextEngine++, e.from = from.id, e.to = to.id, e.type = type, e.hp = kEngineHp[type];
+    e.id = nextEngine++, e.from = from.id, e.to = to.id, e.type = type, e.hp = kEngineHp[type] * (type == EN_TANK && kingdoms[from.kingdom - 1].tech >= 5 ? 1.4f : 1.f);
     e.x = float(from.x) + 0.5f + (float(rng.below(5)) - 2.f) * 0.5f, e.y = float(from.y) + 0.5f + (float(rng.below(5)) - 2.f) * 0.5f;
     e.face = to.x >= from.x ? 1 : -1;
     engines.push_back(e);
@@ -26,7 +26,7 @@ bool World::spawnEngine(Village& from, const Village& to, uint8_t type) {
 int World::engineForce(const Village& v, uint16_t realm) const {
     int f = 0;
     for (const Engine& e : engines)
-        if (e.to == v.id && e.from <= villages.size() && villages[e.from - 1].kingdom == realm && std::hypot(e.x - float(v.x), e.y - float(v.y)) <= 7.f) f += e.type == EN_TOWER ? 6 : e.type == EN_RAM ? 3 : 2;
+        if (e.to == v.id && e.from <= villages.size() && villages[e.from - 1].kingdom == realm && std::hypot(e.x - float(v.x), e.y - float(v.y)) <= 7.f) f += engineWeight(e.type);
     return f;
 }
 
@@ -42,7 +42,9 @@ void World::engineStep() {
                 if (e.from == v.id && e.to == t->id) ++mine, ++haveType[e.type];
             for (const Engine& e : engines) ofRealm += e.from <= villages.size() && villages[e.from - 1].kingdom == v.kingdom;
             if (mine >= 1 + v.tier || ofRealm >= 8) continue;
-            const uint8_t type = !haveType[EN_RAM] ? EN_RAM : !haveType[EN_CATAPULT] ? EN_CATAPULT : !haveType[EN_TOWER] ? EN_TOWER : uint8_t(rng.below(EN_COUNT));
+            const bool armoured = k.tech >= 2; // technology realms field tanks first: they are what the host fights beside
+            uint8_t type = armoured && !haveType[EN_TANK] ? EN_TANK : !haveType[EN_RAM] ? EN_RAM : !haveType[EN_CATAPULT] ? EN_CATAPULT : !haveType[EN_TOWER] ? EN_TOWER : uint8_t(rng.below(EN_COUNT));
+            if (type == EN_TANK && !armoured) type = EN_RAM;
             if (!spawnEngine(v, *t, type)) continue;
             v.wood -= 70.f, v.stone -= 50.f;
             if (mine == 0 && rng.chance(0.6f)) addLog(v.name + " rolled out siege engines against " + t->name, float(v.x), float(v.y));
@@ -56,11 +58,17 @@ void World::engineStep() {
             continue;
         }
         const float tx = float(to->x) + 0.5f, ty = float(to->y) + 0.5f, dx = tx - e.x, dy = ty - e.y, d = std::hypot(dx, dy);
-        const float stop = e.type == EN_CATAPULT ? 8.f : e.type == EN_TOWER ? 2.2f : 1.6f;
-        const float sp = e.type == EN_RAM ? 0.06f : e.type == EN_CATAPULT ? 0.05f : 0.04f;
+        const float stop = e.type == EN_TANK ? 5.f : e.type == EN_CATAPULT ? 8.f : e.type == EN_TOWER ? 2.2f : 1.6f;
+        const float sp = e.type == EN_TANK ? 0.08f : e.type == EN_RAM ? 0.06f : e.type == EN_CATAPULT ? 0.05f : 0.04f;
         const int ahead = in(int(e.x + dx / std::max(d, 0.1f) * 0.8f), int(e.y + dy / std::max(d, 0.1f) * 0.8f)) ? idx(int(e.x + dx / std::max(d, 0.1f) * 0.8f), int(e.y + dy / std::max(d, 0.1f) * 0.8f)) : -1;
         const bool blocked = ahead < 0 || (isWallBld(bld[size_t(ahead)]) && own[size_t(ahead)] == to->id) || tile[size_t(ahead)] <= T_WATER || tile[size_t(ahead)] == T_MOUNTAIN || tile[size_t(ahead)] == T_LAVA;
-        if (d > stop && !blocked) e.x += dx / d * sp, e.y += dy / d * sp, e.face = dx >= 0 ? 1 : -1;
+        if (e.type == EN_TANK && (tick & 7) == 0) { // a tank keeps to its infantry: it waits at the start until friendly soldiers are beside it (Engine::pad[0] = escorted)
+            int esc = 0;
+            forNear(e.x, e.y, 9.f, [&](Creature& o) { if (!o.dead && isFolk(o.kind) && o.job == J_SOLDIER && kingdomOf(o) == from->kingdom) ++esc; });
+            e.pad[0] = esc > 0;
+        }
+        const bool waits = e.type == EN_TANK && !e.pad[0] && d > 20.f;
+        if (d > stop && !blocked && !waits) e.x += dx / d * sp, e.y += dy / d * sp, e.face = dx >= 0 ? 1 : -1;
         if (blocked && ahead >= 0 && !isWallBld(bld[size_t(ahead)]) && (tick & 31) == 0) e.hp -= 4.f; // stuck on bad ground: the engine slowly falls apart
         // Defenders: enemy soldiers at the wheels and watch towers wreck an engine; friendly soldiers close by keep them off.
         if ((tick & 3) == 0) {
@@ -71,10 +79,41 @@ void World::engineStep() {
                 if (kd == from->kingdom || allied(kd, from->kingdom)) ++guards;
                 else if (atWar(kd, from->kingdom)) ++foes;
             });
-            if (foes) e.hp -= 4.f * float(foes) / (1.f + 0.35f * float(guards)), addFx(FX_HIT, e.x, e.y, 0);
+            if (foes) e.hp -= (e.type == EN_TANK ? 1.5f : 4.f) * float(foes) / (1.f + 0.35f * float(guards)), addFx(FX_HIT, e.x, e.y, 0); // plate turns most blows
+        }
+        if (e.type == EN_TANK && (tick + e.id) % 20 == 0) { // the cannon and the machine gun: the nearest enemy soldier first, else a building of the hall it besieges
+            Creature* tgt = nullptr;
+            float bd = 11.f * 11.f;
+            forNear(e.x, e.y, 11.f, [&](Creature& o) {
+                if (o.dead || !isFolk(o.kind) || (o.job != J_SOLDIER && !o.st[ST_OUTLAW])) return;
+                const uint16_t kd = kingdomOf(o);
+                if (kd == from->kingdom || !atWar(kd, from->kingdom)) return;
+                const float dd = (o.x - e.x) * (o.x - e.x) + (o.y - e.y) * (o.y - e.y);
+                if (dd < bd) bd = dd, tgt = &o;
+            });
+            if (tgt) {
+                const float hx = tgt->x, hy = tgt->y;
+                addShot(FX_STONE, e.x + float(e.face) * 0.8f, e.y - 0.4f, hx, hy);
+                addFx(FX_BLAST, hx, hy, 1.f);
+                forNear(hx, hy, 1.8f, [&](Creature& o) { if (!o.dead && isFolk(o.kind) && atWar(kingdomOf(o), from->kingdom)) o.hp -= 16.f, o.st[ST_STUN] = std::max<uint16_t>(o.st[ST_STUN], 18); });
+                for (int b = 0; b < 3; ++b) addShot(FX_ARROW, e.x + float(e.face) * 0.5f, e.y - 0.5f, hx + float(rng.below(5)) * 0.2f - 0.4f, hy + float(rng.below(5)) * 0.2f - 0.4f, 1.f); // tracers
+            } else if (std::hypot(float(to->x) - e.x, float(to->y) - e.y) < 13.f && rng.chance(0.5f)) {
+                std::vector<int> mark;
+                for (int i : to->blds) {
+                    const uint8_t bl = bld[size_t(i)];
+                    if (bl && bl != B_HALL && bl != B_RUIN && bl != B_RUBBLE && bl != B_MONOLITH && razable(bl)) mark.push_back(i);
+                }
+                if (!mark.empty()) {
+                    const int i = mark[size_t(rng.below(int(mark.size())))];
+                    const float hx = float(i % W) + 0.5f, hy = float(i / W) + 0.5f;
+                    bld[size_t(i)] = bld[size_t(i)] == B_FARM ? B_NONE : B_RUIN;
+                    addShot(FX_STONE, e.x + float(e.face) * 0.8f, e.y - 0.4f, hx, hy), addFx(FX_BLAST, hx, hy, 1.2f);
+                    forNear(hx, hy, 2.f, [&](Creature& o) { if (!o.dead && isFolk(o.kind) && kingdomOf(o) == to->kingdom) o.hp -= 8.f; });
+                }
+            }
         }
         if ((tick + e.id) % 24 == 0) {
-            if (std::hypot(float(to->x) - e.x, float(to->y) - e.y) < 12.f && to->towers) e.hp -= std::min(14.f, 3.f * float(to->towers)); // arrows and stones from the towers
+            if (std::hypot(float(to->x) - e.x, float(to->y) - e.y) < 12.f && to->towers) e.hp -= std::min(14.f, 3.f * float(to->towers)) * (e.type == EN_TANK ? 0.4f : 1.f); // arrows and stones from the towers
             if (d <= stop + 1.5f) {
                 if (e.type == EN_RAM) { // the ram: walls first, then whatever stands at the gate
                     int wt = -1;

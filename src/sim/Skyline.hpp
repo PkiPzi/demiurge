@@ -12,7 +12,8 @@ enum BldSky : uint8_t {
     B_SKY0 = 80,
     B_APARTMENT = 80, B_SKYSCRAPER, B_FACTORY, B_ACADEMY, B_OBSERVATORY, B_GREENHOUSE, B_BANK, B_AIRFIELD, B_LAUNCHPAD,
     B_WIZTOWER, B_ALCHEMIST, B_PYLON, B_CATHEDRAL, B_MONASTERY, B_KEEP, B_COLOSSEUM, B_PRISON, B_LIGHTHOUSE,
-    B_INN, B_THEATRE, B_GRANARY, B_SAWMILL, B_QUARRY, B_AQUEDUCT, B_SKY_END
+    B_INN, B_THEATRE, B_GRANARY, B_SAWMILL, B_QUARRY, B_AQUEDUCT,
+    B_FUSION, B_LEYOBELISK, B_ASTRALGATE, B_MOTHERSHIP, B_SEEDVAULT, B_PALACE, B_SKY_END // the level-four and level-five works: one capstone for each branch (ids 104-109, the last free before the spawners)
 };
 constexpr int SKY_COUNT = B_SKY_END - B_SKY0;
 inline bool isSky(uint8_t b) { return b >= B_SKY0 && b < B_SKY_END; }

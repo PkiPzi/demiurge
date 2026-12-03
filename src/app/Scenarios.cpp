@@ -685,7 +685,7 @@ int drawScenarioPage(float scale, float panelW, ScenParams& p, bool& back) {
     ImGui::Text("Scenarios");
     ImGui::SameLine();
     ImGui::TextDisabled("  preset worlds with goals, win and lose conditions");
-    ImGui::BeginChild("##scnlist", {0, std::max(240.f * scale, disp.y * 0.58f)});
+    ImGui::BeginChild("##scnlist", {0, std::max(240.f * scale, disp.y * 0.58f)}, 0, ImGuiWindowFlags_HorizontalScrollbar);
     const float cw = (panelW - 28 * scale) * 0.5f, chh = 188 * scale;
     for (int i = 0; i <= SC_COUNT - 1; ++i) {
         const ScenDef& d = defs()[size_t(i)];

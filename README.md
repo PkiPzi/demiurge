@@ -35,9 +35,10 @@ Needs SDL3 and libepoxy (same as Primordia).
 
 | Tab | What it does |
 |---|---|
-| Terrain | Paint ocean, shallows, sand, grass, forest, hills, mountain, snow, lava, tundra, swamp, desert; raise and lower land |
+| Terrain | Paint ocean, shallows, sand, grass, forest, hills, mountain, snow, lava, tundra, swamp, desert; raise and lower land; biome and odd-ground seeds, ore deposits, fruit bushes, monoliths, Grow lake, Heal the land. Painting terrain also clears ruins and rubble |
 | Creatures | Rabbit, deer, wolf, bear, fish, boar, dragon, undead, sea serpent, troll, golem (a guardian that hunts monsters, never people), plus the menagerie: mimic (a chest that springs), dune wyrm (burrows, erupts), cloud spirit (waters dry land), lodestone (a golem that eats ore), frost wyrm, rootwalker (plants forests), blast beetle, mind leech (rides a host); powers Tame, Spawn horde, Evolution, Egg storm; the Hand picks creatures up and drops them |
-| Peoples | Humans, Mossborn, Cinderfolk, Deepwrights, Dawnkin (healers), Tidecallers (shore dwellers, triple fish), Frostborn (stores swell in winter), Sandstriders (caravans carry double); Discord (force a war), Harmony (force peace), Crown (pick a ruler), Uprising (split a village off); Gift and Strip traits |
+| Peoples | Humans, Mossborn, Cinderfolk, Deepwrights, Dawnkin (healers), Tidecallers (shore dwellers, triple fish), Frostborn (stores swell in winter), Sandstriders (caravans carry double), Elves, Dwarves, Orcs, Magi: only peoples live here |
+| Realms | Rule and culture (Crown, Uprising, Sow plot, Raise banner, Prophet, Festival, Tome, Babel, Cupid, Raise walls, Mint, Thieves, Famine), diplomacy (Seal pact, Harmony, Unity, Friendship, Discord, Spite, Whisper of war) and war (Raise levy, Send spy, Land host, Rally host, Call ceasefire), plus the four Whispers |
 | Powers | Lightning, fire, rain, blessing, plague, madness, drought, frost, acid rain, smite |
 | Sorcery | Verdant surge, Oasis, Enchant, Cleanse, Resurrect (raise the fallen from headstones), Shapeshift, Banish, Teleport (short blink, keeps home), Raise skeletons, Gene bomb, Stasis, Ward (a standing monster-proof dome), Charm, Time warp | Realm politics (power, renown, supreme kingdom, coalitions, rulers' personalities, village limits, occupation capture) are described in PLAN.md.
 | Disasters | Meteor, bomb, earthquake, volcano, tornado |
@@ -74,7 +75,7 @@ F12 saves a screenshot next to the save files.
 
 ```sh
 ./build/demiurge --headless --seed 42 --ticks 90000 --do "spawn human 300 160 8; meteor 100 80 4"
-./build/demiurge --seed 42 --warmup 30000 --zoom 12 --at 96,84 --tab 4 --screenshot shot.png
+./build/demiurge --seed 42 --warmup 30000 --zoom 12 --at 96,84 --tab 5 --screenshot shot.png
 ```
 
 `--do` script verbs (`develop N` makes every realm level N and every village a rich city, handy for seeing the skyline buildings): `paint <terrain> x y r`, `spawn <kind> x y count`, `run <ticks>`, `trait <name>` (sets what `gift` and
@@ -97,7 +98,7 @@ The same seed and script always give the same world (the `hash` in the report).
 - **Creeds:** every realm follows one of five faiths (Harvest Rites, War Cult, Tide Faith, Scholars' Way, Mercy), each with a bonus. Allies drift toward the larger realm's creed; rebels sometimes found a new one.
 - **Trade:** allied realms send caravans from the fullest granary to the emptiest every season.
 - **Wonders:** a city in the Iron Age or later spends 120 stone on one gold-tipped wonder, which keeps its realm learning.
-- **Levels:** kills, blows, books and holding office give experience; each level adds 4% health, 3% damage and 1% critical chance (people stop at 20, monsters at 10). The inspector shows the bar, high-level creatures wear rank chevrons, critical blows knock the victim back, and the Anoint power (Peoples tab, script verb `anoint`) grants a level.
+- **Levels:** kills, blows, books and holding office give experience; each level adds 4% health, 3% damage and 1% critical chance (people stop at 20, monsters at 10). The inspector shows the bar, high-level creatures wear rank chevrons, critical blows knock the victim back, and the Anoint power (Sorcery tab, script verb `anoint`) grants a level.
 - **Heroes:** fifteen kills makes a villager a hero (gold star, hits harder with every kill).
 - **Interface:** event banners (click to fly there), Ctrl+K or `/` tool search, relations graph (Realms panel), map overlays (World tab), UI size (Ctrl+ / Ctrl-), `H` hides the interface, `F10` opens the main menu.
 - **Mutation rate** (Genes tab) sets how often newborns' traits mutate.

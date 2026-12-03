@@ -7,12 +7,12 @@ namespace dm {
 
 const char* const kDoctrineNames[DO_COUNT] = {"Martial", "Technology", "Sorcery", "Alien"};
 const char* const kQualityNames[Q_COUNT] = {"Common", "Fine", "Rare", "Epic", "Legendary"};
-const char* const kTechNames[5] = {"None", "Clockwork crossbows", "Black powder", "Rifling", "Repeating arms"};
-const char* const kArcanaNames[5] = {"None", "Hedge sorcery", "Rune-craft", "Stormcalling", "High arcana"};
+const char* const kTechNames[6] = {"None", "Clockwork crossbows", "Black powder", "Rifling", "Repeating arms", "Guided munitions"};
+const char* const kArcanaNames[6] = {"None", "Hedge sorcery", "Rune-craft", "Stormcalling", "High arcana", "Worldweaving"};
 // What each breakthrough means, for the chronicle (index = level reached).
-static const char* const kTechLore[5] = {"", "gearwrights built the first crossbows", "powder mills opened and muskets followed", "rifled barrels let marksmen strike from afar", "repeating mechanisms put a hundred shots in every hand"};
-static const char* const kAlienLore[5] = {"", "scavenged circuitry began to hum in the workshops", "plasma tooling lit the forges blue", "deflector fields now shimmer on the vests of the guard", "phase engineering lets armour step out of the way of harm"};
-const char* const kAlienNames[5] = {"None", "Salvaged circuitry", "Plasma tooling", "Deflector fields", "Phase engineering"};
+static const char* const kTechLore[6] = {"", "gearwrights built the first crossbows", "powder mills opened and muskets followed", "rifled barrels let marksmen strike from afar", "repeating mechanisms put a hundred shots in every hand", "guided shells found their targets on their own: the realm's gunners hit a fifth harder"};
+static const char* const kAlienLore[6] = {"", "scavenged circuitry began to hum in the workshops", "plasma tooling lit the forges blue", "deflector fields now shimmer on the vests of the guard", "phase engineering lets armour step out of the way of harm", "singularity craft folds space around every blow: alien arms hit a fifth harder"};
+const char* const kAlienNames[6] = {"None", "Salvaged circuitry", "Plasma tooling", "Deflector fields", "Phase engineering", "Singularity craft"};
 
 namespace {
 constexpr int NITEMS = DO_COUNT * 4;
@@ -79,7 +79,7 @@ void World::outfit(Creature& c, Village& v) {
         const float wL = canAlien ? 1.2f * float(k.alien) : 0.f; // alien kit: a quick mind and salvaged know-how
         float r = rng.range(0.f, 1.f + wT + wA + wL);
         const int doc = r < 1.f ? DO_MARTIAL : r < 1.f + wT ? DO_TECH : r < 1.f + wT + wA ? DO_ARCANE : DO_ALIEN;
-        const int tier = doc == DO_MARTIAL ? std::min<int>(3, k.age) : doc == DO_TECH ? k.tech - 1 : doc == DO_ARCANE ? k.arcana - 1 : k.alien - 1;
+        const int tier = std::min(3, doc == DO_MARTIAL ? int(k.age) : doc == DO_TECH ? k.tech - 1 : doc == DO_ARCANE ? k.arcana - 1 : k.alien - 1); // the item table has four tiers a doctrine; level 5 is mastery (masteryMul)
         const int item = 1 + doc * 4 + tier;
         const float cost = (0.5f + 0.5f * float(tier)) * (doc == DO_ALIEN ? 1.6f : 1.f); // alien parts are scarce
         if (item == have && haveQ >= Q_FINE) continue;
@@ -114,25 +114,28 @@ void World::researchAll() {
         machinery[v.kingdom] += 0.6f * float(v.mines) + 0.3f * float(v.mills) + 0.15f * float(v.towers) + 0.01f * v.arms + 1.5f * float(v.labs) * (v.plants ? 1.5f : 1.f);
         lore[v.kingdom] += 0.4f * float(v.libraries) + 1.0f * float(v.labs) * (v.plants ? 1.5f : 1.f) + 0.3f * float(v.radars) + 0.3f * float(v.archives); // laboratories feed both schools; stargazers add a little lore
     }
-    static const float need[4] = {120.f, 700.f, 3000.f, 10000.f};
+    static const float need[5] = {120.f, 700.f, 3000.f, 10000.f, 30000.f};
     for (auto& k : kingdoms) {
         if (!k.alive) continue;
         const float ft = k.focus == 1 ? 1.6f : k.focus == 2 ? 0.4f : 1.f, fa = k.focus == 2 ? 1.6f : k.focus == 1 ? 0.4f : 1.f;
         const float reader = k.customs & CU_READERS ? 1.25f : 1.f, scholars = k.creed == 3 ? 1.2f : 1.f;
         k.techPts += (machinery[k.id] + 0.0015f * intelSum[k.id]) * ft * reader * scholars;
         k.arcPts += (0.6f * float(sorcerers[k.id]) + lore[k.id] + 0.0012f * intelSum[k.id]) * fa * reader * scholars;
-        if (k.tech < 4 && k.techPts >= need[k.tech] && rng.chance(0.4f)) {
+        if (k.tech < 5 && k.techPts >= need[k.tech] && rng.chance(0.4f)) {
             ++k.tech;
             addLog(k.name + " mastered " + kTechNames[k.tech] + ": " + kTechLore[k.tech], 0, 0);
+            announceMethods(k, 0, k.tech);
         }
-        static const float needAlien[4] = {80.f, 200.f, 400.f, 700.f};
-        if (k.alien < 4 && k.alienPts >= needAlien[k.alien] && (k.alien < 2 || k.tech >= k.alien) && rng.chance(0.5f)) { // the upper tiers need earthly engineering to make sense of them
+        static const float needAlien[5] = {80.f, 200.f, 400.f, 700.f, 1200.f};
+        if (k.alien < 5 && k.alienPts >= needAlien[k.alien] && (k.alien < 2 || k.tech >= k.alien) && rng.chance(0.5f)) { // the upper tiers need earthly engineering to make sense of them
             ++k.alien;
             addLog(k.name + " unlocked " + kAlienNames[k.alien] + ": " + kAlienLore[k.alien], 0, 0);
+            announceMethods(k, 2, k.alien);
         }
-        if (k.arcana < 4 && k.arcPts >= need[k.arcana] && rng.chance(0.4f)) {
+        if (k.arcana < 5 && k.arcPts >= need[k.arcana] && rng.chance(0.4f)) {
             ++k.arcana;
-            addLog("The mages of " + k.name + " mastered " + kArcanaNames[k.arcana], 0, 0);
+            addLog("The mages of " + k.name + " mastered " + kArcanaNames[k.arcana] + (k.arcana >= 5 ? ": their battle-mages cast a fifth harder" : ""), 0, 0);
+            announceMethods(k, 1, k.arcana);
         }
     }
 }

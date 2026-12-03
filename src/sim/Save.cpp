@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 63; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 65; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -123,7 +123,7 @@ bool World::load(const std::string& path) {
     if (!ok) std::fprintf(stderr, "save check: bad tile\n");
     for (uint16_t o : w.own) ok &= o <= w.villages.size();
     for (const Scaffold& s : w.scaffolds) ok &= s.tile >= 0 && size_t(s.tile) < n && s.type < 255;
-    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_NEST) || (b >= B_CWALL && b < B_BLD_END) || b == B_WORKSHOP || isSky(b) || isSpawner(b) || isXBuilding(b) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
+    for (uint8_t b : w.bld) ok &= b < B_COUNT || (b >= B_MOUND1 && b <= B_LAMP) || (b >= B_CWALL && b < B_BLD_END) || b == B_WORKSHOP || isSky(b) || isSpawner(b) || isXBuilding(b) || (b >= B_ADV0 && b < B_ADV_END); // building ids, then the wild block (mounds and nests)
     for (const Caravan& c : w.caravans) ok &= c.from >= 1 && c.from <= w.villages.size() && c.to >= 1 && c.to <= w.villages.size() && c.x >= 0 && c.y >= 0 && c.x < float(w.W) && c.y < float(w.H);
     for (const Engine& e : w.engines) ok &= e.from >= 1 && e.from <= w.villages.size() && e.to >= 1 && e.to <= w.villages.size() && e.type < EN_COUNT && e.x >= 0 && e.y >= 0 && e.x < float(w.W) && e.y < float(w.H);
     for (const Strike& t : w.strikes) ok &= t.x >= 0 && t.y >= 0 && t.x < float(w.W) && t.y < float(w.H) && t.kingdom <= w.kingdoms.size();
@@ -139,12 +139,12 @@ bool World::load(const std::string& path) {
         const Village& v = w.villages[i];
         ok &= v.id == i + 1 && v.kingdom >= 1 && v.kingdom <= w.kingdoms.size() && isFolk(v.kind) && v.kind < K_COUNT && w.in(v.x, v.y) &&
               v.attack <= w.villages.size() && v.parent <= w.villages.size() && v.captor <= w.kingdoms.size() && (v.dist.empty() || v.dist.size() == size_t(Village::FIELD) * Village::FIELD);
-        ok &= v.tier <= 2;
+        ok &= v.tier <= 4;
         for (int b : v.blds) ok &= b >= 0 && size_t(b) < n;
     }
     for (size_t i = 0; i < w.kingdoms.size(); ++i) {
         ok &= w.kingdoms[i].id == i + 1 && isFolk(w.kingdoms[i].kind) && w.kingdoms[i].kind < K_COUNT;
-        ok &= w.kingdoms[i].age <= 3 && w.kingdoms[i].overlord <= w.kingdoms.size() && w.kingdoms[i].tech <= 4 && w.kingdoms[i].arcana <= 4 && w.kingdoms[i].alien <= 4;
+        ok &= w.kingdoms[i].age <= 4 && w.kingdoms[i].overlord <= w.kingdoms.size() && w.kingdoms[i].tech <= 5 && w.kingdoms[i].arcana <= 5 && w.kingdoms[i].alien <= 5;
         for (uint16_t o : w.kingdoms[i].wars) ok &= o >= 1 && o <= w.kingdoms.size();
         for (uint16_t o : w.kingdoms[i].allies) ok &= o >= 1 && o <= w.kingdoms.size();
     }

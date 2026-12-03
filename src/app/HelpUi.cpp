@@ -51,7 +51,7 @@ void drawHelpWindow(bool& open, float scale) {
     ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.5f}, ImGuiCond_Appearing, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({std::min(620 * scale, disp.x - 20 * scale), std::min(560 * scale, disp.y - 40 * scale)}, ImGuiCond_Appearing);
     ImGui::SetNextWindowBgAlpha(0.97f); // the palette behind must not show through the text
-    if (!ImGui::Begin(ICON_COG "  Help and keys", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End();
+    if (!ImGui::Begin(ICON_COG "  Help and keys", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End();
     ImGui::TextWrapped("You are the god of a small world. Pick a tool from the palette at the bottom, then click or drag on the map. Inspect (the default) selects whatever you click.");
     ImGui::Spacing();
     for (const Group& g : kGroups) {

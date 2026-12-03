@@ -127,7 +127,7 @@ float shipPower(World& w, const Boat& b) {
     const Village* v = w.village(b.village);
     if (!v) return 1.f;
     const Kingdom& k = w.kingdoms[v->kingdom - 1];
-    return 1.f + 0.1f * float(k.age) + 0.08f * float(k.tech) + 0.15f * float(k.techs >> TC_SHIPWRIGHTS & 1);
+    return 1.f + 0.1f * float(k.age) + 0.08f * float(k.tech) + 0.15f * float(k.techs >> TC_SHIPWRIGHTS & 1) + 0.15f * float(k.techs >> TC_NAVALDOCTRINE & 1);
 }
 
 // One volley from a warship: the nearest enemy boat, else a sea monster, else an enemy on the coast.

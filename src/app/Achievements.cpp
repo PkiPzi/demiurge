@@ -589,7 +589,7 @@ void Medals::drawWindow(float scale) {
     ImGui::SetNextWindowSize({620 * scale, std::min(disp.y * 0.86f, 700 * scale)}, ImGuiCond_Appearing);
     ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.5f}, ImGuiCond_Appearing, {0.5f, 0.5f});
     bool keep = true;
-    if (!ImGui::Begin(ICON_TROPHY "  Achievements", &keep, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse)) { ImGui::End(); open = keep; return; }
+    if (!ImGui::Begin(ICON_TROPHY "  Achievements", &keep, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoCollapse)) { ImGui::End(); open = keep; return; }
     int gold = 0, silver = 0, bronze = 0;
     for (const std::string& id : got_) { const int i = find(id); if (i >= 0) ++(medalTier(kAch[i].rar) == 2 ? gold : medalTier(kAch[i].rar) == 1 ? silver : bronze); }
     ImGui::Text("%d of %d medals", unlocked(), kAchCount);
@@ -606,7 +606,7 @@ void Medals::drawWindow(float scale) {
         for (int c = -2; c < AC_COUNT; ++c) {
             const char* label = c == -2 ? "Stats" : c == -1 ? "All" : kAchCatNames[c];
             if (!ImGui::BeginTabItem(label)) continue;
-            ImGui::BeginChild("##medallist", {0, 0});
+            ImGui::BeginChild("##medallist", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
             ImDrawList* dl = ImGui::GetWindowDrawList();
             if (c == -2) {
                 struct Row { const char* label; int key; };

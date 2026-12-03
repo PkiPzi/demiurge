@@ -132,7 +132,7 @@ void drawCreatureTraitEditor(World& w, bool& open, float scale, uint32_t selecte
     if (!open) return;
     ImGui::SetNextWindowSize({640 * scale, 560 * scale}, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos({260 * scale, 90 * scale}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(ICON_FLASK "  Creature trait editor", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End();
+    if (!ImGui::Begin(ICON_FLASK "  Creature trait editor", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End();
     Creature* sel = find(w, selectedId);
     static const char* modes[] = {"Creature", "Strain", "Species", "Brush (gift / strip)"};
     for (int m = 0; m < 4; ++m) {
@@ -243,7 +243,7 @@ void drawCreatureTraitEditor(World& w, bool& open, float scale, uint32_t selecte
     ImGui::EndDisabled();
     ImGui::Separator();
     // the cards
-    ImGui::BeginChild("cards", {0, 0}, false);
+    ImGui::BeginChild("cards", {0, 0}, false, ImGuiWindowFlags_HorizontalScrollbar);
     const float avail = ImGui::GetContentRegionAvail().x;
     const int cols = std::max(1, int(avail / (176 * scale)));
     const float cw = (avail - float(cols - 1) * 6 * scale - 4 * scale) / float(cols);
@@ -299,13 +299,13 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
     if (!open) return false;
     ImGui::SetNextWindowSize({820 * scale, 540 * scale}, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos({300 * scale, 100 * scale}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(ICON_LEAF "  Subspecies editor", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) return ImGui::End(), false;
+    if (!ImGui::Begin(ICON_LEAF "  Subspecies editor", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) return ImGui::End(), false;
     Creature* sel = find(w, selectedId);
     if (sel && sel->sub && sel->sub <= w.subspecies.size() && int(selectedId) != lastSel) cur = sel->sub - 1;
     lastSel = int(selectedId);
     if (cur >= int(w.subspecies.size())) cur = -1;
     // left: every strain
-    ImGui::BeginChild("strains", {250 * scale, 0}, true);
+    ImGui::BeginChild("strains", {250 * scale, 0}, true, ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##f", ICON_SEARCH "  filter", filter, sizeof filter);
     ImGui::SetNextItemWidth(-1);
@@ -322,7 +322,7 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("Splits the selected creature off as the founder of a new strain: it keeps its traits and its old strain's genes, which you can then edit.");
     ImGui::Separator();
-    ImGui::BeginChild("list");
+    ImGui::BeginChild("list", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     for (size_t i = 0; i < w.subspecies.size(); ++i) {
         const Subspecies& s = w.subspecies[i];
@@ -341,7 +341,7 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
     ImGui::EndChild();
     ImGui::SameLine();
     // right: the chosen strain
-    ImGui::BeginChild("detail", {0, 0}, false);
+    ImGui::BeginChild("detail", {0, 0}, false, ImGuiWindowFlags_HorizontalScrollbar);
     if (cur < 0) {
         ImGui::TextDisabled("Pick a strain on the left, or select a creature with Inspect.");
     } else {
@@ -519,7 +519,7 @@ bool drawStrainEditor(World& w, bool& open, float scale, uint32_t selectedId, fl
         const float avail = ImGui::GetContentRegionAvail().x;
         const int cols = std::max(1, int(avail / (176 * scale)));
         const float cw = (avail - float(cols - 1) * 6 * scale - 4 * scale) / float(cols);
-        ImGui::BeginChild("genes");
+        ImGui::BeginChild("genes", {0, 0}, 0, ImGuiWindowFlags_HorizontalScrollbar);
         for (int c = 0; c < GC_COUNT; ++c) {
             ImGui::TextColored(ImVec4(0.7f, 0.85f, 0.7f, 1.f), "%s", kGeneCatNames[c]);
             int n = 0;

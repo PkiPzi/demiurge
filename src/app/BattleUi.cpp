@@ -65,7 +65,7 @@ void drawBattleMarkers(ImDrawList* dl, const World& w, const std::function<ImVec
 bool drawBattleWindow(const World& w, bool& open, float scale, bool& watch, float& fx, float& fy) {
     bool clicked = false;
     ImGui::SetNextWindowSize({620 * scale, 360 * scale}, ImGuiCond_Appearing);
-    if (!ImGui::Begin(ICON_BOMB "  Battles", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) { ImGui::End(); return false; }
+    if (!ImGui::Begin(ICON_BOMB "  Battles", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar)) { ImGui::End(); return false; }
     ImGui::Checkbox("Watch the war (the camera follows the biggest battle)", &watch);
     ImGui::SetItemTooltip("The camera glides to the biggest fight, zooms in, and moves on to the next when it ends.");
     ImGui::TextDisabled("%d battles under way", int(w.battles.size()));

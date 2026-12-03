@@ -9,8 +9,8 @@
 namespace dm {
 
 namespace {
-enum Spell : int { CS_FIRE, CS_SHIELD, CS_CURSE, CS_HEAL, CS_LIGHTNING, CS_SILENCE, CS_TORNADO, CS_BLINK, CS_COUNT };
-const char* const kSpellNames[CS_COUNT] = {"FIREBALL", "SHIELD", "CURSE", "HEAL", "LIGHTNING", "SILENCE", "TORNADO", "BLINK"};
+enum Spell : int { CS_FIRE, CS_SHIELD, CS_CURSE, CS_HEAL, CS_LIGHTNING, CS_SILENCE, CS_TORNADO, CS_BLINK, CS_STARFALL, CS_COUNT };
+const char* const kSpellNames[CS_COUNT] = {"FIREBALL", "SHIELD", "CURSE", "HEAL", "LIGHTNING", "SILENCE", "TORNADO", "BLINK", "STARFALL"};
 constexpr int kCastBase = 100; // FX_CAST radius field: kCastBase + spell, so the screen can name it
 } // namespace
 
@@ -30,6 +30,7 @@ void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
         if (tier >= 1) pool[n++] = CS_CURSE, pool[n++] = CS_HEAL;
         if (tier >= 2) pool[n++] = CS_LIGHTNING, pool[n++] = CS_SILENCE;
         if (tier >= 3) pool[n++] = CS_TORNADO, pool[n++] = CS_BLINK;
+        if (tier >= 3 && kingdoms[mine - 1].arcana >= 5) pool[n++] = CS_STARFALL, pool[n++] = CS_STARFALL; // level 5 sorcery: worldweaving
         const int sp = pool[rng.below(n)];
         bool done = false;
         switch (sp) {
@@ -78,6 +79,13 @@ void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
             case CS_TORNADO:
                 if (hazards.size() < 80) hazards.push_back({H_TORNADO, foe.x, foe.y, rng.range(-0.04f, 0.04f), rng.range(-0.04f, 0.04f), 240, 2}), done = true;
                 break;
+            case CS_STARFALL: { // a fragment of sky drawn down on the foe
+                addShot(FX_METEOR, foe.x, foe.y, foe.x, foe.y);
+                forNear(foe.x, foe.y, 2.6f, [&](Creature& o) { if (enemyOf(o)) o.hp -= 26.f * power, o.st[ST_BURN] = std::max<uint16_t>(o.st[ST_BURN], 120), o.st[ST_STUN] = std::max<uint16_t>(o.st[ST_STUN], 20); });
+                addFx(FX_BLAST, foe.x, foe.y, 1.6f);
+                done = true;
+                break;
+            }
             case CS_BLINK: { // steps through the air to the far side of the foe
                 const float dx = foe.x - c.x, dy = foe.y - c.y, d = std::hypot(dx, dy) + 0.01f, nx = foe.x + dx / d * 2.f, ny = foe.y + dy / d * 2.f;
                 if (in(int(nx), int(ny)) && passable(kinds[c.kind], nx, ny)) {
@@ -98,8 +106,9 @@ void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
     const float reach = weaponRange(c.weapon);
     if ((doc == DO_TECH || doc == DO_ALIEN) && dist2 > 9.f && dist2 < 81.f && rng.chance(0.06f + 0.02f * float(wtier))) { // a thrown grenade bursts among the enemy
         addShot(FX_BOMB, c.x, c.y - 0.3f, foe.x, foe.y);
-        forNear(foe.x, foe.y, 2.2f, [&](Creature& o) { if (enemyOf(o)) o.hp -= 22.f * power; });
-        addFx(FX_BLAST, foe.x, foe.y, 1.3f);
+        const bool guided = kingdoms[mine - 1].tech >= 5; // level 5 technology: guided munitions, a wider and harder burst
+        forNear(foe.x, foe.y, guided ? 3.f : 2.2f, [&](Creature& o) { if (enemyOf(o)) o.hp -= (guided ? 30.f : 22.f) * power; });
+        addFx(FX_BLAST, foe.x, foe.y, guided ? 1.7f : 1.3f);
         ignite(int(foe.x), int(foe.y));
         c.st[ST_ACTREC] = 240;
         addFx(FX_HIT, c.x, c.y, -6.f); // "GRENADE"
@@ -181,7 +190,7 @@ void World::warMachines() {
         int best = 0;
         for (const Battle& b : battles)
             if ((b.ka == k.id || b.kb == k.id) && b.na + b.nb > best) best = b.na + b.nb, ax = b.x, ay = b.y;
-        if (best < 6) {
+        if (best < 6 && rng.chance(0.25f)) { // no battle to hit: only now and then a missile goes at a town instead (the fighting should be on the ground)
             best = 0;
             for (const Village& v : villages) {
                 if (!v.alive || v.planned || !atWar(k.id, v.kingdom)) continue;

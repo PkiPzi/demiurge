@@ -185,7 +185,7 @@ bool drawAdventureWindow(World& w, bool& open, float scale, float& fx, float& fy
     ImGui::SetNextWindowSize({700 * scale, 540 * scale}, ImGuiCond_Appearing);
     ImGui::SetNextWindowPos({disp.x * 0.5f, disp.y * 0.48f}, ImGuiCond_Appearing, {0.5f, 0.5f});
     bool keep = true;
-    ImGui::Begin(ICON_FLAG "  Quests and heroes", &keep, ImGuiWindowFlags_NoSavedSettings);
+    ImGui::Begin(ICON_FLAG "  Quests and heroes", &keep, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::TextDisabled("%d expeditions under way  -  %d fulfilled, %d failed  -  %d heroes remembered, %d fallen  -  %d sites", int(w.adv.parties.size()), int(w.adv.done), int(w.adv.failed), int(w.adv.heroes.size()), int(w.adv.fallen), int(w.adv.sites.size()));
     const float s = scale;
     auto fly = [&](float x, float y) { fx = x, fy = y, flew = true; };
@@ -194,7 +194,7 @@ bool drawAdventureWindow(World& w, bool& open, float scale, float& fx, float& fy
         for (int t = 0; t < 5; ++t) {
             if (ImGui::BeginTabItem(names[t], nullptr, gSelect == t ? ImGuiTabItemFlags_SetSelected : 0)) {
                 if (gTab != t) gTab = t;
-                ImGui::BeginChild("advbody", {0, 0}, false);
+                ImGui::BeginChild("advbody", {0, 0}, false, ImGuiWindowFlags_HorizontalScrollbar);
                 if (t == 0) { // the board of one realm
                     ImGui::SetNextItemWidth(260 * s);
                     const Kingdom* cur = nullptr;
