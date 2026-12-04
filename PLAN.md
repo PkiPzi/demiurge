@@ -204,3 +204,9 @@ Realm age 4 (fifth age) soldiers now look distinct: bit `CF_TIER4` (1<<15) exten
 
 ## Paragons (2026-12-04)
 `World::paragon(c)`: a soldier with 10+ kills in a realm whose tech, arcana or alien level is 5. +40% max HP (`maxHp`), +25% damage (Civ.cpp melee/shot formula), golden halo and floor aura (`CF_PARAGON`, Sprites.hpp). Derived, nothing saved. `skirmish` now makes every third soldier a 12-kill veteran. Selftest covers it. Not committed.
+
+## Past rulers (2026-12-04, save v67)
+Wiki 0.50.5 "past kings": each realm keeps its last twelve rulers (`Kingdom::past`, newline-separated "Title Name, years a-b"), written when `diplomacy()` sees `k.king` change (`seenKing/seenAt/seenName`). Shown under "Past rulers" in the realm list; report line STATE prints `past=N`. Not committed.
+
+## Awakened animals: three new peoples (2026-12-04, save v68)
+Sentient animals as full peoples, WorldBox-0.50 style but original: **Pondkin** (frogs, swamp, "%s Marsh", food bonus always and bigger in storms, lean sea/farm), **Whiskerkin** (cats, forest, "%s Prowl", fast and sharp-eyed, lean lore/war), **Plumefolk** (fowl, hills, "%s Roost", breed very fast, lean farm). K_PONDKIN/K_WHISKERKIN/K_PLUMEFOLK follow K_MAGI (isFolk, FOLK_MASK, tables kKinds/kFolk/kSyllables/kTitles all extended; aggression arrays grew, hence save v68). `World::awaken` (Repro.cpp): called from `uplift()` at 50%, so the Uplift power and the April monolith pulse wake up to six animals of a flock (frog->Pondkin, cat->Whiskerkin, chicken/ostrich->Plumefolk) which found villages as homeless folk do. They are also in the Peoples tab and the arena picker (`spawn pondkin x y`). Art: pixel_art.py (heads: bulging eyes, ears and whiskers, comb and beak; no alternative hairstyles), houses/halls/sky buildings in their own colours via WALLS/STONE/TOWN_PAL. Selftest covers awaken. Not committed.

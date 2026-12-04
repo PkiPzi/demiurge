@@ -302,7 +302,7 @@ void scenarioStart(World& w, int def, uint64_t seed, const ScenParams& p) {
     switch (def) {
         case SC_ARENA:
             w.generate(W, H, seed, false);
-            w.generateBox(W, H, seed, Kind(K_HUMAN + std::clamp(p.west, 0, 11)), Kind(K_HUMAN + std::clamp(p.east, 0, 11)), p.wall);
+            w.generateBox(W, H, seed, Kind(K_HUMAN + std::clamp(p.west, 0, 14)), Kind(K_HUMAN + std::clamp(p.east, 0, 14)), p.wall);
             settle(w, 300);
             break;
         case SC_LASTKINGDOM:
@@ -711,12 +711,12 @@ int drawScenarioPage(float scale, float panelW, ScenParams& p, bool& back) {
         ImGui::EndGroup();
         ImGui::SetCursorScreenPos({o.x, o.y + 78 * scale});
         if (i == SC_ARENA) {
-            static const char* peoples[] = {"Humans", "Mossborn", "Cinderfolk", "Deepwrights", "Dawnkin", "Tidecallers", "Frostborn", "Sandstriders", "Elves", "Dwarves", "Orcs", "Magi"};
+            static const char* peoples[] = {"Humans", "Mossborn", "Cinderfolk", "Deepwrights", "Dawnkin", "Tidecallers", "Frostborn", "Sandstriders", "Elves", "Dwarves", "Orcs", "Magi", "Pondkin", "Whiskerkin", "Plumefolk"};
             ImGui::SetNextItemWidth(cw * 0.33f);
-            ImGui::Combo("##west", &p.west, peoples, 12);
+            ImGui::Combo("##west", &p.west, peoples, 15);
             ImGui::SameLine();
             ImGui::SetNextItemWidth(cw * 0.33f);
-            ImGui::Combo("##east", &p.east, peoples, 12);
+            ImGui::Combo("##east", &p.east, peoples, 15);
             ImGui::SameLine(), ImGui::TextDisabled("vs");
             ImGui::SetNextItemWidth(cw * 0.5f);
             ImGui::SliderInt("Wall", &p.wall, 2, 14);

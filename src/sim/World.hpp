@@ -31,12 +31,13 @@ extern const TileDef kTiles[T_COUNT];
 
 enum Kind : uint8_t { K_RABBIT, K_DEER, K_WOLF, K_BEAR, K_FISH, K_DRAGON, K_UNDEAD, K_BOAR, K_SERPENT, K_TROLL, K_GOLEM, K_FOX, K_FROG, K_SNAKE, K_TURTLE, K_PENGUIN, K_CRAB, K_BUTTERFLY, K_SHEEP, K_CHICKEN, K_CAT, K_CROC, K_RACCOON, K_SEAL, K_OSTRICH, K_CRABZILLA, K_HYENA, K_BEE, K_UFO, K_NECROMANCER, K_SNOWMAN, K_EVILMAGE, K_WHITEMAGE, K_PLAGUEDOCTOR, K_ANT, K_ANTSOLDIER, K_BROODMASS, K_MUTANT, K_ACIDBLOB, K_DRAGONEGG, K_DRAKE, K_LEVIATHAN, K_APE, K_BANDITLORD, K_FIREEL, K_STORMEL, K_SPECTRE,
     K_MIMIC, K_DUNEWYRM, K_NIMBUS, K_LODESTONE, K_FROSTWYRM, K_ROOTWALKER, K_BLASTBEETLE, K_LEECH, // the menagerie (Menagerie.cpp); at most 8 kinds fit under 64
-    K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_ELF, K_DWARF, K_ORC, K_MAGI, K_COUNT };
+    K_HUMAN, K_MOSSBORN, K_CINDERFOLK, K_DEEPWRIGHT, K_DAWNKIN, K_TIDECALLER, K_FROSTBORN, K_SANDSTRIDER, K_ELF, K_DWARF, K_ORC, K_MAGI,
+    K_PONDKIN, K_WHISKERKIN, K_PLUMEFOLK, K_COUNT }; // the last three are animals that awoke to a mind (frog, cat, fowl): Repro.cpp awaken()
 // The key of each people, lower-case: sprite and building names (b_house_<key>) are built from it.
 inline const char* peopleKey(int kind) {
-    static const char* const keys[] = {"human", "mossborn", "cinderfolk", "deepwright", "dawnkin", "tidecaller", "frostborn", "sandstrider", "elf", "dwarf", "orc", "magi"};
+    static const char* const keys[] = {"human", "mossborn", "cinderfolk", "deepwright", "dawnkin", "tidecaller", "frostborn", "sandstrider", "elf", "dwarf", "orc", "magi", "pondkin", "whiskerkin", "plumefolk"};
     const int i = kind - K_HUMAN;
-    return keys[i < 0 ? 0 : i > 11 ? 11 : i];
+    return keys[i < 0 ? 0 : i > 14 ? 14 : i];
 }
 using KMask = unsigned __int128; // one bit per Kind: 128 bits, so there is room for more than 64 kinds
 constexpr KMask FOLK_MASK = ((KMask(1) << (K_COUNT - K_HUMAN)) - 1) << K_HUMAN; // one bit per people, for hunters' prey lists
@@ -385,6 +386,8 @@ struct Kingdom {
     uint16_t royal = 0;           // 1-based family of the royal clan (the ruler's house), 0 = none
     int64_t crownAt = 0;          // an interregnum: the throne stays empty until this tick (1-4 months after a king dies)
     uint8_t tax = 1, tribute = 1; // 0 low, 1 normal, 2 high: what it takes from its villages and what its vassals owe; set yearly by the ruler's way
+    uint32_t seenKing = 0, seenAt = 0; // the ruler noticed at the last check and the year he took the throne, so a change of ruler can be written down
+    std::string seenName, past;   // that ruler's title and name; past = earlier rulers, one per line ("Title Name, years 12-31"), the last twelve
     uint32_t heir = 0;            // creature id of the heir, worked out yearly
     Mods fx;                      // summed trait effects of the realm, its main culture and its faith; refreshed every step, never saved
     uint8_t plan = 0;             // index into kPlanNames: where its buildings go
@@ -742,6 +745,7 @@ struct World {
     void giveBirth(Creature& mother);                      // the child of a village mother, with her partner (or a villager) as the other parent
     bool rooted(const Creature& c) const;                  // a Rootwalker in the Taking Roots pose: still, healing, until it uproots
     void dreamStep(Creature& c);                           // dreamers near a Seer: good dreams, conversion of faith and culture, freed possession
+    bool awaken(Creature& c);                              // a frog, cat or fowl whose whole flock wakes to a mind and becomes a people (Repro.cpp)
     bool uplift(Creature& c);                              // a monolith's gift: a wise, Pure animal that may join the nearest village
     void hatchEgg(Creature& egg);                          // a dragon egg or a species' egg hatches now
     void spawnCopy(Creature& c, float spread, int budding, float hpFrac, bool young); // a budded or split-off copy of c

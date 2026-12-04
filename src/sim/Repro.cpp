@@ -148,9 +148,30 @@ void World::dreamStep(Creature& c) {
     }
 }
 
+// ---- awakening -------------------------------------------------------------------------------------------------------------------------------------------------
+// A frog, cat or fowl that a monolith (or the Uplift power) reaches may wake with its whole flock: up to six grown animals of its kind nearby become a people, and
+// found their own village as any homeless folk do. The new people keep what they were: their hit points, age and place.
+bool World::awaken(Creature& c) {
+    const Kind to = c.kind == K_FROG ? K_PONDKIN : c.kind == K_CAT ? K_WHISKERKIN : c.kind == K_CHICKEN || c.kind == K_OSTRICH ? K_PLUMEFOLK : K_COUNT;
+    if (to == K_COUNT || c.dead || c.bound || c.age < kinds[c.kind].adultAge) return false;
+    int n = 0;
+    const Kind from = Kind(c.kind);
+    const float cx = c.x, cy = c.y;
+    for (Creature& o : cr) { // a plain scan: this is rare, and it needs no spatial hash
+        if (n >= 6 || o.dead || o.kind != from || o.bound || o.age < kinds[from].adultAge || std::hypot(o.x - cx, o.y - cy) > 8.f) continue;
+        o.kind = to, o.sub = 0, o.traits = 0, o.job = J_IDLE, o.village = o.follow = 0, o.intel = uint8_t(30 + rng.below(30)), o.joy = 80;
+        o.age = std::max(o.age, kinds[to].adultAge), o.hp = maxHp(o), o.food = 0.8f, o.tx = o.x, o.ty = o.y;
+        addFx(FX_SPARK, o.x, o.y, 1.6f);
+        ++n;
+    }
+    if (n) addLog(std::to_string(n) + " " + kinds[from].name + (n > 1 ? "s" : "") + " woke to a mind: the first " + kinds[to].name, cx, cy);
+    return n > 0;
+}
+
 // ---- uplift --------------------------------------------------------------------------------------------------------------------------------------------------------
 // The monolith's April pulse can raise a wild animal's mind: wise, gentle and Pure (the monolith's pulse no longer touches it), and it may join the nearest village.
 bool World::uplift(Creature& c) {
+    if (rng.chance(0.5f) && awaken(c)) return true; // a flock of frogs, cats or fowl wakes as a people; anything else gains a sage's mind
     if (c.dead || isFolk(c.kind) || isMonster(c.kind) || isMenagerie(c.kind) || kinds[c.kind].aquatic || kinds[c.kind].flying || c.kind == K_UNDEAD || c.kind == K_GOLEM || c.kind == K_UFO ||
         c.kind == K_DRAGONEGG || (c.kind >= K_FIREEL && c.kind <= K_SPECTRE) || c.bound || c.age < kinds[c.kind].adultAge || (c.traits & TR_MADPROOF)) return false;
     int made = 0;

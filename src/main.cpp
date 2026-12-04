@@ -317,6 +317,7 @@ static void report(const World& w) {
         if (k.alive) {
             std::printf("\n  STATE %s power=%d renown=%d villages=%d/%d ruler=%s%s wars=%zu allies=%zu", k.name.c_str(), w.strength(k.id), w.renown(k.id), k.villages, w.maxVillages(k), kPersonaNames[k.persona], w.supreme == k.id ? " SUPREME" : "", k.wars.size(), k.allies.size());
             for (const Kingdom& o : w.kingdoms) if (o.alive && o.id != k.id) std::printf(" op[%u]=%d", o.id, w.opinion(k.id, o.id));
+            if (!k.past.empty()) std::printf(" past=%zu", size_t(std::count(k.past.begin(), k.past.end(), '\n')) + 1);
         }
     { // LORE: village mottos by theme, innovations devised, capitals
         int th[TH_COUNT] = {}, villagesN = 0, innoSum = 0, caps = 0;
@@ -1188,6 +1189,19 @@ static int selfTest() {
         for (int i = 0; i < 4 * YEAR; ++i) p.step();
         p.power(P_WANDERHERO, 50, 33, 3);
         CHECK(p.adv.heroes.size() == 1 && p.adv.heroes[0].rank == 2 && !p.relics.empty());
+        { // awakened animals: a flock of cats wakes as Whiskerkin, a lone penguin cannot, and the new people are real folk
+            World g;
+            g.generateBlank(64, 64, 5, T_GRASS);
+            for (int i = 0; i < 8; ++i) if (Creature* c = g.spawn(K_CAT, 30.f + i % 3, 30.f + i / 3)) c->age = g.kinds[K_CAT].adultAge + 1.f;
+            Creature* pg = g.spawn(K_PENGUIN, 50.f, 50.f);
+            CHECK(pg && !g.awaken(*pg));
+            Creature* cat = nullptr;
+            for (auto& c : g.cr) if (c.kind == K_CAT) cat = &c;
+            CHECK(cat && g.awaken(*cat));
+            int whisk = 0, cats = 0;
+            for (auto& c : g.cr) whisk += !c.dead && c.kind == K_WHISKERKIN, cats += !c.dead && c.kind == K_CAT;
+            CHECK(whisk == 6 && cats == 2 && isFolk(K_WHISKERKIN) && std::string(peopleKey(K_PLUMEFOLK)) == "plumefolk");
+        }
         { // paragons: a veteran soldier of a level-5 realm is tougher; a recruit or a lower realm gets nothing
             Creature* sd = nullptr;
             for (auto& c : p.cr) if (!c.dead && c.village && !sd) sd = &c;

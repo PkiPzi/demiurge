@@ -233,7 +233,7 @@ const char* spriteFile(int kind) {
         case K_ANT: return "ant"; case K_ANTSOLDIER: return "antsoldier"; case K_BROODMASS: return "broodmass"; case K_MUTANT: return "mutant"; case K_ACIDBLOB: return "acidblob"; case K_DRAGONEGG: return "dragonegg"; case K_DRAKE: return "drake"; case K_LEVIATHAN: return "leviathan"; case K_APE: return "ape"; case K_BANDITLORD: return "banditlord"; case K_FIREEL: return "fireel"; case K_STORMEL: return "stormel"; case K_SPECTRE: return "spectre";
         case K_MIMIC: return "mimic"; case K_DUNEWYRM: return "dunewyrm"; case K_NIMBUS: return "nimbus"; case K_LODESTONE: return "lodestone"; case K_FROSTWYRM: return "frostwyrm"; case K_ROOTWALKER: return "rootwalker"; case K_BLASTBEETLE: return "blastbeetle"; case K_LEECH: return "leech";
         case K_HUMAN: return "human"; case K_MOSSBORN: return "mossborn"; case K_CINDERFOLK: return "cinderfolk"; case K_DEEPWRIGHT: return "deepwright";
-        case K_DAWNKIN: return "dawnkin"; case K_TIDECALLER: return "tidecaller"; case K_FROSTBORN: return "frostborn"; case K_SANDSTRIDER: return "sandstrider"; case K_ELF: return "elf"; case K_DWARF: return "dwarf"; case K_ORC: return "orc"; case K_MAGI: return "magi";
+        case K_DAWNKIN: return "dawnkin"; case K_TIDECALLER: return "tidecaller"; case K_FROSTBORN: return "frostborn"; case K_SANDSTRIDER: return "sandstrider"; case K_ELF: return "elf"; case K_DWARF: return "dwarf"; case K_ORC: return "orc"; case K_MAGI: return "magi"; case K_PONDKIN: return "pondkin"; case K_WHISKERKIN: return "whiskerkin"; case K_PLUMEFOLK: return "plumefolk";
         default: return nullptr;
     }
 }

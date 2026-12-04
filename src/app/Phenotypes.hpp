@@ -65,7 +65,13 @@ inline const Rgb* skinSets(int kind) {
     static const Rgb dwarf[] = {{226, 172, 130}, {200, 146, 106}, {240, 190, 150}, {176, 124, 90}, {214, 160, 120}, {232, 180, 140}};
     static const Rgb orc[] = {{118, 170, 86}, {96, 148, 70}, {140, 190, 100}, {82, 126, 64}, {126, 160, 110}, {104, 156, 92}};
     static const Rgb magi[] = {{232, 206, 190}, {216, 190, 214}, {240, 220, 230}, {200, 184, 220}, {226, 214, 240}, {212, 196, 200}};
+    static const Rgb pond[] = {{110, 190, 100}, {90, 170, 110}, {134, 204, 96}, {76, 150, 96}, {120, 196, 130}, {150, 190, 90}};
+    static const Rgb whisker[] = {{226, 170, 104}, {190, 150, 120}, {236, 210, 170}, {120, 110, 110}, {214, 130, 70}, {244, 236, 226}};
+    static const Rgb plume[] = {{240, 236, 220}, {226, 190, 120}, {196, 150, 100}, {236, 214, 196}, {150, 130, 120}, {250, 246, 240}};
     switch (kind) {
+        case K_PONDKIN: return pond;
+        case K_WHISKERKIN: return whisker;
+        case K_PLUMEFOLK: return plume;
         case K_ELF: return elf;
         case K_DWARF: return dwarf;
         case K_ORC: return orc;

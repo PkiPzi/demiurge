@@ -24,6 +24,9 @@ const char* kSyllables[K_COUNT - K_HUMAN][10] = {
     {"Bor", "gin", "thrum", "dok", "ar", "moll", "gan", "brak", "helm", "ri"},
     {"Gash", "nak", "ur", "zug", "rok", "mog", "bol", "krag", "dush", "grim"},
     {"Ar", "cane", "myr", "zel", "ix", "ven", "thal", "os", "quil", "nox"},
+    {"Rib", "bo", "lup", "gur", "mor", "quo", "pli", "ree", "dap", "ska"},
+    {"Mir", "ra", "sha", "pur", "fel", "nya", "tis", "ke", "rrow", "zi"},
+    {"Pip", "ko", "cluck", "wren", "tur", "fea", "ba", "sky", "lo", "chi"},
 };
 
 std::string World::makeName(int kind, uint16_t culture) {
@@ -50,7 +53,7 @@ const char* const kCallingHelp[CL_COUNT] = {"", "Mends everyone nearby, of any p
                                             "Wakes the land: grass thickens and meadows grow into forest around them.", "Adds to the realm's learning.",
                                             "Calls lightning down on the realm's foes, in chains.", "Shields the realm's fighters and sends monsters away."};
 const char* const kAgeNames[5] = {"Stone Age", "Bronze Age", "Iron Age", "Steel Age", "Gilded Age"};
-static const char* kTitles[] = {"King", "Elder", "Warlord", "Thane", "Luminary", "Captain", "Jarl", "Emir", "Warden", "Forgelord", "Warchief", "Archmage"};
+static const char* kTitles[] = {"King", "Elder", "Warlord", "Thane", "Luminary", "Captain", "Jarl", "Emir", "Warden", "Forgelord", "Warchief", "Archmage", "Reedwarden", "Whisker-queen", "Brood-mother"};
 
 void World::crown(Creature& c) {
     Kingdom* k = kingdom(kingdomOf(c));
@@ -706,6 +709,7 @@ void World::stepVillage(Village& v) {
     if (v.kind == K_DWARF) v.stone += 0.15f * float(v.mines), v.arms = std::min(60.f, v.arms + 0.08f * float(v.mines + v.tier)); // dwarves: mines yield double and their smiths never rest
     if (v.kind == K_ELF && realm.arcana < 4) realm.arcPts += 0.03f * float(v.pop);                                                        // elves: a gift for the arcane
     if (v.kind == K_MAGI) realm.arcPts += 0.06f * float(v.pop) + 0.3f * float(v.libraries);                                              // the Magi live by study
+    if (v.kind == K_PONDKIN) v.food += (ex.wx == WX_STORM ? 0.4f : 0.1f) * float(1 + v.houses / 3); // the wet is their harvest: a little always, much in a storm
     if (v.kind == K_FROSTBORN && season() > 0.6f) v.food += 0.35f * float(1 + v.houses / 3); // in winter their stores swell: preserved meat and ice cellars
     // Sorcerers: a library town may produce one (two in a city). Each practises its art on whatever is near.
     if (v.libraries && rng.chance(0.03f * (realm.focus == 2 ? 2.f : realm.focus == 1 ? 0.5f : 1.f))) {
@@ -942,6 +946,13 @@ void World::diplomacy() {
     for (size_t ki = 0, kn = kingdoms.size(); ki < kn; ++ki) { // by index: a rebellion adds a kingdom
         Kingdom& k = kingdoms[ki];
         if (!k.alive) continue;
+        if (k.king != k.seenKing) { // a new ruler (or an empty throne): the old one goes into the realm's list of past rulers
+            if (k.seenKing && !k.seenName.empty()) {
+                k.past += (k.past.empty() ? "" : "\n") + k.seenName + ", years " + std::to_string(k.seenAt) + "-" + std::to_string(unsigned(tick / YEAR) + 1);
+                for (int lines = int(std::count(k.past.begin(), k.past.end(), '\n')); lines >= 12; --lines) k.past.erase(0, k.past.find('\n') + 1);
+            }
+            k.seenKing = k.king, k.seenName = k.king ? k.kingName : std::string(), k.seenAt = unsigned(tick / YEAR) + 1;
+        }
         for (size_t i = k.wars.size(); i-- > 0;) {
             uint16_t o = k.wars[i];
             if (o > k.id && (!rules.war || (!(rules.diplomacy && rules.plots) && !forcedWar(k.id, o) && rng.chance(0.10f * (0.6f + float(k.dip) / 100.f))))) { // with plots on, only peace talks end a war

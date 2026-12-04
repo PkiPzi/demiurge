@@ -434,7 +434,7 @@ eehhhhhhhhhhhhhe..
 """
 
 # who lives in what: house shape and wall colour per people (index follows PEOPLE: human, mossborn, cinderfolk, deepwright, dawnkin, tidecaller, frostborn, sandstrider)
-HOUSE_SHAPE = ['b_house', 'b_house_hut', 'b_house', 'b_house', 'b_house', 'b_house', 'b_house_igloo', 'b_house_tent', 'b_house_hut', 'b_house', 'b_house_tent', 'b_house']
+HOUSE_SHAPE = ['b_house', 'b_house_hut', 'b_house', 'b_house', 'b_house', 'b_house', 'b_house_igloo', 'b_house_tent', 'b_house_hut', 'b_house', 'b_house_tent', 'b_house', 'b_house_hut', 'b_house_hut', 'b_house']
 WALLS = {  # w (wall), x (wall shade), plus door/window left alone
     'human': {}, 'mossborn': {'b': (120, 150, 84), 'c': (84, 112, 60), 't': (150, 196, 96), 'u': (100, 150, 70)},
     'cinderfolk': {'w': (122, 104, 100), 'x': (84, 70, 68), 'g': (110, 96, 94), 'h': (72, 60, 58), 'j': (150, 132, 126)},
@@ -446,9 +446,12 @@ WALLS = {  # w (wall), x (wall shade), plus door/window left alone
     'elf': {'b': (150, 176, 104), 'c': (96, 128, 70), 't': (190, 224, 130), 'u': (128, 168, 96), 'w': (232, 240, 214), 'x': (190, 210, 168)},
     'dwarf': {'w': (170, 140, 112), 'x': (126, 100, 80), 'g': (150, 130, 112), 'h': (96, 80, 70), 'j': (190, 166, 140), 'b': (140, 100, 70), 'c': (96, 66, 46)},
     'orc': {'b': (110, 90, 60), 'c': (70, 56, 40), 't': (140, 120, 70), 'u': (100, 86, 52), 'w': (120, 130, 90), 'x': (88, 96, 66)},
+    'pondkin': {'b': (96, 140, 84), 'c': (64, 100, 60), 't': (130, 186, 100), 'u': (90, 140, 80), 'w': (170, 206, 170), 'x': (124, 164, 128)},
+    'whiskerkin': {'w': (236, 204, 150), 'x': (200, 160, 110), 'g': (216, 186, 140), 'h': (160, 124, 84), 'j': (246, 222, 180), 'b': (170, 110, 70), 'c': (120, 76, 48)},
+    'plumefolk': {'w': (246, 238, 214), 'x': (214, 196, 160), 'g': (232, 220, 190), 'h': (176, 156, 120), 'j': (252, 246, 228), 'b': (200, 150, 80), 'c': (150, 104, 56)},
     'magi': {'w': (214, 196, 238), 'x': (170, 148, 210), 'g': (186, 170, 220), 'h': (120, 100, 170), 'j': (232, 220, 250), 'b': (120, 80, 180), 'c': (80, 50, 130)},
 }
-PEOPLE_ORDER = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider', 'elf', 'dwarf', 'orc', 'magi']
+PEOPLE_ORDER = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider', 'elf', 'dwarf', 'orc', 'magi', 'pondkin', 'whiskerkin', 'plumefolk']
 
 
 def register(ART, PAL):

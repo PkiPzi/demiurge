@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 66; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 68; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -69,7 +69,7 @@ static bool archive(World& w, Archive& a) {
     });
     a.each(w.kingdoms, [&](Kingdom& k) {
         a.pod(k.id), a.pod(k.kind), a.pod(k.alive), a.pod(k.r), a.pod(k.g), a.pod(k.b);
-        a.str(k.name), a.vec(k.wars), a.pod(k.founded), a.pod(k.pop), a.pod(k.villages), a.pod(k.king), a.str(k.kingName), a.pod(k.lore), a.pod(k.age), a.vec(k.allies), a.pod(k.creed), a.pod(k.dip), a.pod(k.faith), a.pod(k.overlord), a.pod(k.customs), a.pod(k.plan), a.pod(k.tech), a.pod(k.arcana), a.pod(k.focus), a.pod(k.techPts), a.pod(k.arcPts), a.pod(k.techs), a.pod(k.researching), a.pod(k.sci), a.pod(k.warTick), a.pod(k.alien), a.pod(k.alienPts), a.pod(k.ritualTick), a.pod(k.royal), a.pod(k.heir), a.pod(k.persona), a.pod(k.steward), a.pod(k.crownAt), a.pod(k.tax), a.pod(k.tribute);
+        a.str(k.name), a.vec(k.wars), a.pod(k.founded), a.pod(k.pop), a.pod(k.villages), a.pod(k.king), a.str(k.kingName), a.pod(k.lore), a.pod(k.age), a.vec(k.allies), a.pod(k.creed), a.pod(k.dip), a.pod(k.faith), a.pod(k.overlord), a.pod(k.customs), a.pod(k.plan), a.pod(k.tech), a.pod(k.arcana), a.pod(k.focus), a.pod(k.techPts), a.pod(k.arcPts), a.pod(k.techs), a.pod(k.researching), a.pod(k.sci), a.pod(k.warTick), a.pod(k.alien), a.pod(k.alienPts), a.pod(k.ritualTick), a.pod(k.royal), a.pod(k.heir), a.pod(k.persona), a.pod(k.steward), a.pod(k.crownAt), a.pod(k.tax), a.pod(k.tribute), a.pod(k.seenKing), a.pod(k.seenAt), a.str(k.seenName), a.str(k.past);
     });
     a.each(w.subspecies, [&](Subspecies& sp) { a.pod(sp.kind), a.pod(sp.r), a.pod(sp.g), a.pod(sp.b), a.pod(sp.traits), a.pod(sp.genes), a.str(sp.name), a.pod(sp.loci), a.pod(sp.sorc), a.pod(sp.intel), a.pod(sp.focus); });
     a.each(w.wars, [&](War& x) { a.pod(x.type), a.pod(x.a), a.pod(x.b), a.pod(x.start), a.pod(x.end), a.pod(x.lossA), a.pod(x.lossB), a.str(x.name), a.pod(x.takenA), a.pod(x.takenB), a.pod(x.jailA), a.pod(x.jailB), a.pod(x.outcome); });

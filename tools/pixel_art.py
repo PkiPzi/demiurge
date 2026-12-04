@@ -674,11 +674,18 @@ ART['orc'] = person('orc', [(6, 4, '.'), (6, 5, '.'), (6, 8, '.'), (6, 9, '.'), 
                           (11, 5, 'W'), (11, 8, 'W'), (10, 4, 'H'), (10, 9, 'H')])
 ART['magi'] = person('magi', hrow(-1, '    PPPP    ') + hrow(-2, '     PPPP   ') + hrow(-3, '      PP    ') + hrow(-4, '      PP    ') + [(7, x, 'P') for x in range(1, 13)] + [(6, x, 'P') for x in range(3, 11)]
                       + [(9, 5, 'Y')] + [(11, x, 'W') for x in range(5, 9)] + [(12, x, 'W') for x in (6, 7)])
-PEOPLE = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider', 'elf', 'dwarf', 'orc', 'magi']
+# the awakened animals: pondkin (frogs: eyes on bulges, a wide mouth), whiskerkin (cats: ears, whiskers, a tail), plumefolk (fowl: a comb, a beak, wattles)
+ART['pondkin'] = person('pondkin', hrow(-1, '  WE    EW  ') + hrow(0, '  SSHSSHSS  ') + hrow(1, '  SSSSSSSS  ') + hrow(4, '  SSSSSSSS  ') + hrow(5, '  SEEEEEES  '))
+ART['whiskerkin'] = person('whiskerkin', hrow(-2, '  H      H  ') + hrow(-1, '  HP    PH  ') + hrow(0, '  HHHHHHHH  ') + [(11, 6, 'P'), (11, 7, 'P'), (10, 2, 'W'), (10, 11, 'W'), (11, 2, 'W'), (11, 11, 'W')]
+                          + [(15, 13, 'H'), (16, 13, 'H'), (17, 13, 'H'), (18, 12, 'H'), (18, 13, 'H')])
+ART['plumefolk'] = person('plumefolk', hrow(-3, '     R      ') + hrow(-2, '    RRR     ') + hrow(-1, '    RRRR    ') + hrow(0, '   SSSSSS   ') + hrow(1, '  SSSSSSSS  ')
+                          + [(10, 6, 'F'), (10, 7, 'F'), (11, 6, 'F'), (11, 7, 'F'), (12, 6, 'R'), (12, 7, 'R')])
+PEOPLE = ['human', 'mossborn', 'cinderfolk', 'deepwright', 'dawnkin', 'tidecaller', 'frostborn', 'sandstrider', 'elf', 'dwarf', 'orc', 'magi', 'pondkin', 'whiskerkin', 'plumefolk']
+ANIMAL_PEOPLE = ('pondkin', 'whiskerkin', 'plumefolk')   # their heads are the species: no alternative hairstyles
 SKIN = {'human': (244, 206, 170), 'mossborn': (150, 210, 140), 'cinderfolk': (214, 96, 70), 'deepwright': (190, 172, 190), 'dawnkin': (248, 220, 130),
-        'tidecaller': (112, 198, 216), 'frostborn': (160, 206, 238), 'sandstrider': (224, 180, 122), 'elf': (240, 218, 190), 'dwarf': (226, 172, 130), 'orc': (118, 170, 86), 'magi': (232, 206, 190)}
+        'tidecaller': (112, 198, 216), 'frostborn': (160, 206, 238), 'sandstrider': (224, 180, 122), 'elf': (240, 218, 190), 'dwarf': (226, 172, 130), 'orc': (118, 170, 86), 'magi': (232, 206, 190), 'pondkin': (112, 192, 100), 'whiskerkin': (226, 170, 104), 'plumefolk': (240, 236, 222)}
 HAIR = {'human': (104, 70, 42), 'mossborn': (70, 140, 70), 'cinderfolk': (60, 30, 30), 'deepwright': (190, 90, 50), 'dawnkin': (252, 236, 160),
-        'tidecaller': (60, 110, 190), 'frostborn': (214, 222, 236), 'sandstrider': (60, 40, 30), 'elf': (232, 230, 190), 'dwarf': (184, 96, 50), 'orc': (30, 30, 34), 'magi': (214, 214, 232)}
+        'tidecaller': (60, 110, 190), 'frostborn': (214, 222, 236), 'sandstrider': (60, 40, 30), 'elf': (232, 230, 190), 'dwarf': (184, 96, 50), 'orc': (30, 30, 34), 'magi': (214, 214, 232), 'pondkin': (66, 128, 72), 'whiskerkin': (146, 90, 52), 'plumefolk': (216, 170, 90)}
 for n in PEOPLE:
     PAL[n] = {'S': SKIN[n], 'H': HAIR[n], 'E': (30, 24, 30), 'U': (96, 72, 54), 'V': (70, 52, 42), 'M': (214, 214, 220), 'm': (160, 160, 170), 'n': (240, 240, 246),
               'A': (96, 170, 70), 'R': (232, 90, 60), 'F': (250, 200, 70), 'Y': (255, 224, 90), 'C': (96, 214, 230), 'G': (150, 154, 168), 'W': (236, 240, 248)}
@@ -688,6 +695,7 @@ PAL['dawnkin'].update({'R': (232, 90, 60)}); PAL['sandstrider'].update({'R': (21
 # ---- hairstyles: two alternative heads per people, same grid so the tunic layer is shared. Variants 0..5 pick style v % 3 ----------------
 HOODED = ('deepwright', 'frostborn', 'sandstrider', 'dwarf')
 def restyle(name, style):
+    if name in ANIMAL_PEOPLE: return ART[name]
     rows = [list(r) for r in ART[name].strip('\n').split('\n')]
     def put(y, x, ch, only='.'):  # y counted from the head top, like hrow
         y += 6

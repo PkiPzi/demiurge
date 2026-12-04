@@ -48,6 +48,9 @@ float lean(uint8_t people, int branch) { // what each people is quick at: a cost
         case K_MAGI: return branch == BR_ARCANE || branch == BR_LORE ? 0.7f : 1.f;
         case K_SANDSTRIDER: return branch == BR_LORE ? 0.8f : 1.f;
         case K_TIDECALLER: return branch == BR_SEA ? 0.65f : 1.f;
+        case K_PONDKIN: return branch == BR_SEA || branch == BR_FARM ? 0.8f : 1.f;
+        case K_WHISKERKIN: return branch == BR_LORE || branch == BR_WAR ? 0.85f : 1.f;
+        case K_PLUMEFOLK: return branch == BR_FARM ? 0.75f : 1.f;
         default: return 1.f;
     }
 }

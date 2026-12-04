@@ -122,6 +122,9 @@ const KindDef kKinds[K_COUNT] = {
     {"Dwarf", 198, 150, 108, 0.32f, 0.09f, 64, 95, 6, 8, D_FOLK, false, 5, 1.f / 1000, 0, 0, 0, 0.6f},
     {"Orc", 118, 172, 88, 0.42f, 0.12f, 54, 38, 4, 10, D_FOLK, false, 6, 1.f / 760, 0, 0, 0, 0.6f},
     {"Magus", 156, 124, 232, 0.36f, 0.11f, 28, 75, 6, 4, D_FOLK, false, 8, 1.f / 1100, 0, 0, 0, 0.6f},
+    {"Pondkin", 110, 190, 100, 0.34f, 0.12f, 28, 36, 4, 4, D_FOLK, false, 6, 1.f / 900, 0, 0, 0, 0.6f},
+    {"Whiskerkin", 226, 170, 104, 0.34f, 0.15f, 30, 40, 5, 6, D_FOLK, false, 9, 1.f / 900, 0, 0, 0, 0.6f},
+    {"Plumefolk", 240, 236, 220, 0.33f, 0.13f, 24, 34, 3, 4, D_FOLK, false, 10, 1.f / 850, 0, 0, 0, 0.6f},
 };
 
 const FolkDef kFolk[K_COUNT - K_HUMAN] = {
@@ -137,6 +140,9 @@ const FolkDef kFolk[K_COUNT - K_HUMAN] = {
     {0.04f, 300, 0.2f, T_HILL, "%s Delve", "Miners and smiths of the hills. Their mines yield double and their armouries are the best."},
     {0.12f, 230, 0.7f, T_SWAMP, "%s Warband", "Tough warbands that breed fast and fight first. Short-lived and quick to anger."},
     {0.02f, 330, 0.1f, T_GRASS, "%s Conclave", "Born to sorcery: robed scholars whose realms master the arcane arts early and raise sorcerers in numbers."},
+    {0.015f, 230, 0.1f, T_SWAMP, "%s Marsh", "Frogs who woke to a mind. Swamp dwellers, quick to breed and happiest in the wet: their larders fill faster, most of all in storms."},
+    {0.05f, 300, 0.2f, T_FOREST, "%s Prowl", "Cats who woke to a mind. Swift, sharp-eyed and independent: they hit first and see far."},
+    {0.03f, 210, 0.3f, T_HILL, "%s Roost", "Fowl who woke to a mind. They lay clutches, so they breed very fast, and they live short, busy lives."},
 };
 
 void World::resetGenes() {

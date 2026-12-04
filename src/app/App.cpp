@@ -195,7 +195,10 @@ static const std::vector<Tool> kTabs[] = {
      {TL_SPAWN, K_ELF, "Elves", 0, "Graceful, long-lived archers of the woods. Gifted at sorcery; their towers shoot half again as hard."},
      {TL_SPAWN, K_DWARF, "Dwarves", 0, "Bearded miners and smiths of the hills. Their mines yield double and they prize mythril and adamantine."},
      {TL_SPAWN, K_ORC, "Orcs", 0, "Green-skinned warbands. Breed fast, hit hard, start wars, and do not live long."},
-     {TL_SPAWN, K_MAGI, "Magi", 0, "A people of sorcerers in pointed hats. Their realms start with the first arcane arts and raise sorcerers in numbers."}},
+     {TL_SPAWN, K_MAGI, "Magi", 0, "A people of sorcerers in pointed hats. Their realms start with the first arcane arts and raise sorcerers in numbers."},
+     {TL_SPAWN, K_PONDKIN, "Pondkin", 0, "Frogs who woke to a mind. Swamp dwellers who breed fast; their larders fill faster, most of all in storms."},
+     {TL_SPAWN, K_WHISKERKIN, "Whiskerkin", 0, "Cats who woke to a mind. Swift and sharp-eyed, they see far and hit first."},
+     {TL_SPAWN, K_PLUMEFOLK, "Plumefolk", 0, "Fowl who woke to a mind. They lay clutches and breed very fast, and live short, busy lives."}},
     {{TL_POWER, P_CROWN, "Crown", ICON_TROPHY, "The nearest adult under the brush becomes ruler of their realm."},
      {TL_POWER, P_UPRISING, "Uprising", ICON_BULLSEYE, "Inspiration: click a village that is not its realm's only one and it breaks away as a new realm, at war with its old one."},
      {TL_POWER, P_SOWPLOT, "Sow plot", ICON_SITEMAP, "The village under the brush's best mind or fighter starts a scheme at once (Plots window): brush size 0 rebellion, 1 new culture, 2 cultural divide, 3 new language, 4 new book, then it repeats."},
@@ -303,7 +306,7 @@ static const std::vector<Tool> kTabs[] = {
      {TL_POWER, P_PURGE, "Purge strain", ICON_TRASH, "Everyone under the brush returns to the stock species: strain genes gone."},
      {TL_POWER, Power(230), "Hatch eggs", ICON_STAR, "Every egg under the brush hatches at once: dragon eggs into drakes, the eggs of hens, penguins, turtles, crocodiles and ostriches into their young."},
      {TL_POWER, Power(231), "Seed spores", ICON_LEAF, "Everything under the brush has just eaten. Spore-bearing brood masses send a spore far off that takes root."},
-     {TL_POWER, Power(232), "Uplift", ICON_MAGIC, "Up to three wild animals under the brush gain a sage's mind and turn Pure (the monolith no longer touches them). Often they go to live in the nearest village."},
+     {TL_POWER, Power(232), "Uplift", ICON_MAGIC, "Up to three wild animals under the brush gain a sage's mind and turn Pure (the monolith no longer touches them). Often they go to live in the nearest village. Half the time, a frog, cat or fowl wakes with its whole flock (six at most) and becomes a people of its own: Pondkin, Whiskerkin or Plumefolk."},
      {TL_POWER, Power(233), "Fertility", ICON_HEART, "Up to eight adults of the peoples under the brush are expecting; animals are ready to breed at once."},
      {TL_POWER, P_STASIS, "Stasis", ICON_CLOCK, "Freezes everyone under the brush for a hundred seconds: no hunger, no ageing, no blows."},
      {TL_POWER, P_WARD, "Ward", ICON_CROSSHAIRS, "A standing dome for two minutes: monsters are shoved out and singed, fires die, villagers heal."},
@@ -2793,6 +2796,15 @@ void App::drawUi() {
                 ImGui::TextDisabled("      " ICON_TROPHY "  %s", k.kingName.c_str());
                 if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 if (ImGui::IsItemClicked()) selected = k.king, follow = true, zoom = std::max(zoom, 10.f);
+            }
+            if (!k.past.empty() && ImGui::TreeNode(("Past rulers##pr" + std::to_string(k.id)).c_str())) { // the realm's earlier kings, newest first
+                for (size_t e = k.past.size(); e > 0;) {
+                    const size_t b = k.past.rfind('\n', e - 1), from = b == std::string::npos ? 0 : b + 1;
+                    ImGui::TextDisabled("      %s", k.past.substr(from, e - from).c_str());
+                    if (b == std::string::npos) break;
+                    e = b;
+                }
+                ImGui::TreePop();
             }
             if (w.supreme == k.id) ImGui::TextColored(ImVec4(1, 0.82f, 0.35f, 1), "      SUPREME KINGDOM"), ImGui::SetItemTooltip("The strongest realm by far. It cannot form alliances, and the lesser realms may band together against it.");
             ImGui::TextDisabled("      Power %d  Renown %d  Villages %d/%d", w.strength(k.id), w.renown(k.id), k.villages, w.maxVillages(k));
