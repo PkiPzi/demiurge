@@ -1178,7 +1178,7 @@ void World::thinkFolk(Creature& c) {
                 addShot(FX_ARROW, c.x, c.y - 0.3f, foe->x, foe->y, wd == DO_TECH ? 1.f : wd == DO_ALIEN ? (wt >= 2 ? 4.f : 2.f) : wd == DO_ARCANE ? 3.f : 0.f);
             }
             const bool alien = c.weapon && itemDoctrine(c.weapon) == DO_ALIEN;
-            const float guard = (isFolk(foe->kind) ? guardOf(*foe) : 0.f) * (alien && itemTier(c.weapon) == 3 ? 0.5f : 1.f); // disintegrators eat through armour
+            const float guard = (isFolk(foe->kind) ? guardOf(*foe) : 0.f) * (alien && itemTier(c.weapon) >= 3 ? (itemTier(c.weapon) == 4 ? 0.35f : 0.5f) : 1.f); // disintegrators eat through armour
             const bool crit = rng.chance(gearMod(c, GF_CRIT) + 0.01f * float(c.lvl)); // veterans land critical blows more often
             float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * defMul(*foe) * dmgMul(c) * k.attack * atkMul(c) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
                               (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * condMul(c, SL_WEAPON) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (crit ? 2.f : 1.f) * econDmgMul(c);
@@ -1213,13 +1213,13 @@ void World::thinkFolk(Creature& c) {
                     if (!enemy) return;
                     --extra, o.hp -= dmg * 0.5f;
                     if (tier >= 1) o.st[ST_BURN] = std::max<uint16_t>(o.st[ST_BURN], 120);
-                    if (tier == 3 && rng.chance(0.2f)) o.st[ST_STUN] = 40;
+                    if (tier >= 3 && rng.chance(tier == 4 ? 0.3f : 0.2f)) o.st[ST_STUN] = 40;
                 });
                 addFx(FX_SPARK, foe->x, foe->y, 1.f + 0.3f * float(tier));
             }
             if (alien) { // alien weapons: plasma burns, shock stuns, beams from the pulse rifle up pierce to a second target
                 const int tier = itemTier(c.weapon);
-                if (tier == 0 || tier == 3) foe->st[ST_BURN] = std::max<uint16_t>(foe->st[ST_BURN], 90);
+                if (tier == 0 || tier >= 3) foe->st[ST_BURN] = std::max<uint16_t>(foe->st[ST_BURN], 90);
                 if (tier == 1 && rng.chance(0.25f)) foe->st[ST_STUN] = std::max<uint16_t>(foe->st[ST_STUN], 30);
                 if (tier >= 2) {
                     int extra = tier - 1;
@@ -1234,7 +1234,7 @@ void World::thinkFolk(Creature& c) {
             if (isFolk(foe->kind) && foe->armor && itemDoctrine(foe->armor) == DO_ALIEN) { // alien armour turns beams back on the shooter, and phase armour sometimes lets a blow pass through
                 const int at = itemTier(foe->armor);
                 if (rangeT > 2.5f) c.hp -= dmg * 0.1f * float(at + 1);
-                if (at == 3 && rng.chance(0.12f)) foe->hp += dmg;
+                if (at >= 3 && rng.chance(at == 4 ? 0.18f : 0.12f)) foe->hp += dmg;
             }
             if (isFolk(foe->kind) && foe->armor && itemDoctrine(foe->armor) == DO_ARCANE && rng.chance(0.08f * float(itemTier(foe->armor) + 1))) foe->st[ST_SHIELD] = 120; // wards flare
         }

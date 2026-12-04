@@ -1,7 +1,7 @@
-# Pixel art for items, crafting and equipment slots: an icon for every item family and tier (6 slots x 4 doctrines x 4 tiers = 96, i_it_<slot>_<doctrine>_<tier>),
+# Pixel art for items, crafting and equipment slots: an icon for every item family and tier (6 slots x 4 doctrines x 5 tiers = 120, i_it_<slot>_<doctrine>_<tier>),
 # empty-slot silhouettes, the loot pile, the workshop building and the icons of the loot powers. Imported by pixel_art.py.
 # Every icon is drawn on a 16 px canvas (the Cv class of pixel_world.py): the shape tells the item, the palette tells the doctrine and the tier
-# (hide, bronze, iron, steel; brass to chrome; lilac to star-white; teal to plasma), and gems and sparkles grow with the tier.
+# (hide, bronze, iron, steel, starsteel; brass to chrome to titanium; lilac to star-white to aurora; teal to plasma to singularity), and gems and sparkles grow with the tier.
 from pixel_buildings import BP, BART, BPAL
 import pixel_icons
 from pixel_world import Cv
@@ -11,10 +11,10 @@ DOCS = ['martial', 'tech', 'arcane', 'alien']
 
 # light, mid, dark metal for each doctrine and tier; gem and its highlight per doctrine
 METAL = [
-    [((176, 140, 96), (128, 94, 60), (84, 58, 38)), ((226, 160, 92), (190, 112, 56), (120, 70, 36)), ((200, 204, 214), (140, 146, 160), (84, 88, 104)), ((236, 244, 252), (170, 190, 214), (100, 116, 146))],
-    [((178, 150, 110), (130, 106, 76), (84, 66, 50)), ((224, 188, 110), (176, 136, 70), (110, 82, 44)), ((214, 224, 232), (150, 166, 180), (90, 104, 120)), ((250, 252, 255), (196, 214, 232), (120, 146, 176))],
-    [((204, 180, 236), (150, 120, 200), (96, 72, 148)), ((222, 196, 250), (170, 130, 224), (110, 76, 170)), ((236, 216, 255), (190, 150, 246), (126, 90, 196)), ((255, 244, 255), (226, 190, 255), (160, 116, 230))],
-    [((160, 226, 214), (96, 176, 164), (56, 116, 112)), ((176, 244, 226), (100, 204, 180), (60, 140, 128)), ((196, 255, 236), (110, 232, 196), (66, 160, 140)), ((236, 255, 246), (150, 255, 220), (80, 190, 160))],
+    [((176, 140, 96), (128, 94, 60), (84, 58, 38)), ((226, 160, 92), (190, 112, 56), (120, 70, 36)), ((200, 204, 214), (140, 146, 160), (84, 88, 104)), ((236, 244, 252), (170, 190, 214), (100, 116, 146)), ((255, 236, 170), (232, 190, 96), (150, 104, 48))],
+    [((178, 150, 110), (130, 106, 76), (84, 66, 50)), ((224, 188, 110), (176, 136, 70), (110, 82, 44)), ((214, 224, 232), (150, 166, 180), (90, 104, 120)), ((250, 252, 255), (196, 214, 232), (120, 146, 176)), ((200, 244, 255), (110, 190, 232), (52, 110, 160))],
+    [((204, 180, 236), (150, 120, 200), (96, 72, 148)), ((222, 196, 250), (170, 130, 224), (110, 76, 170)), ((236, 216, 255), (190, 150, 246), (126, 90, 196)), ((255, 244, 255), (226, 190, 255), (160, 116, 230)), ((255, 250, 255), (255, 214, 244), (196, 140, 255))],
+    [((160, 226, 214), (96, 176, 164), (56, 116, 112)), ((176, 244, 226), (100, 204, 180), (60, 140, 128)), ((196, 255, 236), (110, 232, 196), (66, 160, 140)), ((236, 255, 246), (150, 255, 220), (80, 190, 160)), ((210, 255, 250), (255, 150, 240), (110, 60, 190))],
 ]
 GEM = [((236, 70, 70), (255, 170, 160)), ((90, 220, 255), (210, 250, 255)), ((190, 110, 255), (244, 210, 255)), ((150, 255, 90), (230, 255, 190))]
 WOOD = (122, 88, 52)
@@ -41,27 +41,31 @@ def weapon(d, t):
             c.line(5, 10, 13 - 0, 2, 'b'); c.line(6, 10, 13, 3, 'a'); c.line(4, 8, 8, 12, 'c'); c.line(4, 9, 7, 12, 'b')
             c.line(2, 14, 5, 11, 'h'); c.p(1, 15, 'c')
             if t >= 2: c.p(6, 10, 'g'); c.p(3, 12, 'g')
-            if t == 3: c.line(6, 8, 11, 3, 'w')
+            if t >= 3: c.line(6, 8, 11, 3, 'w')
+            if t == 4: c.line(7, 9, 12, 3, 'G'); c.p(2, 13, 'g'); c.p(13, 1, 'w')
     elif d == 1:     # crossbow / musket / carbine / repeater: a stock and a barrel that grow longer
-        n = 5 + t * 2
+        n = 5 + min(t, 3) * 2
         c.rect(1, 9, 5, 11, 'h'); c.rect(2, 11, 4, 13, 'h'); c.rect(5, 9, 5 + n, 10, 'b'); c.rect(5, 8, 5 + n, 8, 'a'); c.rect(5, 11, 8, 11, 'c')
         if t == 0:
             c.line(11, 5, 11, 13, 'c'); c.line(11, 5, 14, 9, 'a'); c.line(11, 13, 14, 9, 'a')
         else:
             c.p(5 + n, 9, 'c'); c.rect(7, 6, 8, 7, 'g' if t >= 2 else 'c')
-        if t == 3: c.rect(9, 11, 11, 12, 'c')
+        if t >= 3: c.rect(9, 11, 11, 12, 'c')
+        if t == 4: c.rect(5, 7, 5 + n, 7, 'g'); c.p(4, 9, 'G')
     elif d == 2:     # staves: a hedge staff to an archmage's staff with a great orb
         c.line(3, 14, 11, 5, 'h'); c.line(4, 14, 12, 5, 'l')
-        r = 1.2 + t * 0.55
+        r = 1.2 + min(t, 3) * 0.55
         c.disc(12, 4, r + 0.6, 'c'); c.disc(12, 4, r, 'g'); c.p(11, 3, 'G')
         if t >= 1: c.line(9, 6, 8, 3, 'a'); c.line(14, 7, 15, 4, 'a')
+        if t == 4: c.p(8, 2, 'g'); c.p(15, 8, 'g'); c.p(9, 7, 'G')
         sparkle(c, t, 14, 1)
     else:            # plasma pistol to disintegrator
-        n = 4 + t * 2
+        n = 4 + min(t, 3) * 2
         c.rect(2, 8, 6, 12, 'b'); c.rect(3, 12, 5, 14, 'c'); c.rect(6, 8, 6 + n, 10, 'a'); c.rect(6, 11, 8, 11, 'c')
         c.rect(7, 9, 5 + n, 9, 'g'); c.p(6 + n, 9, 'G'); c.p(6 + n + 1, 9, 'g')
         if t >= 2: c.rect(9, 6, 10, 7, 'b')
-        if t == 3: c.rect(12, 6, 13, 7, 'g'); sparkle(c, t, 14, 12)
+        if t >= 3: c.rect(12, 6, 13, 7, 'g'); sparkle(c, t, 14, 12)
+        if t == 4: c.rect(6, 12, 6 + n - 2, 12, 'g'); c.p(6 + n - 2, 9, 'w'); c.rect(3, 6, 5, 7, 'a')
     return c
 
 
@@ -74,18 +78,21 @@ def armor(d, t):
         if t >= 1:
             for y in (6, 9, 12): c.line(4, y, 11, y, 'a')
         if t >= 2: c.rect(2, 3, 3, 4, 'g'); c.rect(12, 3, 13, 4, 'g')
-        if t == 3: c.rect(7, 7, 9, 9, 'w'); c.p(8, 8, 'g')
+        if t >= 3: c.rect(7, 7, 9, 9, 'w'); c.p(8, 8, 'g')
+        if t == 4: c.rect(2, 3, 3, 4, 'w'); c.rect(12, 3, 13, 4, 'w'); c.line(4, 14, 11, 14, 'g'); c.rect(7, 4, 9, 5, 'g')
     elif d == 1:     # padded vest, coat, composite, powered frame
         c.rect(4, 3, 11, 13, 'b'); c.rect(3, 3, 4, 6, 'a'); c.rect(11, 3, 12, 6, 'a'); c.rect(6, 2, 9, 3, 'k')
         c.line(5, 3, 10, 13, 'c'); c.line(10, 3, 5, 13, 'c'); c.rect(7, 7, 8, 8, 'g')
         for y in range(5, 13, 3): c.p(4, y, 'a'); c.p(11, y, 'a')
         if t >= 2: c.rect(2, 2, 5, 4, 'a'); c.rect(10, 2, 13, 4, 'a')
-        if t == 3: c.rect(1, 6, 2, 12, 'c'); c.rect(13, 6, 14, 12, 'c'); c.rect(7, 7, 8, 8, 'G')
+        if t >= 3: c.rect(1, 6, 2, 12, 'c'); c.rect(13, 6, 14, 12, 'c'); c.rect(7, 7, 8, 8, 'G')
+        if t == 4: c.rect(7, 4, 8, 5, 'G'); c.line(1, 3, 1, 5, 'g'); c.line(14, 3, 14, 5, 'g'); c.rect(6, 10, 9, 11, 'g')
     elif d == 2:     # cloak, robe, mantle, aegis vestments
         c.rect(5, 3, 10, 12, 'b'); c.line(4, 13, 11, 13, 'c'); c.rect(3, 12, 12, 14, 'a')
         c.rect(4, 3, 4, 12, 'a'); c.rect(11, 3, 11, 12, 'a'); c.rect(6, 2, 9, 3, 'c')
         c.line(8, 4, 8, 13, 'c'); c.p(8, 5, 'g')
         if t >= 1: c.line(5, 13, 10, 13, 'g')
+        if t == 4: c.rect(5, 3, 10, 3, 'g'); c.p(8, 8, 'w'); c.line(3, 14, 12, 14, 'g'); c.line(8, 6, 8, 12, 'w')
         if t >= 2: c.rect(3, 3, 5, 4, 'g'); c.rect(10, 3, 12, 4, 'g')
         sparkle(c, t, 13, 8)
     else:            # deflector vest to phase armour
@@ -93,6 +100,7 @@ def armor(d, t):
         c.disc(8, 8, 2.2 + 0.3 * t, 'c'); c.disc(8, 8, 1.4 + 0.3 * t, 'g'); c.p(7, 7, 'G')
         c.line(4, 13, 11, 13, 'c')
         if t >= 2: c.line(4, 5, 4, 12, 'g'); c.line(11, 5, 11, 12, 'g')
+        if t == 4: c.disc(8, 8, 0.9, 'w'); c.line(2, 6, 2, 12, 'g'); c.line(13, 6, 13, 12, 'g')
         sparkle(c, t, 13, 9)
     return c
 
@@ -105,25 +113,29 @@ def helm(d, t):
         c.rect(5, 9, 10, 10, 'k')
         if t >= 1: c.rect(3, 7, 12, 7, 'a')
         if t >= 2: c.line(8, 3, 8, 1, 'g'); c.p(9, 1, 'g'); c.p(7, 2, 'g')
-        if t == 3: c.rect(6, 3, 10, 4, 'w'); c.line(5, 11, 10, 11, 'k')
+        if t >= 3: c.rect(6, 3, 10, 4, 'w'); c.line(5, 11, 10, 11, 'k')
+        if t == 4: c.rect(4, 5, 11, 5, 'g'); c.line(8, 2, 8, 0, 'g'); c.p(7, 1, 'G'); c.p(9, 1, 'G')
     elif d == 1:     # goggled cap to tactical helm with a visor
         c.disc(8, 8, 5, 'b'); c.rect(3, 9, 12, 12, 'b'); c.rect(3, 12, 12, 13, 'c')
         c.rect(3, 8, 12, 10, 'k'); c.disc(5.5, 9, 1.8, 'g'); c.disc(10.5, 9, 1.8, 'g'); c.p(5, 8, 'G'); c.p(10, 8, 'G')
         if t >= 1: c.rect(7, 6, 8, 7, 'a')
         if t >= 2: c.line(13, 6, 14, 2, 'c'); c.p(14, 1, 'g')
-        if t == 3: c.rect(3, 8, 12, 9, 'g'); c.rect(6, 4, 9, 4, 'w')
+        if t >= 3: c.rect(3, 8, 12, 9, 'g'); c.rect(6, 4, 9, 4, 'w')
+        if t == 4: c.line(2, 6, 3, 2, 'c'); c.p(2, 1, 'g'); c.rect(5, 12, 10, 12, 'g')
     elif d == 2:     # scholar's cap to the crown of insight
         c.rect(4, 7, 11, 13, 'b'); c.rect(3, 12, 12, 13, 'c'); c.rect(5, 5, 10, 6, 'b')
         c.disc(8, 10, 1.4 + 0.2 * t, 'g'); c.p(7, 9, 'G')
         if t >= 1: c.line(4, 5, 4, 3, 'a'); c.line(8, 4, 8, 2, 'a'); c.line(11, 5, 11, 3, 'a')
         if t >= 2:
             for x in (4, 8, 11): c.p(x, 2, 'g')
+        if t == 4: c.line(2, 6, 2, 3, 'a'); c.line(13, 6, 13, 3, 'a'); c.p(2, 2, 'g'); c.p(13, 2, 'g'); c.line(4, 11, 11, 11, 'g')
         sparkle(c, t, 8, 1)
     else:            # filter mask, sensor crown, halo, mind-lens
         c.disc(8, 9, 4.5, 'b'); c.rect(4, 12, 11, 14, 'c'); c.disc(8, 8, 2.4, 'k'); c.disc(8, 8, 1.4, 'g'); c.p(7, 7, 'G')
         if t >= 1: c.line(4, 4, 2, 2, 'a'); c.line(11, 4, 13, 2, 'a')
         if t >= 2: c.line(3, 2, 12, 2, 'g')
-        if t == 3: c.line(4, 5, 11, 5, 'w'); sparkle(c, t, 8, 2)
+        if t >= 3: c.line(4, 5, 11, 5, 'w'); sparkle(c, t, 8, 2)
+        if t == 4: c.line(2, 4, 2, 9, 'g'); c.line(13, 4, 13, 9, 'g'); c.line(3, 1, 12, 1, 'g')
     return c
 
 
@@ -134,21 +146,25 @@ def boots(d, t):
     if d == 0:
         if t >= 1: c.line(5, 6, 9, 6, 'a')
         if t >= 2: c.line(5, 8, 9, 8, 'a'); c.rect(5, 2, 9, 2, 'g')
-        if t == 3: c.line(5, 4, 9, 4, 'w')
+        if t >= 3: c.line(5, 4, 9, 4, 'w')
+        if t == 4: c.line(5, 5, 9, 5, 'g'); c.rect(2, 14, 3, 14, 'g'); c.line(10, 12, 13, 12, 'g')
     elif d == 1:     # spring and pistons
         c.line(3, 14, 3, 11, 'a'); c.p(2, 12, 'c'); c.p(4, 12, 'c'); c.p(2, 10, 'c'); c.p(4, 10, 'c')
         c.rect(6, 6, 8, 7, 'g')
         if t >= 2: c.line(10, 3, 12, 3, 'g')
-        if t == 3: c.rect(2, 14, 4, 15, 'g'); sparkle(c, t, 11, 5)
+        if t >= 3: c.rect(2, 14, 4, 15, 'g'); sparkle(c, t, 11, 5)
+        if t == 4: c.line(6, 10, 12, 10, 'g'); c.line(12, 1, 13, 3, 'g')
     elif d == 2:     # wings
         c.line(10, 3, 14, 1, 'a'); c.line(10, 4, 14, 3, 'a'); c.line(10, 5, 13, 5, 'g')
         c.p(7, 6, 'g'); c.p(7, 8, 'G')
         if t >= 2: c.line(10, 7, 14, 6, 'a')
+        if t == 4: c.line(10, 2, 15, 0, 'g'); c.line(10, 6, 15, 5, 'g'); c.line(6, 12, 6, 15, 'g')
         sparkle(c, t, 3, 5)
     else:            # glowing soles
         c.rect(4, 15, 14, 15, 'g'); c.p(8, 7, 'G'); c.rect(6, 6, 8, 7, 'g')
         if t >= 1: c.rect(10, 7, 12, 8, 'g')
         if t >= 2: c.line(2, 12, 3, 12, 'g'); c.line(1, 14, 3, 14, 'g')
+        if t == 4: c.line(0, 10, 3, 10, 'g'); c.rect(11, 4, 13, 5, 'g')
         sparkle(c, t, 12, 4)
     return c
 
@@ -168,6 +184,7 @@ def ring(d, t):
     else:            # twin glow
         c.disc(6, 5, 1.6, 'g'); c.disc(10, 5, 1.6, 'g'); c.p(6, 4, 'G'); c.p(10, 4, 'G'); c.line(7, 6, 9, 6, 'c')
     if d != 2 and t >= 2: c.p(8, 2, 'g'); c.p(6, 2, 'g') if d == 0 else None
+    if t == 4: c.line(8, 0, 8, 2, 'w'); c.p(4, 3, 'g'); c.p(12, 3, 'g')
     sparkle(c, t, 13, 3)
     return c
 
@@ -181,7 +198,7 @@ def amulet(d, t):
             c.rect(7, 8, 8, 12, 'w'); c.p(7, 13, 'w'); c.p(8, 11, 'w')
         else:
             c.disc(8, 10, 2.8, 'b'); c.disc(8, 10, 1.6, 'a'); c.p(8, 10, 'g' if t >= 2 else 'c')
-        if t == 3: c.line(6, 13, 10, 13, 'g')
+        if t >= 3: c.line(6, 13, 10, 13, 'g')
     elif d == 1:     # vial pendant
         c.rect(6, 8, 9, 14, 'c'); c.rect(7, 9, 8, 13, 'g'); c.rect(7, 7, 8, 7, 'a'); c.p(7, 10, 'G')
         if t >= 2: c.rect(5, 11, 5, 12, 'a'); c.rect(10, 11, 10, 12, 'a')
@@ -192,6 +209,7 @@ def amulet(d, t):
     else:            # orb in a cradle
         c.disc(8, 11, 3, 'c'); c.disc(8, 11, 2.2 + 0.2 * t, 'g'); c.p(7, 10, 'G')
         if t >= 1: c.line(4, 11, 4, 13, 'a'); c.line(12, 11, 12, 13, 'a')
+    if t == 4: c.line(4, 15, 11, 15, 'g'); c.p(2, 3, 'g'); c.p(13, 3, 'g')
     sparkle(c, t, 13, 13)
     return c
 
@@ -200,8 +218,10 @@ MAKERS = {'weapon': weapon, 'armor': armor, 'helm': helm, 'boots': boots, 'ring'
 
 for si, sn in enumerate(SLOTS):
     for d in range(4):
-        for t in range(4):
-            pixel_icons.icon('it_%s_%d_%d' % (sn, d, t), MAKERS[sn](d, t).art(), **pal(d, t))
+        for t in range(5):
+            cv = MAKERS[sn](d, t)
+            if t == 4: sparkle(cv, t, 1, 1)   # the top tier twinkles at the corner too
+            pixel_icons.icon('it_%s_%d_%d' % (sn, d, t), cv.art(), **pal(d, t))
     # the empty slot: the same shape in dim grey
     sil = MAKERS[sn](0, 1)
     art = ''.join(('s' if ch not in '.\n' else ch) for ch in sil.art())

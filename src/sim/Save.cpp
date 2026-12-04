@@ -9,7 +9,7 @@
 namespace dm {
 
 static const char kMagic[8] = "DEMIURG";
-constexpr uint32_t kSaveVersion = 65; // bump when any saved struct changes; old files are then refused
+constexpr uint32_t kSaveVersion = 66; // bump when any saved struct changes; old files are then refused
 
 struct Archive {
     FILE* f;
@@ -133,7 +133,7 @@ bool World::load(const std::string& path) {
     for (auto& c : w.cr) {
         const bool good = c.kind < K_COUNT && c.rune < RU_COUNT && c.arune < RU_COUNT && c.calling < CL_COUNT && c.lvl <= 20 && c.bound <= w.kingdoms.size() && c.x >= 0 && c.y >= 0 && c.x < w.W && c.y < w.H && c.village <= w.villages.size() && c.follow <= w.villages.size();
         if (!good && ok) std::fprintf(stderr, "save check: creature %u kind %d at %.2f,%.2f village %u follow %u\n", c.id, int(c.kind), double(c.x), double(c.y), unsigned(c.village), unsigned(c.follow));
-        ok &= good && c.weapon <= DO_COUNT * 4 && c.armor <= DO_COUNT * 4 && c.wq < Q_COUNT && c.aq < Q_COUNT; // kit ids index the item tables
+        ok &= good && c.weapon <= NITEMS && c.armor <= NITEMS && c.wq < Q_COUNT && c.aq < Q_COUNT; // kit ids index the item tables
     }
     for (size_t i = 0; i < w.villages.size(); ++i) {
         const Village& v = w.villages[i];
@@ -165,7 +165,7 @@ bool World::load(const std::string& path) {
         for (int i : b.path) ok &= i >= 0 && size_t(i) < n;
     }
     for (const Hazard& h : w.hazards) ok &= h.type <= H_WHIRL && h.r >= 0 && h.r <= 400 && std::isfinite(h.x) && std::isfinite(h.y) && std::isfinite(h.vx) && std::isfinite(h.vy); // a huge radius would loop for ages (found by the corrupt-save fuzz)
-    for (const Heirloom& h : w.heirlooms) ok &= h.item <= DO_COUNT * 4;
+    for (const Heirloom& h : w.heirlooms) ok &= h.item <= NITEMS;
     for (const Wreck& wr : w.wrecks) ok &= wr.tile >= 0 && size_t(wr.tile) < n;
     for (const Plot& p : w.plots) ok &= p.kingdom >= 1 && p.kingdom <= w.kingdoms.size() && p.target >= 1 && p.target <= w.kingdoms.size() && p.type < PL_COUNT;
     ok &= w.extrasValid() && w.gearValid() && w.advValid();

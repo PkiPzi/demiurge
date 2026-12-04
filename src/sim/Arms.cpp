@@ -15,17 +15,18 @@ static const char* const kAlienLore[6] = {"", "scavenged circuitry began to hum 
 const char* const kAlienNames[6] = {"None", "Salvaged circuitry", "Plasma tooling", "Deflector fields", "Phase engineering", "Singularity craft"};
 
 namespace {
-constexpr int NITEMS = DO_COUNT * 4;
-// Indexed by item - 1 (martial tiers 0-3, then technology, then sorcery, then alien).
-const char* const kWeapons[NITEMS] = {"club", "bronze sword", "iron sword", "steel blade", "clockwork crossbow", "powder musket", "rifled carbine", "repeating rifle",
-                                  "hedge staff", "runeblade", "stormstaff", "archmage's staff",
-                                  "plasma pistol", "shock carbine", "pulse rifle", "disintegrator"};
-const char* const kArmors[NITEMS] = {"hide jerkin", "bronze mail", "iron plate", "steel harness", "padded vest", "plated coat", "composite armour", "powered frame",
-                                 "charmed cloak", "warded robe", "runed mantle", "aegis vestments",
-                                 "deflector vest", "shield harness", "reflector suit", "phase armour"};
-const float kPower[NITEMS] = {1.0f, 1.25f, 1.5f, 1.8f, 1.15f, 1.6f, 2.0f, 2.5f, 1.0f, 1.35f, 1.7f, 2.2f, 1.5f, 1.9f, 2.5f, 3.2f};
-const float kRange[NITEMS] = {1.5f, 1.5f, 1.5f, 1.5f, 4.f, 5.5f, 7.f, 8.5f, 2.5f, 3.f, 4.f, 5.f, 4.5f, 5.5f, 9.f, 10.5f};
-const float kGuard[NITEMS] = {0.08f, 0.18f, 0.28f, 0.38f, 0.12f, 0.22f, 0.34f, 0.45f, 0.08f, 0.16f, 0.26f, 0.36f, 0.16f, 0.28f, 0.40f, 0.52f};
+// Indexed by item - 1 (martial tiers 0-4, then technology, then sorcery, then alien).
+const char* const kWeapons[NITEMS] = {"club", "bronze sword", "iron sword", "steel blade", "starsteel greatblade",
+                                  "clockwork crossbow", "powder musket", "rifled carbine", "repeating rifle", "guided launcher",
+                                  "hedge staff", "runeblade", "stormstaff", "archmage's staff", "worldloom staff",
+                                  "plasma pistol", "shock carbine", "pulse rifle", "disintegrator", "singularity gun"};
+const char* const kArmors[NITEMS] = {"hide jerkin", "bronze mail", "iron plate", "steel harness", "starsteel bulwark",
+                                 "padded vest", "plated coat", "composite armour", "powered frame", "servo exosuit",
+                                 "charmed cloak", "warded robe", "runed mantle", "aegis vestments", "loomwoven regalia",
+                                 "deflector vest", "shield harness", "reflector suit", "phase armour", "void carapace"};
+const float kPower[NITEMS] = {1.0f, 1.25f, 1.5f, 1.8f, 2.2f, 1.15f, 1.6f, 2.0f, 2.5f, 3.1f, 1.0f, 1.35f, 1.7f, 2.2f, 2.7f, 1.5f, 1.9f, 2.5f, 3.2f, 4.0f};
+const float kRange[NITEMS] = {1.5f, 1.5f, 1.5f, 1.5f, 1.8f, 4.f, 5.5f, 7.f, 8.5f, 10.f, 2.5f, 3.f, 4.f, 5.f, 6.f, 4.5f, 5.5f, 9.f, 10.5f, 12.f};
+const float kGuard[NITEMS] = {0.08f, 0.18f, 0.28f, 0.38f, 0.48f, 0.12f, 0.22f, 0.34f, 0.45f, 0.55f, 0.08f, 0.16f, 0.26f, 0.36f, 0.46f, 0.16f, 0.28f, 0.40f, 0.52f, 0.64f};
 const float kQual[Q_COUNT] = {1.f, 1.15f, 1.35f, 1.6f, 2.0f};
 }
 
@@ -79,8 +80,8 @@ void World::outfit(Creature& c, Village& v) {
         const float wL = canAlien ? 1.2f * float(k.alien) : 0.f; // alien kit: a quick mind and salvaged know-how
         float r = rng.range(0.f, 1.f + wT + wA + wL);
         const int doc = r < 1.f ? DO_MARTIAL : r < 1.f + wT ? DO_TECH : r < 1.f + wT + wA ? DO_ARCANE : DO_ALIEN;
-        const int tier = std::min(3, doc == DO_MARTIAL ? int(k.age) : doc == DO_TECH ? k.tech - 1 : doc == DO_ARCANE ? k.arcana - 1 : k.alien - 1); // the item table has four tiers a doctrine; level 5 is mastery (masteryMul)
-        const int item = 1 + doc * 4 + tier;
+        const int tier = std::min(ITIERS - 1, doc == DO_MARTIAL ? int(k.age) : doc == DO_TECH ? k.tech - 1 : doc == DO_ARCANE ? k.arcana - 1 : k.alien - 1); // five tiers a doctrine: level 5 brings the top kit, and mastery (masteryMul)
+        const int item = 1 + doc * ITIERS + tier;
         const float cost = (0.5f + 0.5f * float(tier)) * (doc == DO_ALIEN ? 1.6f : 1.f); // alien parts are scarce
         if (item == have && haveQ >= Q_FINE) continue;
         const bool better = !have || (slot ? armorGuard(item, 0) > armorGuard(have, haveQ) * 1.02f : weaponPower(item, 0) > weaponPower(have, haveQ) * 1.02f);

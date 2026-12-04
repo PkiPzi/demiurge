@@ -1,6 +1,6 @@
 #pragma once
 // Items, crafting and equipment slots. Everyone carries up to six things: weapon and armour (Arms.cpp) plus a helmet, boots, a ring and an amulet.
-// An item id is 1 + doctrine * 4 + tier in every slot, so each slot has sixteen items. The four new slots give effects (speed, sight, regeneration,
+// An item id is 1 + doctrine * ITIERS + tier in every slot (five tiers a doctrine), so each slot has twenty items. The four new slots give effects (speed, sight, regeneration,
 // crits, burn and poison resistance, luck, charisma, intellect); workshops craft items from stone, wood and rare metal; the fallen drop their kit as
 // loot piles anyone may pick up; surplus travels by caravan; epic and legendary items keep a written history. Code: Gear.cpp. Art: tools/pixel_items.py.
 #include <cstdint>

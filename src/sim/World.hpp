@@ -196,16 +196,17 @@ inline float strainSum(const Subspecies& s, float CrMods::*f) {
 }
 
 // Arms and arcana. Every realm fights with martial kit (tied to its age), and may also master technology (crossbows to repeating rifles) or sorcery
-// (hedge staves to archmage's staves). An item id is 1 + doctrine * 4 + tier; 0 is nothing.
+// (hedge staves to archmage's staves). An item id is 1 + doctrine * ITIERS + tier; 0 is nothing.
 enum Doctrine : uint8_t { DO_MARTIAL, DO_TECH, DO_ARCANE, DO_ALIEN, DO_COUNT }; // alien kit is reverse-engineered from crashed UFOs (Kingdom::alien)
 enum Quality : uint8_t { Q_COMMON, Q_FINE, Q_RARE, Q_EPIC, Q_LEGEND, Q_COUNT };
+constexpr int ITIERS = 5, NITEMS = DO_COUNT * ITIERS; // five tiers a doctrine: the fifth is the kit of a level-5 realm
 extern const char* const kDoctrineNames[DO_COUNT];
 extern const char* const kQualityNames[Q_COUNT];
 extern const char* const kTechNames[6];   // what each technology level is called (0 = none)
 extern const char* const kArcanaNames[6]; // and each sorcery level
 extern const char* const kAlienNames[6];  // and each level of alien technology (0 = none)
-inline int itemDoctrine(int item) { return (item - 1) / 4; }
-inline int itemTier(int item) { return (item - 1) % 4; }
+inline int itemDoctrine(int item) { return (item - 1) / ITIERS; }
+inline int itemTier(int item) { return (item - 1) % ITIERS; }
 float weaponPower(int item, int q);
 float weaponRange(int item);
 float armorGuard(int item, int q);
@@ -562,10 +563,11 @@ struct Caravan { // a trade train walking between two friendly villages (Navy.cp
     uint8_t pad = 0;
 };
 
-enum EngineType : uint8_t { EN_RAM, EN_CATAPULT, EN_TOWER, EN_TANK, EN_COUNT }; // the tank is the technology realms' engine: armoured, fast, it drives with the host and shells soldiers and buildings
+enum EngineType : uint8_t { EN_RAM, EN_CATAPULT, EN_TOWER, EN_TANK, EN_WALKER, EN_COLOSSUS, EN_SAUCER, EN_COUNT }; // the last three come with level 5: technology fields walkers, sorcery arcane colossi, alien tech saucers (Siege.cpp); // the tank is the technology realms' engine: armoured, fast, it drives with the host and shells soldiers and buildings
 extern const char* const kEngineNames[EN_COUNT];
 extern const float kEngineHp[EN_COUNT];
-inline int engineWeight(uint8_t t) { return t == EN_TANK ? 8 : t == EN_TOWER ? 6 : t == EN_RAM ? 3 : 2; } // what an engine adds to an occupation
+inline bool heavyEngine(uint8_t t) { return t >= EN_TANK; } // armoured, shoots, and keeps to the host (tank and the level-5 engines)
+inline int engineWeight(uint8_t t) { return t == EN_WALKER || t == EN_COLOSSUS ? 10 : t == EN_SAUCER ? 7 : t == EN_TANK ? 8 : t == EN_TOWER ? 6 : t == EN_RAM ? 3 : 2; } // what an engine adds to an occupation
 struct Engine { // a siege engine rolling out with an army (Siege.cpp): a ram breaks walls and buildings, a catapult hurls stone from a distance, a tower adds weight to an occupation
     uint32_t id = 0;
     uint16_t from = 0, to = 0; // the village that built it and the enemy village it marches on

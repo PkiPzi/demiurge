@@ -136,10 +136,10 @@ static const char* relicName(World& w, bool cursed) {
 // A legendary weapon of the highest tier the person's realm can make (martial by age, technology, sorcery).
 static void legendKit(World& w, Creature& c, bool armor) {
     const Kingdom* k = w.kingdom(w.kingdomOf(c));
-    int doc = DO_MARTIAL, tier = k ? std::min<int>(3, k->age) : 0;
-    if (k && k->arcana && w.rng.chance(0.4f)) doc = DO_ARCANE, tier = std::min(3, k->arcana - 1);
-    else if (k && k->tech && w.rng.chance(0.5f)) doc = DO_TECH, tier = std::min(3, k->tech - 1);
-    (armor ? c.armor : c.weapon) = uint8_t(1 + doc * 4 + tier), (armor ? c.aq : c.wq) = Q_LEGEND, (armor ? c.aseed : c.wseed) = uint16_t(w.rng.below(4096));
+    int doc = DO_MARTIAL, tier = k ? std::min<int>(ITIERS - 1, k->age) : 0;
+    if (k && k->arcana && w.rng.chance(0.4f)) doc = DO_ARCANE, tier = std::min(ITIERS - 1, k->arcana - 1);
+    else if (k && k->tech && w.rng.chance(0.5f)) doc = DO_TECH, tier = std::min(ITIERS - 1, k->tech - 1);
+    (armor ? c.armor : c.weapon) = uint8_t(1 + doc * ITIERS + tier), (armor ? c.aq : c.wq) = Q_LEGEND, (armor ? c.aseed : c.wseed) = uint16_t(w.rng.below(4096));
 }
 
 static Hero& heroOf(World& w, const Creature& c) { // the Hall's entry for a person, made if new
@@ -479,7 +479,12 @@ static void questPass(World& w) {
     for (Kingdom& k : w.kingdoms) {
         auto& heroes = by[k.id];
         if (!k.alive || heroes.empty()) continue;
-        std::sort(heroes.begin(), heroes.end(), [](Creature* a, Creature* b) { return strength(*a) > strength(*b) || (strength(*a) == strength(*b) && a->id < b->id); });
+        { // strength is computed once per hero: a comparator that recomputes floats can disagree with itself (FMA contraction) and make std::sort run off the array
+            std::vector<std::pair<float, Creature*>> ranked;
+            for (Creature* c : heroes) ranked.push_back({strength(*c), c});
+            std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second->id < b.second->id); });
+            for (size_t i = 0; i < heroes.size(); ++i) heroes[i] = ranked[i].second;
+        }
         float top = 0;
         for (size_t i = 0; i < heroes.size() && i < 4; ++i) top += strength(*heroes[i]);
         int maxRank = 0;

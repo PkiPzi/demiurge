@@ -30,7 +30,7 @@ void World::combatFlair(Creature& c, Creature& foe, float dist2, bool ranged) {
         if (tier >= 1) pool[n++] = CS_CURSE, pool[n++] = CS_HEAL;
         if (tier >= 2) pool[n++] = CS_LIGHTNING, pool[n++] = CS_SILENCE;
         if (tier >= 3) pool[n++] = CS_TORNADO, pool[n++] = CS_BLINK;
-        if (tier >= 3 && kingdoms[mine - 1].arcana >= 5) pool[n++] = CS_STARFALL, pool[n++] = CS_STARFALL; // level 5 sorcery: worldweaving
+        if (tier >= 4 || (tier >= 3 && kingdoms[mine - 1].arcana >= 5)) pool[n++] = CS_STARFALL, pool[n++] = CS_STARFALL; // level 5 sorcery: worldweaving, or a worldloom staff in hand
         const int sp = pool[rng.below(n)];
         bool done = false;
         switch (sp) {

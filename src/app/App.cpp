@@ -1777,7 +1777,7 @@ void App::drawWorld() {
         const bool walking = std::hypot(c.tx - c.x, c.ty - c.y) > 0.1f && !c.frozen;
         const unsigned tool = folk && c.age >= k.adultAge && c.job == J_FOOD ? 1u : c.job == J_WOOD ? 2u : c.job == J_STONE ? 3u : 0u;
         unsigned flags = (crowd++ >= 2 ? CF_NOSHADOW : 0) | (folk && c.kills >= 15 ? CF_HERO : 0) | (folk && c.job == J_SOLDIER ? CF_SOLDIER : 0) | (realm && realm->king == c.id ? CF_KING : 0) |
-                         (zoom >= 8 ? unsigned(c.carry) << CF_CARRY_SHIFT : 0) | (walking ? CF_MOVING : 0) | (folk && zoom >= 8 ? tool << CF_TOOL_SHIFT : 0) | (folk && realm ? std::min(3u, unsigned(realm->age)) << CF_TIER_SHIFT : 0u) | (folk ? unsigned(c.calling & 7) << CF_CALL_SHIFT : 0u);
+                         (zoom >= 8 ? unsigned(c.carry) << CF_CARRY_SHIFT : 0) | (walking ? CF_MOVING : 0) | (folk && zoom >= 8 ? tool << CF_TOOL_SHIFT : 0) | (folk && realm ? (std::min(3u, unsigned(realm->age)) << CF_TIER_SHIFT) | (realm->age >= 4 ? unsigned(CF_TIER4) : 0u) : 0u) | (folk ? unsigned(c.calling & 7) << CF_CALL_SHIFT : 0u);
         const ImU32 trimRaw = realm ? IM_COL32(realm->r, realm->g, realm->b, 255) : c.kind == K_UNDEAD ? IM_COL32(70, 84, 70, 255) : IM_COL32(214, 214, 214, 255);
         ImU32 trim = nightMul(trimRaw);
         Anim::Out ao;
@@ -2573,15 +2573,15 @@ void App::drawUi() {
             ImGui::SetItemTooltip("Intellect drives research, warfare hardens a fighter, stewardship helps a ruler, diplomacy talks, trades and holds a crown. Drag to edit.");
             drawPaperDoll(w, c, scale); // all six slots with icons, effects and the history of great items (GearUi.cpp)
             if (ImGui::TreeNode("Edit kit")) {
-                static const char* items[] = {"Nothing", "Club", "Bronze sword", "Iron sword", "Steel blade", "Clockwork crossbow", "Powder musket", "Rifled carbine", "Repeating rifle", "Hedge staff", "Runeblade", "Stormstaff", "Archmage's staff", "Plasma pistol", "Shock carbine", "Pulse rifle", "Disintegrator"};
-                static const char* armors[] = {"Nothing", "Hide jerkin", "Bronze mail", "Iron plate", "Steel harness", "Padded vest", "Plated coat", "Composite armour", "Powered frame", "Charmed cloak", "Warded robe", "Runed mantle", "Aegis vestments", "Deflector vest", "Shield harness", "Reflector suit", "Phase armour"};
+                static const char* items[] = {"Nothing", "Club", "Bronze sword", "Iron sword", "Steel blade", "Starsteel greatblade", "Clockwork crossbow", "Powder musket", "Rifled carbine", "Repeating rifle", "Guided launcher", "Hedge staff", "Runeblade", "Stormstaff", "Archmage's staff", "Worldloom staff", "Plasma pistol", "Shock carbine", "Pulse rifle", "Disintegrator", "Singularity gun"};
+                static const char* armors[] = {"Nothing", "Hide jerkin", "Bronze mail", "Iron plate", "Steel harness", "Starsteel bulwark", "Padded vest", "Plated coat", "Composite armour", "Powered frame", "Servo exosuit", "Charmed cloak", "Warded robe", "Runed mantle", "Aegis vestments", "Loomwoven regalia", "Deflector vest", "Shield harness", "Reflector suit", "Phase armour", "Void carapace"};
                 int wi = c.weapon, ai = c.armor, wqi = c.wq, aqi = c.aq;
                 ImGui::SetNextItemWidth(150 * scale);
-                if (ImGui::Combo("Weapon", &wi, items, 1 + DO_COUNT * 4)) c.weapon = uint8_t(wi), c.wseed = uint16_t(c.id * 31u);
+                if (ImGui::Combo("Weapon", &wi, items, 1 + NITEMS)) c.weapon = uint8_t(wi), c.wseed = uint16_t(c.id * 31u);
                 ImGui::SetNextItemWidth(150 * scale);
                 if (ImGui::Combo("Weapon quality", &wqi, kQualityNames, Q_COUNT)) c.wq = uint8_t(wqi);
                 ImGui::SetNextItemWidth(150 * scale);
-                if (ImGui::Combo("Armour", &ai, armors, 1 + DO_COUNT * 4)) c.armor = uint8_t(ai), c.aseed = uint16_t(c.id * 17u);
+                if (ImGui::Combo("Armour", &ai, armors, 1 + NITEMS)) c.armor = uint8_t(ai), c.aseed = uint16_t(c.id * 17u);
                 ImGui::SetNextItemWidth(150 * scale);
                 if (ImGui::Combo("Armour quality", &aqi, kQualityNames, Q_COUNT)) c.aq = uint8_t(aqi);
                 int wri = c.rune, ari = c.arune;

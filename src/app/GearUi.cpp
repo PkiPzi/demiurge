@@ -90,7 +90,7 @@ void drawPaperDoll(World& w, Creature& c, float scale) {
         for (int s = SL_HELM; s < SL_COUNT; ++s) {
             std::string list = "Nothing";
             list.push_back('\0');
-            for (int i = 1; i <= DO_COUNT * 4; ++i) list += gearBaseName(s, i), list.push_back('\0');
+            for (int i = 1; i <= NITEMS; ++i) list += gearBaseName(s, i), list.push_back('\0');
             int idx = itemOf(c, s), qi = qualOf(c, s);
             ImGui::SetNextItemWidth(150 * scale);
             if (ImGui::Combo(kSlotNames[s], &idx, list.c_str())) itemRef(c, s) = uint8_t(idx), seedRef(c, s) = uint16_t(c.id * (13u + uint32_t(s)));
@@ -261,10 +261,10 @@ bool drawArmoury(World& w, bool& open, float scale, ArmouryState& st, float& fx,
                 st.orderVillage = vids[size_t(vi)];
                 ImGui::SameLine(), ImGui::SetNextItemWidth(100 * scale), ImGui::Combo("##os", &st.orderSlot, "Weapon\0Armour\0Helmet\0Boots\0Ring\0Amulet\0");
                 ImGui::SameLine(), ImGui::SetNextItemWidth(100 * scale), ImGui::Combo("##od", &st.orderDoc, "Martial\0Technology\0Sorcery\0Alien\0");
-                ImGui::SameLine(), ImGui::SetNextItemWidth(70 * scale), ImGui::Combo("##ot", &st.orderTier, "Tier 1\0Tier 2\0Tier 3\0Tier 4\0");
+                ImGui::SameLine(), ImGui::SetNextItemWidth(70 * scale), ImGui::Combo("##ot", &st.orderTier, "Tier 1\0Tier 2\0Tier 3\0Tier 4\0Tier 5\0");
                 ImGui::SameLine();
                 VGear& g = w.gs.vg[size_t(st.orderVillage)];
-                if (ImGui::Button("Add order") && g.queue.size() < 8) g.queue.push_back({uint8_t(st.orderSlot), uint8_t(1 + st.orderDoc * 4 + st.orderTier)});
+                if (ImGui::Button("Add order") && g.queue.size() < 8) g.queue.push_back({uint8_t(st.orderSlot), uint8_t(1 + st.orderDoc * ITIERS + st.orderTier)});
             }
             ImGui::EndTabItem();
         }

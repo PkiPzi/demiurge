@@ -9,9 +9,9 @@
 
 namespace dm {
 
-const char* const kEngineNames[EN_COUNT] = {"Battering ram", "Catapult", "Siege tower", "Tank"};
+const char* const kEngineNames[EN_COUNT] = {"Battering ram", "Catapult", "Siege tower", "Tank", "Walker", "Arcane colossus", "Saucer"};
 
-const float kEngineHp[EN_COUNT] = {140.f, 80.f, 180.f, 320.f};
+const float kEngineHp[EN_COUNT] = {140.f, 80.f, 180.f, 320.f, 520.f, 640.f, 260.f};
 
 bool World::spawnEngine(Village& from, const Village& to, uint8_t type) {
     if (engines.size() >= 96) return false;
@@ -45,8 +45,14 @@ void World::engineStep() {
             const bool armoured = k.tech >= 2; // technology realms field tanks first: they are what the host fights beside
             uint8_t type = armoured && !haveType[EN_TANK] ? EN_TANK : !haveType[EN_RAM] ? EN_RAM : !haveType[EN_CATAPULT] ? EN_CATAPULT : !haveType[EN_TOWER] ? EN_TOWER : uint8_t(rng.below(EN_COUNT));
             if (type == EN_TANK && !armoured) type = EN_RAM;
+            uint8_t elite[3], ne = 0; // level 5 brings its own engine, fielded before the common ones
+            if (k.tech >= 5 && !haveType[EN_WALKER]) elite[ne++] = EN_WALKER;
+            if (k.arcana >= 5 && !haveType[EN_COLOSSUS]) elite[ne++] = EN_COLOSSUS;
+            if (k.alien >= 5 && !haveType[EN_SAUCER]) elite[ne++] = EN_SAUCER;
+            if (ne && rng.chance(0.7f)) type = elite[rng.below(ne)];
+            if (type > EN_TANK && v.stone < 90.f) continue; // the great engines cost more stone
             if (!spawnEngine(v, *t, type)) continue;
-            v.wood -= 70.f, v.stone -= 50.f;
+            v.wood -= 70.f, v.stone -= type > EN_TANK ? 90.f : 50.f;
             if (mine == 0 && rng.chance(0.6f)) addLog(v.name + " rolled out siege engines against " + t->name, float(v.x), float(v.y));
         }
     for (size_t k = 0; k < engines.size();) {
@@ -58,16 +64,16 @@ void World::engineStep() {
             continue;
         }
         const float tx = float(to->x) + 0.5f, ty = float(to->y) + 0.5f, dx = tx - e.x, dy = ty - e.y, d = std::hypot(dx, dy);
-        const float stop = e.type == EN_TANK ? 5.f : e.type == EN_CATAPULT ? 8.f : e.type == EN_TOWER ? 2.2f : 1.6f;
-        const float sp = e.type == EN_TANK ? 0.08f : e.type == EN_RAM ? 0.06f : e.type == EN_CATAPULT ? 0.05f : 0.04f;
+        static const float kStop[EN_COUNT] = {1.6f, 8.f, 2.2f, 5.f, 6.f, 4.f, 7.f}, kSpeed[EN_COUNT] = {0.06f, 0.05f, 0.04f, 0.08f, 0.07f, 0.05f, 0.11f};
+        const float stop = kStop[e.type], sp = kSpeed[e.type];
         const int ahead = in(int(e.x + dx / std::max(d, 0.1f) * 0.8f), int(e.y + dy / std::max(d, 0.1f) * 0.8f)) ? idx(int(e.x + dx / std::max(d, 0.1f) * 0.8f), int(e.y + dy / std::max(d, 0.1f) * 0.8f)) : -1;
-        const bool blocked = ahead < 0 || (isWallBld(bld[size_t(ahead)]) && own[size_t(ahead)] == to->id) || tile[size_t(ahead)] <= T_WATER || tile[size_t(ahead)] == T_MOUNTAIN || tile[size_t(ahead)] == T_LAVA;
-        if (e.type == EN_TANK && (tick & 7) == 0) { // a tank keeps to its infantry: it waits at the start until friendly soldiers are beside it (Engine::pad[0] = escorted)
+        const bool blocked = e.type != EN_SAUCER && (ahead < 0 || (isWallBld(bld[size_t(ahead)]) && own[size_t(ahead)] == to->id) || tile[size_t(ahead)] <= T_WATER || tile[size_t(ahead)] == T_MOUNTAIN || tile[size_t(ahead)] == T_LAVA); // a saucer flies over walls and water
+        if (heavyEngine(e.type) && e.type != EN_SAUCER && (tick & 7) == 0) { // a tank keeps to its infantry: it waits at the start until friendly soldiers are beside it (Engine::pad[0] = escorted)
             int esc = 0;
             forNear(e.x, e.y, 9.f, [&](Creature& o) { if (!o.dead && isFolk(o.kind) && o.job == J_SOLDIER && kingdomOf(o) == from->kingdom) ++esc; });
             e.pad[0] = esc > 0;
         }
-        const bool waits = e.type == EN_TANK && !e.pad[0] && d > 20.f;
+        const bool waits = heavyEngine(e.type) && e.type != EN_SAUCER && !e.pad[0] && d > 20.f;
         if (d > stop && !blocked && !waits) e.x += dx / d * sp, e.y += dy / d * sp, e.face = dx >= 0 ? 1 : -1;
         if (blocked && ahead >= 0 && !isWallBld(bld[size_t(ahead)]) && (tick & 31) == 0) e.hp -= 4.f; // stuck on bad ground: the engine slowly falls apart
         // Defenders: enemy soldiers at the wheels and watch towers wreck an engine; friendly soldiers close by keep them off.
@@ -79,9 +85,9 @@ void World::engineStep() {
                 if (kd == from->kingdom || allied(kd, from->kingdom)) ++guards;
                 else if (atWar(kd, from->kingdom)) ++foes;
             });
-            if (foes) e.hp -= (e.type == EN_TANK ? 1.5f : 4.f) * float(foes) / (1.f + 0.35f * float(guards)), addFx(FX_HIT, e.x, e.y, 0); // plate turns most blows
+            if (foes) e.hp -= (heavyEngine(e.type) ? 1.5f : 4.f) * float(foes) / (1.f + 0.35f * float(guards)), addFx(FX_HIT, e.x, e.y, 0); // plate turns most blows
         }
-        if (e.type == EN_TANK && (tick + e.id) % 20 == 0) { // the cannon and the machine gun: the nearest enemy soldier first, else a building of the hall it besieges
+        if (heavyEngine(e.type) && (tick + e.id) % (e.type == EN_WALKER ? 16 : e.type == EN_COLOSSUS ? 24 : e.type == EN_SAUCER ? 18 : 20) == 0) { // the cannon and the machine gun: the nearest enemy soldier first, else a building of the hall it besieges
             Creature* tgt = nullptr;
             float bd = 11.f * 11.f;
             forNear(e.x, e.y, 11.f, [&](Creature& o) {
@@ -91,7 +97,14 @@ void World::engineStep() {
                 const float dd = (o.x - e.x) * (o.x - e.x) + (o.y - e.y) * (o.y - e.y);
                 if (dd < bd) bd = dd, tgt = &o;
             });
-            if (tgt) {
+            if (tgt && e.type != EN_TANK) { // the level-5 engines: a walker's pulse laser, a colossus's hurled boulder and stomp, a saucer's beam
+                const float hx = tgt->x, hy = tgt->y;
+                const float r = e.type == EN_COLOSSUS ? 2.4f : e.type == EN_WALKER ? 2.f : 1.2f, dmg = e.type == EN_COLOSSUS ? 26.f : e.type == EN_WALKER ? 22.f : 30.f;
+                if (e.type == EN_COLOSSUS) addShot(FX_STONE, e.x, e.y - 0.8f, hx, hy), addFx(FX_BLAST, hx, hy, 1.6f);
+                else addShot(FX_ARROW, e.x + float(e.face) * 0.6f, e.y - (e.type == EN_SAUCER ? 1.2f : 0.9f), hx, hy, e.type == EN_SAUCER ? 4.f : 2.f), addFx(FX_BOLT, hx, hy, 1.4f);
+                forNear(hx, hy, r, [&](Creature& o) { if (!o.dead && isFolk(o.kind) && atWar(kingdomOf(o), from->kingdom)) o.hp -= dmg, o.st[ST_STUN] = std::max<uint16_t>(o.st[ST_STUN], 24); });
+                if (e.type == EN_COLOSSUS) forNear(e.x, e.y, 3.2f, [&](Creature& o) { if (!o.dead && isFolk(o.kind) && atWar(kingdomOf(o), from->kingdom)) o.hp -= 10.f, o.st[ST_STUN] = std::max<uint16_t>(o.st[ST_STUN], 20); }); // the stomp
+            } else if (tgt) {
                 const float hx = tgt->x, hy = tgt->y;
                 addShot(FX_STONE, e.x + float(e.face) * 0.8f, e.y - 0.4f, hx, hy);
                 addFx(FX_BLAST, hx, hy, 1.f);
@@ -113,7 +126,7 @@ void World::engineStep() {
             }
         }
         if ((tick + e.id) % 24 == 0) {
-            if (std::hypot(float(to->x) - e.x, float(to->y) - e.y) < 12.f && to->towers) e.hp -= std::min(14.f, 3.f * float(to->towers)) * (e.type == EN_TANK ? 0.4f : 1.f); // arrows and stones from the towers
+            if (std::hypot(float(to->x) - e.x, float(to->y) - e.y) < 12.f && to->towers) e.hp -= std::min(14.f, 3.f * float(to->towers)) * (heavyEngine(e.type) ? 0.4f : 1.f); // arrows and stones from the towers
             if (d <= stop + 1.5f) {
                 if (e.type == EN_RAM) { // the ram: walls first, then whatever stands at the gate
                     int wt = -1;

@@ -65,11 +65,11 @@ void drawSeaLife(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
         const Kingdom* k = v ? &w.kingdoms[v->kingdom - 1] : nullptr;
         const ImU32 realm = k ? IM_COL32(int(k->r * nt[0]), int(k->g * nt[1]), int(k->b * nt[2]), 255) : IM_COL32_WHITE;
         if (zoom < 4) { dl->AddRectFilled({p.x - 2.5f, p.y - 2.5f}, {p.x + 2.5f, p.y + 2.5f}, realm); continue; }
-        static const char* kNm[EN_COUNT] = {"ram", "cat", "tower", "tank"};
-        const float sz = zoom * (e.type == EN_TOWER ? 3.2f : 2.4f);
+        static const char* kNm[EN_COUNT] = {"ram", "cat", "tower", "tank", "walker", "colossus", "saucer"};
+        const float sz = zoom * (e.type == EN_TOWER ? 3.2f : e.type == EN_COLOSSUS ? 3.1f : e.type == EN_WALKER ? 2.8f : 2.4f);
         px::ellipse(dl, {p.x, p.y + zoom * 0.35f}, {zoom * 0.9f, zoom * 0.2f}, IM_COL32(0, 0, 0, 60));
         const float bob = std::sin(time * 6.f + float(e.id)) * zoom * 0.04f; // the wheels judder
-        pb.draw(dl, std::string("b_siege_") + kNm[e.type] + (e.face > 0 ? "_r" : "_l"), {p.x, p.y + zoom * 0.5f + bob}, sz, night, realm);
+        pb.draw(dl, std::string("b_siege_") + kNm[e.type] + (e.face > 0 ? "_r" : "_l"), {p.x, p.y + zoom * 0.5f + bob - (e.type == EN_SAUCER ? zoom * (1.1f + 0.15f * std::sin(time * 2.f + float(e.id))) : 0.f)}, sz, night, realm); // a saucer hovers
         if (zoom >= 9 && e.hp < kEngineHp[e.type]) {
             const float bw = zoom * 0.6f, by = p.y - zoom * (e.type == EN_TOWER ? 2.2f : 1.0f), full = kEngineHp[e.type];
             dl->AddRectFilled({p.x - bw, by}, {p.x + bw, by + 3}, IM_COL32(0, 0, 0, 160));

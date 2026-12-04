@@ -306,7 +306,7 @@ void World::warW5Step(const std::vector<int>& adults) { // every 32 ticks (calle
                 ++men;
                 arch += weaponRange(o.weapon) > 2.f;
             });
-            const float wood = e.type == EN_TANK ? 0.2f : 1.f; // fire and oil barely scratch a tank
+            const float wood = heavyEngine(e.type) ? 0.2f : 1.f; // fire and oil barely scratch a tank
             if (arch) e.hp -= 6.f * wood * float(std::min(arch, 4)), addShot(FX_ARROW, float(to->x), float(to->y), e.x, e.y, 0.f); // the shafts are fire-tipped: the engine is wood
             if (men && std::hypot(e.x - float(to->x), e.y - float(to->y)) < float(9 + 2 * to->tier) && to->food >= 4.f && (tick / 32 + e.id) % 2 == 0) { // oil from the walls on whatever stands below
                 e.hp -= 22.f * wood, to->food -= 2.f;

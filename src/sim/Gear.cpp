@@ -14,19 +14,19 @@ const char* const kGearFxNames[GF_COUNT] = {"Guard", "Speed", "Sight", "Regenera
 const char* const kGearPowerNames[GP_COUNT] = {"lootdrop", "relicrain", "fullkit"};
 
 namespace {
-const char* const kNames[EXTRA_SLOTS][16] = {
-    {"leather cap", "bronze helm", "iron helm", "steel greathelm", "goggled cap", "optical visor", "targeting visor", "tactical helm", "scholar's cap", "rune circlet", "sage's diadem", "crown of insight", "filter mask", "sensor crown", "neural halo", "mind-lens"},
-    {"hide boots", "bronze greaves", "iron sabatons", "steel striders", "sprung boots", "piston boots", "servo boots", "jump boots", "charmed sandals", "ember treads", "stormwalkers", "boots of the gale", "grip soles", "mag boots", "gravity boots", "phase boots"},
-    {"copper band", "signet ring", "gem ring", "champion's ring", "lens ring", "scope ring", "sensor ring", "targeter ring", "luck charm ring", "moonstone ring", "star ring", "ring of fortune", "bio ring", "mending ring", "nano ring", "phase ring"},
-    {"tooth necklace", "bronze torque", "silver torque", "royal torque", "filter pendant", "stim pendant", "medic pendant", "bio-lock pendant", "healing charm", "warding amulet", "life amulet", "phoenix amulet", "insight bead", "neural bead", "mind bead", "oracle core"}};
+const char* const kNames[EXTRA_SLOTS][NITEMS] = {
+    {"leather cap", "bronze helm", "iron helm", "steel greathelm", "starsteel warhelm", "goggled cap", "optical visor", "targeting visor", "tactical helm", "command visor", "scholar's cap", "rune circlet", "sage's diadem", "crown of insight", "diadem of the weave", "filter mask", "sensor crown", "neural halo", "mind-lens"},
+    {"hide boots", "bronze greaves", "iron sabatons", "steel striders", "windrunner greaves", "sprung boots", "piston boots", "servo boots", "jump boots", "rocket boots", "charmed sandals", "ember treads", "stormwalkers", "boots of the gale", "boots of the horizon", "grip soles", "mag boots", "gravity boots", "phase boots"},
+    {"copper band", "signet ring", "gem ring", "champion's ring", "ring of kings", "lens ring", "scope ring", "sensor ring", "targeter ring", "guidance ring", "luck charm ring", "moonstone ring", "star ring", "ring of fortune", "ring of destiny", "bio ring", "mending ring", "nano ring", "phase ring"},
+    {"tooth necklace", "bronze torque", "silver torque", "royal torque", "dragon torque", "filter pendant", "stim pendant", "medic pendant", "bio-lock pendant", "life-support core", "healing charm", "warding amulet", "life amulet", "phoenix amulet", "world-heart amulet", "insight bead", "neural bead", "mind bead", "oracle core", "event-horizon core"}};
 // [slot - 2][doctrine] -> primary effect, secondary effect (at half strength)
 const uint8_t kFx[EXTRA_SLOTS][DO_COUNT][2] = {
     {{GF_GUARD, GF_COUNT}, {GF_SIGHT, GF_GUARD}, {GF_INTEL, GF_LUCK}, {GF_CRIT, GF_SIGHT}},
     {{GF_SPEED, GF_COUNT}, {GF_SPEED, GF_GUARD}, {GF_RESBURN, GF_SPEED}, {GF_SPEED, GF_RESPOIS}},
     {{GF_CRIT, GF_COUNT}, {GF_SIGHT, GF_CRIT}, {GF_LUCK, GF_INTEL}, {GF_REGEN, GF_CRIT}},
     {{GF_CHARM, GF_COUNT}, {GF_RESPOIS, GF_REGEN}, {GF_REGEN, GF_RESBURN}, {GF_INTEL, GF_CHARM}}};
-const float kBase[GF_COUNT][4] = {{.04f, .07f, .10f, .14f}, {.06f, .10f, .15f, .20f}, {1.f, 1.5f, 2.5f, 3.5f}, {.004f, .007f, .011f, .016f}, {.05f, .08f, .12f, .17f},
-                                  {.25f, .45f, .65f, .85f}, {.25f, .45f, .65f, .85f}, {.05f, .08f, .12f, .17f}, {4.f, 7.f, 11.f, 16.f}, {4.f, 8.f, 13.f, 20.f}};
+const float kBase[GF_COUNT][ITIERS] = {{.04f, .07f, .10f, .14f, .18f}, {.06f, .10f, .15f, .20f, .26f}, {1.f, 1.5f, 2.5f, 3.5f, 5.f}, {.004f, .007f, .011f, .016f, .022f}, {.05f, .08f, .12f, .17f, .23f},
+                                  {.25f, .45f, .65f, .85f, .95f}, {.25f, .45f, .65f, .85f, .95f}, {.05f, .08f, .12f, .17f, .23f}, {4.f, 7.f, 11.f, 16.f, 22.f}, {4.f, 8.f, 13.f, 20.f, 28.f}};
 const float kQ[Q_COUNT] = {1.f, 1.15f, 1.35f, 1.6f, 2.0f};
 const char* const kPre[12] = {"Ember", "Dawn", "Storm", "Grave", "Iron", "Silver", "Wolf", "Night", "Sun", "Frost", "Oath", "Gale"};
 const char* const kPost[EXTRA_SLOTS][5] = {{"crown", "helm", "gaze", "visage", "brow"}, {"stride", "treads", "step", "wing", "tread"}, {"band", "loop", "seal", "eye", "coil"}, {"heart", "charm", "star", "tear", "locket"}};
@@ -35,8 +35,8 @@ uint8_t rollQ(Rng& rng, float lk) {
     const float roll = rng.range(0.f, 1.f);
     return roll < 0.0006f * lk ? Q_LEGEND : roll < 0.006f * lk ? Q_EPIC : roll < 0.04f * lk ? Q_RARE : roll < 0.18f * lk ? Q_FINE : Q_COMMON;
 }
-bool itemOk(int slot, int item) { return slot >= 0 && slot < SL_COUNT && item >= 1 && item <= DO_COUNT * 4; }
-int availTier(const Kingdom& k, int doc) { return std::min(3, doc == DO_MARTIAL ? int(k.age) : doc == DO_TECH ? k.tech - 1 : doc == DO_ARCANE ? k.arcana - 1 : k.alien - 1); }
+bool itemOk(int slot, int item) { return slot >= 0 && slot < SL_COUNT && item >= 1 && item <= NITEMS; }
+int availTier(const Kingdom& k, int doc) { return std::min(ITIERS - 1, doc == DO_MARTIAL ? int(k.age) : doc == DO_TECH ? k.tech - 1 : doc == DO_ARCANE ? k.arcana - 1 : k.alien - 1); }
 
 struct Cost { float wood, stone, rare; };
 Cost craftCost(int slot, int item) {
@@ -86,7 +86,7 @@ std::string gearLabel(int slot, int item, int q, uint16_t seed, int rune) {
 }
 
 float gearMag(int slot, int item, int q, int fx) {
-    if (slot < SL_HELM || slot >= SL_COUNT || item < 1 || item > DO_COUNT * 4 || fx < 0 || fx >= GF_COUNT) return 0.f;
+    if (slot < SL_HELM || slot >= SL_COUNT || item < 1 || item > NITEMS || fx < 0 || fx >= GF_COUNT) return 0.f;
     const uint8_t* e = kFx[slot - 2][itemDoctrine(item)];
     const float base = kBase[fx][itemTier(item)] * kQ[std::clamp(q, 0, Q_COUNT - 1)];
     return e[0] == fx ? base : e[1] == fx ? base * 0.5f : 0.f;
@@ -347,12 +347,12 @@ static void villageGear(World& w, Pass& pass) {
         int need[SL_COUNT] = {};
         for (Creature* c : people) {
             bool can[DO_COUNT];
-            for (int d = 0; d < DO_COUNT; ++d) can[d] = availTier(k, d) >= 0 && w.canUse(*c, 1 + d * 4), usable[d] += can[d];
+            for (int d = 0; d < DO_COUNT; ++d) can[d] = availTier(k, d) >= 0 && w.canUse(*c, 1 + d * ITIERS), usable[d] += can[d];
             for (int s = 0; s < SL_COUNT; ++s) {
                 const float have = fit(*c, s, itemOf(*c, s), qualOf(*c, s));
                 float best = 0.f;
                 for (int d = 0; d < DO_COUNT; ++d)
-                    if (can[d]) best = std::max(best, fit(*c, s, 1 + d * 4 + availTier(k, d), Q_COMMON));
+                    if (can[d]) best = std::max(best, fit(*c, s, 1 + d * ITIERS + availTier(k, d), Q_COMMON));
                 need[s] += !have ? (best > 0.f ? 2 : 0) : best > have * 1.25f; // a bare slot matters more than a better one
             }
         }
@@ -428,7 +428,7 @@ static void villageGear(World& w, Pass& pass) {
         while (doc < DO_COUNT - 1 && (wt[doc] <= 0.f || r >= wt[doc])) r -= wt[doc], ++doc;
         if (wt[doc] <= 0.f) doc = DO_MARTIAL;
         for (int t = std::max(0, availTier(k, doc)); t >= 0; --t) { // the best tier whose rare metal the village can spare
-            const int item = 1 + doc * 4 + t;
+            const int item = 1 + doc * ITIERS + t;
             if (craftCost(slot, item).rare <= v.rare || t == 0) {
                 const uint8_t mat = slot == SL_WEAPON && v.mat[MT_BONE - 1] >= 2.f ? MT_BONE : slot == SL_ARMOR ? (v.mat[MT_SCALES - 1] >= 1.f ? MT_SCALES : v.mat[MT_LEATHER - 1] >= 2.f ? MT_LEATHER : MT_NONE)
                                   : slot == SL_RING && v.mat[MT_GEM - 1] >= 1.f ? MT_GEM : MT_NONE; // bone blades, scale and leather armour, gem rings
@@ -529,7 +529,7 @@ void World::gearStep() {
 
 void World::giveRandomKit(Creature& c) { // loot rain: every slot, any doctrine, mostly ordinary but sometimes epic
     for (int s = 0; s < SL_COUNT; ++s) {
-        const int item = 1 + rng.below(DO_COUNT) * 4 + rng.below(4);
+        const int item = 1 + rng.below(DO_COUNT) * ITIERS + rng.below(ITIERS);
         const float roll = rng.range(0.f, 1.f);
         const int q = roll < 0.01f ? Q_LEGEND : roll < 0.07f ? Q_EPIC : roll < 0.2f ? Q_RARE : roll < 0.45f ? Q_FINE : Q_COMMON;
         const uint16_t seed = itemSeed(q);
@@ -549,7 +549,7 @@ void World::gearPower(int p, int cx, int cy, int r) {
                 if (!in(int(x), int(y)) || !passable(kinds[K_HUMAN], x, y)) continue;
                 const float roll = rng.range(0.f, 1.f);
                 const int q = roll < 0.02f ? Q_EPIC : roll < 0.12f ? Q_RARE : roll < 0.4f ? Q_FINE : Q_COMMON;
-                const int s = rng.below(SL_COUNT), item = 1 + rng.below(DO_COUNT) * 4 + rng.below(4);
+                const int s = rng.below(SL_COUNT), item = 1 + rng.below(DO_COUNT) * ITIERS + rng.below(ITIERS);
                 const uint16_t seed = itemSeed(q);
                 dropLoot(x, y, s, item, q, seed);
                 noteEvent(s, item, q, seed, "Fell from the sky", 1, 0);
@@ -561,7 +561,7 @@ void World::gearPower(int p, int cx, int cy, int r) {
             for (int n = 0, tries = 0; n < std::max(1, r / 2) && tries < 400; ++tries) {
                 const float x = float(cx) + rng.range(-float(r), float(r)), y = float(cy) + rng.range(-float(r), float(r));
                 if (!in(int(x), int(y)) || !passable(kinds[K_HUMAN], x, y)) continue;
-                const int q = rng.chance(0.3f) ? Q_LEGEND : Q_EPIC, s = rng.below(SL_COUNT), item = 1 + rng.below(DO_COUNT) * 4 + 2 + rng.below(2);
+                const int q = rng.chance(0.3f) ? Q_LEGEND : Q_EPIC, s = rng.below(SL_COUNT), item = 1 + rng.below(DO_COUNT) * ITIERS + 2 + rng.below(3);
                 const uint16_t seed = itemSeed(q);
                 dropLoot(x, y, s, item, q, seed);
                 noteMake(s, item, q, seed, 0, 0, "Fell from the heavens");
@@ -574,11 +574,11 @@ void World::gearPower(int p, int cx, int cy, int r) {
             for (auto& c : cr) {
                 if (c.dead || !isFolk(c.kind) || c.age < kinds[c.kind].adultAge || std::hypot(c.x - float(cx), c.y - float(cy)) > float(r)) continue;
                 const Kingdom* k = c.village && c.village <= villages.size() ? kingdom(villages[c.village - 1].kingdom) : nullptr;
-                int doc = DO_MARTIAL, tier = k ? std::min<int>(3, k->age) : 1;
+                int doc = DO_MARTIAL, tier = k ? std::min<int>(ITIERS - 1, k->age) : 1;
                 for (int d = DO_COUNT - 1; d > 0 && k; --d)
-                    if (availTier(*k, d) >= 0 && canUse(c, 1 + d * 4)) { doc = d, tier = availTier(*k, d); break; }
+                    if (availTier(*k, d) >= 0 && canUse(c, 1 + d * ITIERS)) { doc = d, tier = availTier(*k, d); break; }
                 for (int s = 0; s < SL_COUNT; ++s) {
-                    const int q = rng.chance(0.15f) ? Q_EPIC : rng.chance(0.5f) ? Q_RARE : Q_FINE, item = 1 + doc * 4 + tier;
+                    const int q = rng.chance(0.15f) ? Q_EPIC : rng.chance(0.5f) ? Q_RARE : Q_FINE, item = 1 + doc * ITIERS + tier;
                     const uint16_t seed = itemSeed(q);
                     equip(c, s, item, q, seed, "Issued to");
                 }
@@ -592,16 +592,16 @@ void World::gearPower(int p, int cx, int cy, int r) {
 bool World::gearValid() const {
     bool ok = gs.vg.size() <= villages.size() + 1;
     const float fw = float(W), fh = float(H);
-    for (const Loot& l : gs.loot) ok &= l.slot < SL_COUNT && l.item >= 1 && l.item <= DO_COUNT * 4 && l.q < Q_COUNT && l.x >= 0 && l.y >= 0 && l.x < fw && l.y < fh;
+    for (const Loot& l : gs.loot) ok &= l.slot < SL_COUNT && l.item >= 1 && l.item <= NITEMS && l.q < Q_COUNT && l.x >= 0 && l.y >= 0 && l.x < fw && l.y < fh;
     for (const VGear& g : gs.vg) {
         ok &= g.progress == g.progress && g.started <= 1 && g.queue.size() <= 8 && g.stock.size() <= 40;
-        for (const Order& o : g.queue) ok &= o.slot < SL_COUNT && o.item >= 1 && o.item <= DO_COUNT * 4;
-        for (const Stock& s : g.stock) ok &= s.slot < SL_COUNT && s.item >= 1 && s.item <= DO_COUNT * 4 && s.q < Q_COUNT;
+        for (const Order& o : g.queue) ok &= o.slot < SL_COUNT && o.item >= 1 && o.item <= NITEMS;
+        for (const Stock& s : g.stock) ok &= s.slot < SL_COUNT && s.item >= 1 && s.item <= NITEMS && s.q < Q_COUNT;
     }
-    for (const Notable& n : gs.notables) ok &= n.slot < SL_COUNT && n.item >= 1 && n.item <= DO_COUNT * 4 && n.q < Q_COUNT && n.state <= 3 && n.village <= villages.size();
+    for (const Notable& n : gs.notables) ok &= n.slot < SL_COUNT && n.item >= 1 && n.item <= NITEMS && n.q < Q_COUNT && n.state <= 3 && n.village <= villages.size();
     for (const Heirloom& h : heirlooms) ok &= h.armor < SL_COUNT;
     for (const Creature& c : cr)
-        for (int s = 0; s < EXTRA_SLOTS; ++s) ok &= c.gear[s] <= DO_COUNT * 4 && c.gq[s] < Q_COUNT;
+        for (int s = 0; s < EXTRA_SLOTS; ++s) ok &= c.gear[s] <= NITEMS && c.gq[s] < Q_COUNT;
     return ok;
 }
 

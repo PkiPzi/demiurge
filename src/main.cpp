@@ -139,6 +139,7 @@ void runScript(World& w, const std::string& script) {
             w.generateBlank(w.W, w.H, w.seed, what == "land" ? T_GRASS : T_DEEP);
         } else if (verb == "develop") { // develop N: every realm masters technology and sorcery to level N, and every village becomes a rich city (a test aid)
             for (auto& k : w.kingdoms) k.tech = k.arcana = k.alien = uint8_t(std::clamp(x, 0, 5));
+            for (auto& k : w.kingdoms) k.age = std::max<uint8_t>(k.age, uint8_t(std::clamp(x - 1, 0, 4))); // the realm's age follows, so soldiers wear that age's kit
             for (auto& v : w.villages) v.tier = uint8_t(std::clamp(x - 1, 2, 4)), v.stone = std::max(v.stone, 6000.f), v.wood = std::max(v.wood, 2500.f);
         } else if (verb == "war") { // war: the first two realms go to war and march on each other (a test aid for battles)
             if (w.kingdoms.size() >= 2) {
@@ -244,13 +245,13 @@ static void report(const World& w) {
     }
     if (top) std::printf("\n  TOP  %s at %d,%d tier=%d pop=%d", top->name.c_str(), top->x, top->y, top->tier, top->pop);
     {
-        int armed[DO_COUNT] = {}, legends = 0, epics = 0;
+        int armed[DO_COUNT] = {}, legends = 0, epics = 0, tier5 = 0;
         for (auto& c : w.cr)
             if (!c.dead && isFolk(c.kind)) {
-                if (c.weapon) ++armed[itemDoctrine(c.weapon)];
+                if (c.weapon) ++armed[itemDoctrine(c.weapon)], tier5 += itemTier(c.weapon) == ITIERS - 1;
                 legends += c.wq == Q_LEGEND || c.aq == Q_LEGEND, epics += c.wq == Q_EPIC || c.aq == Q_EPIC;
             }
-        std::printf("\n  KIT  weapons martial/tech/sorcery/alien %d/%d/%d/%d  epic %d  legendary %d  heirlooms %zu", armed[0], armed[1], armed[2], armed[3], epics, legends, w.heirlooms.size());
+        std::printf("\n  KIT  weapons martial/tech/sorcery/alien %d/%d/%d/%d  epic %d  legendary %d  heirlooms %zu  tier5 weapons %d", armed[0], armed[1], armed[2], armed[3], epics, legends, w.heirlooms.size(), tier5);
         for (auto& k : w.kingdoms)
             if (k.alive) std::printf("\n  REALM %s focus=%d tech=%d(%.0f) arcana=%d(%.0f) alien=%d(%.0f)", k.name.c_str(), k.focus, k.tech, k.techPts, k.arcana, k.arcPts, k.alien, k.alienPts);
     }
@@ -323,7 +324,7 @@ static void report(const World& w) {
             if (v.alive && !v.planned) ++villagesN, innoSum += __builtin_popcount(v.inno), caps += w.isCapital(v), th[v.motto ? kMottos[v.motto - 1].theme : 0] += v.motto != 0;
         std::printf("\n  LORE villages=%d capitals=%d avg innovations=%.1f mottos war/trade/faith/craft/lore/sea=%d/%d/%d/%d/%d/%d age=%s", villagesN, caps, villagesN ? float(innoSum) / float(villagesN) : 0.f, th[0], th[1], th[2], th[3], th[4], th[5], kWorldAgeNames[w.ex.worldAge]);
     }
-    { int n[EN_COUNT] = {}; for (const Engine& e : w.engines) ++n[e.type]; std::printf("\n  ENGINES rams=%d catapults=%d towers=%d tanks=%d", n[0], n[1], n[2], n[3]); int shown = 0; for (const Engine& e : w.engines) if (shown++ < 6) std::printf("\n    %s %u->%u at %.0f,%.0f hp %.0f", kEngineNames[e.type], e.from, e.to, e.x, e.y, e.hp); }
+    { int n[EN_COUNT] = {}; for (const Engine& e : w.engines) ++n[e.type]; std::printf("\n  ENGINES rams=%d catapults=%d towers=%d tanks=%d walkers=%d colossi=%d saucers=%d", n[0], n[1], n[2], n[3], n[4], n[5], n[6]); int shown = 0; for (const Engine& e : w.engines) if (shown++ < 6) std::printf("\n    %s %u->%u at %.0f,%.0f hp %.0f", kEngineNames[e.type], e.from, e.to, e.x, e.y, e.hp); }
     std::printf("\n  ARMS villages by gear 0/1/2: %d/%d/%d", gearN[0], gearN[1], gearN[2]);
     {
         int shops = 0, queued = 0, stocked = 0, crafters = 0, worn[SL_COUNT] = {}, great = 0;
@@ -893,9 +894,10 @@ static int selfTest() {
         CHECK(fungus1 > fungus0 + 3);
     }
     { // alien technology: items are ordered, a crashed UFO leaves a wreck, a nearby village salvages it, and wrecks survive a save
-        CHECK(itemDoctrine(13) == DO_ALIEN && itemTier(16) == 3 && itemLabel(16, Q_COMMON, 0, false) == "disintegrator" && itemLabel(13, Q_COMMON, 0, true) == "deflector vest");
-        for (int t = 0; t < 3; ++t) CHECK(weaponPower(13 + t, 0) < weaponPower(14 + t, 0) && armorGuard(13 + t, 0) < armorGuard(14 + t, 0));
-        CHECK(weaponRange(16) > weaponRange(8) && armorGuard(16, 0) > armorGuard(8, 0));
+        CHECK(itemDoctrine(16) == DO_ALIEN && itemTier(20) == 4 && itemLabel(19, Q_COMMON, 0, false) == "disintegrator" && itemLabel(20, Q_COMMON, 0, false) == "singularity gun" && itemLabel(16, Q_COMMON, 0, true) == "deflector vest");
+        for (int d = 0; d < DO_COUNT; ++d)
+            for (int t = 0; t < ITIERS - 1; ++t) CHECK(weaponPower(1 + d * ITIERS + t, 0) < weaponPower(2 + d * ITIERS + t, 0) && armorGuard(1 + d * ITIERS + t, 0) < armorGuard(2 + d * ITIERS + t, 0));
+        CHECK(weaponRange(19) > weaponRange(14) && armorGuard(19, 0) > armorGuard(14, 0));
         World m;
         m.generate(96, 96, 5, false);
         m.rules.storms = false;
@@ -1189,13 +1191,13 @@ static int selfTest() {
     }
     { // items, crafting and equipment slots: effects, loot, pickup, workshops, saves
         CHECK(gearMag(SL_BOOTS, 4, Q_COMMON, GF_SPEED) > 0.19f && gearMag(SL_BOOTS, 4, Q_LEGEND, GF_SPEED) > 1.9f * gearMag(SL_BOOTS, 4, Q_COMMON, GF_SPEED));
-        CHECK(gearMag(SL_WEAPON, 4, 0, GF_SPEED) == 0.f && gearLabel(SL_HELM, 2, Q_FINE, 0) == "fine bronze helm" && gearLabel(SL_AMULET, 16, Q_COMMON, 0) == "oracle core");
+        CHECK(gearMag(SL_WEAPON, 4, 0, GF_SPEED) == 0.f && gearLabel(SL_HELM, 2, Q_FINE, 0) == "fine bronze helm" && gearLabel(SL_AMULET, 19, Q_COMMON, 0) == "oracle core" && gearLabel(SL_AMULET, 20, Q_COMMON, 0) == "event-horizon core");
         for (int s = SL_HELM; s < SL_COUNT; ++s)
-            for (int i = 1; i <= DO_COUNT * 4; ++i) {
+            for (int i = 1; i <= NITEMS; ++i) {
                 float tot = 0;
                 for (int f = 0; f < GF_COUNT; ++f) tot += gearMag(s, i, Q_COMMON, f);
                 CHECK(tot > 0.f);
-                if (itemTier(i) < 3) CHECK(gearScore(s, i, 0) < gearScore(s, i + 1, 0));
+                if (itemTier(i) < ITIERS - 1) CHECK(gearScore(s, i, 0) < gearScore(s, i + 1, 0));
             }
         World g;
         g.generate(96, 96, 5, false);
@@ -1523,7 +1525,7 @@ static int selfTest() {
                         }
                         CHECK(mage && victim);
                         if (mage && victim) {
-                            mage->weapon = 1 + DO_ARCANE * 4 + 3, mage->age = 30.f, mage->st[ST_SILENCE] = 0, mage->st[ST_SPELLREC] = 0;
+                            mage->weapon = 1 + DO_ARCANE * ITIERS + 3, mage->age = 30.f, mage->st[ST_SILENCE] = 0, mage->st[ST_SPELLREC] = 0;
                             mage->x = mage->tx = victim->x - 3.f, mage->y = mage->ty = victim->y;
                             bool cast = false;
                             for (int i = 0; i < 80 && !cast; ++i) mage->st[ST_SPELLREC] = 0, s.combatFlair(*mage, *victim, 9.f, true), cast = mage->st[ST_SPELLREC] > 0;
@@ -1549,7 +1551,7 @@ static int selfTest() {
                                 mage->village = a.id;
                                 s.selectionStep();
                                 CHECK(s.kingdoms[a.kingdom - 1].sci + s.kingdoms[a.kingdom - 1].lore > sci0);
-                                mage->sub = 0, mage->weapon = 1 + DO_ARCANE * 4 + 3; // back to the plain mage for the rest
+                                mage->sub = 0, mage->weapon = 1 + DO_ARCANE * ITIERS + 3; // back to the plain mage for the rest
                             }
                             victim->hp = s.maxHp(*victim), mage->x = 1.f, mage->y = 1.f;
                             Strike t;

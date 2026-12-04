@@ -184,3 +184,20 @@ From the WorldBox wiki (Culture Development: Offensive/Defense Strategy, Way of 
 - Building mastery: level 4 and 5 towers, barracks, temples, libraries, markets, mills, farms and houses each do something new (fire arrows, drilling, mending, books, trade...). Shown in the building panel.
 - Town plans: tier 3 villages use royal checkers (paved squares between building blocks), tier 4 use a diamond (ring roads).
 - Still open: Monolith Mesh plan, crafting traits (flame/ice weapons), a fifth item tier, new units per level.
+
+## Level 5 war engines (2026-12-03)
+- EN_WALKER (technology 5, pulse laser), EN_COLOSSUS (sorcery 5, hurled boulders and a stomp), EN_SAUCER (alien 5, flies over walls and water, beam). `heavyEngine(t)` covers them and the tank (escort, plate armour, towers and fire barely hurt them); saucers need no escort. A realm at level 5 fields its engine first, at 90 stone. Sprites b_siege_walker/colossus/saucer_l/r.
+- The wiki's "no capture while a watch tower stands" was already in (Civ.cpp occupation).
+- Still open: Monolith Mesh plan, crafting traits, a fifth item tier, an archmage or alien trooper unit on foot.
+
+## Fifth item tier (2026-12-04)
+Every doctrine now has five item tiers (`ITIERS = 5`, `NITEMS = DO_COUNT * ITIERS` in World.hpp); an item id is `1 + doctrine * ITIERS + tier`. Save v66 (ids moved).
+Tier 5 is what a level-5 realm makes: starsteel greatblade/bulwark (martial, realm age 4), guided launcher/servo exosuit (tech 5), worldloom staff/loomwoven regalia (sorcery 5), singularity gun/void carapace (alien 5), plus a fifth helm, boots, ring and amulet per doctrine (Gear.cpp `kNames`, `kBase`).
+Effects: tier-5 alien weapons cut armour by 65% and hit three targets; phase/void armour returns 18% of blows; worldloom staves cast Starfall without needing the realm at sorcery 5 and stun 30% of those around the target. Art: `tools/pixel_items.py` (5th METAL entry per doctrine, tier-4 flourishes, corner sparkle). `report` KIT line prints `tier5 weapons`.
+Not done: creature sprites still clamp realm age to 3 (2 bits in CF_TIER_SHIFT), so a level-5 realm's soldiers look like level-4 ones.
+
+## Crash fix: hero sort (2026-12-04)
+Random segfaults after long runs (coredumpctl showed trackStep, questPass, adventureStep, adventurePower). Cause: `questPass` sorted hero pointers with a comparator that recomputed the float `strength()` on every call; under -O3 -march=native the copies can disagree (FMA contraction), the order is then inconsistent and std::sort runs past the array, corrupting the heap. Fix: compute strength once per hero, sort the stored values. Repro: 9 villages from mk.sh, 27 `wanderhero`, sites and mysteries (see scratchpad adv.txt), `run 100000; develop 3; war; run 100000` on seed 2 segfaulted in the old build and ran clean after. Debug tip: `coredumpctl list`, `gdb -batch -ex run -ex bt --args ./build/demiurge --headless ...`.
+
+## Star-age soldiers (2026-12-04)
+Realm age 4 (fifth age) soldiers now look distinct: bit `CF_TIER4` (1<<15) extends the two tier bits, giving pale mithril armour, a winged gold crest, a glowing chest core, an energy blade and a streaming cape (Sprites.hpp `drawAccessories`). `develop N` now also sets realm age to N-1 so test worlds show it. Not committed.

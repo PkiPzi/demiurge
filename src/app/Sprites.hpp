@@ -20,6 +20,7 @@ enum {
     CF_TOOL_SHIFT = 8,   // bits 8-9: 0 none, 1 hoe, 2 axe, 3 pickaxe
     CF_TIER_SHIFT = 10,  // bits 10-11: the realm's age, which decides helmets and armour
     CF_CALL_SHIFT = 12,  // bits 12-14: a sorcerer's calling (CL_*), drawn as a pointed hat
+    CF_TIER4 = 1 << 15,  // the realm's fifth age: added to the two tier bits (3 + 1), so the star-age kit gets its own look
 };
 
 inline ImU32 mulc(ImU32 c, float k) { // darken (k < 1) or brighten a colour, keeping its alpha
@@ -683,7 +684,7 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
     const unsigned carry = (flags >> CF_CARRY_SHIFT) & 3, tool = (flags >> CF_TOOL_SHIFT) & 3;
     const unsigned calling = (flags >> CF_CALL_SHIFT) & 7;
     if (!(flags & (CF_SOLDIER | CF_KING | CF_HERO)) && !carry && !tool && !calling) return;
-    const unsigned tier = (flags >> CF_TIER_SHIFT) & 3;
+    const unsigned tier = ((flags >> CF_TIER_SHIFT) & 3) + ((flags & CF_TIER4) ? 1u : 0u);
     auto C = [&](int r, int g, int b, int a = 255) { return IM_COL32(int(r * nt[0]), int(g * nt[1]), int(b * nt[2]), a); };
     const bool mv = flags & CF_MOVING;
     const float ph = time * 9.f, walk = mv ? std::sin(ph) : 0.f, walk2 = mv ? std::cos(ph) : 0.f;
@@ -709,6 +710,11 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
         px::ellipse(dl, P(-bw - 0.3f, 0.08f), {s * 0.4f, s * 0.4f}, lc);
         px::ellipse(dl, P(-bw - 0.38f, -0.06f), {s * 0.18f, s * 0.12f}, alphac(mixc(lc, IM_COL32(255, 255, 255, 255), 0.5f), 140));
     }
+    if ((flags & CF_SOLDIER) && tier >= 4 && s >= 4.f) { // a star-age soldier's cape, streaming behind with a bright lining
+        const ImU32 cape = C(150, 30, 70);
+        tri(-bw * 0.6f, -0.2f, -bw - 0.75f + swing * 0.2f, 1.0f, -bw * 0.2f, 1.05f, cape);
+        px::line(dl, P(-bw * 0.6f, -0.2f), P(-bw - 0.7f + swing * 0.2f, 0.98f), C(255, 214, 120), std::max(1.f, lw * 0.7f));
+    }
     if ((flags & CF_SOLDIER) && s >= 5.f) { // shield held at the far side
         px::disc(dl, P(-bw - 0.1f, 0.35f), s * 0.42f, edge(tunic)), px::disc(dl, P(-bw - 0.1f, 0.35f), s * 0.34f, mixc(tunic, IM_COL32(246, 244, 238, 255), 0.15f));
         px::disc(dl, P(-bw - 0.1f, 0.35f), s * 0.12f, C(210, 210, 216));
@@ -728,12 +734,17 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
         const bool bare = kind == K_FROSTBORN || kind == K_SANDSTRIDER || kind == K_DEEPWRIGHT || kind == K_DAWNKIN; // they already wear something on their heads
         auto cap = [&](ImU32 col, float r) { px::arcFill(dl, hc, r * s, PI * 1.02f, TAU - PI * 0.02f, edge(col)); px::arcFill(dl, {hc.x, hc.y + s * 0.02f}, (r - 0.05f) * s, PI * 1.04f, TAU - PI * 0.04f, col); };
         if (flags & CF_SOLDIER) {
-            static const int metal[4][3] = {{150, 106, 64}, {200, 142, 72}, {172, 174, 184}, {214, 218, 230}};
+            static const int metal[5][3] = {{150, 106, 64}, {200, 142, 72}, {172, 174, 184}, {214, 218, 230}, {196, 232, 250}};
             const ImU32 m = C(metal[tier][0], metal[tier][1], metal[tier][2]);
             if (!bare || kind == K_DEEPWRIGHT) {
                 cap(m, 0.64f);
                 dl->AddRectFilled({std::min(P(-0.62f, -0.88f).x, P(0.62f, -0.88f).x), hc.y - s * 0.02f}, {std::max(P(-0.62f, -0.88f).x, P(0.62f, -0.88f).x), hc.y + s * 0.09f}, mulc(m, 0.75f));
                 if (tier >= 2) px::line(dl, P(0.0f, -0.88f), P(0.0f, -0.5f), mulc(m, 0.6f), std::max(1.5f, lw * 1.2f)); // nose guard
+                if (tier >= 4) { // a winged crest: two gold feathers swept back from the brow
+                    tri(0.0f, -1.2f, -0.95f, -1.75f, -0.3f, -1.0f, C(252, 208, 62));
+                    tri(0.0f, -1.2f, 0.95f, -1.75f, 0.3f, -1.0f, C(252, 208, 62));
+                    px::disc(dl, P(0.0f, -1.28f), std::max(1.2f, s * 0.09f), C(120, 230, 255));
+                }
                 if (tier == 3) { px::ellipse(dl, P(-0.1f, -1.55f), {s * 0.12f, s * 0.34f}, C(220, 50, 56)), px::ellipse(dl, P(-0.22f, -1.42f), {s * 0.1f, s * 0.26f}, C(240, 90, 90)); }
             }
             if (tier >= 1) { // a breastplate, and from the Iron Age pauldrons
@@ -742,6 +753,7 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
                 dl->AddRectFilled({std::min(a.x, b.x), a.y}, {std::max(a.x, b.x), b.y}, alphac(m, 235));
                 px::line(dl, P(0.0f, -0.12f), P(0.0f, 0.44f), alphac(mulc(m, 0.55f), 200), std::max(1.f, lw * 0.8f));
                 if (tier >= 2) px::disc(dl, P(-bw * 0.9f, -0.15f), s * 0.2f, m), px::disc(dl, P(bw * 0.9f, -0.15f), s * 0.2f, m);
+                if (tier >= 4) px::disc(dl, P(0.0f, 0.15f), s * 0.11f, C(120, 230, 255)); // a glowing core on the chest
             }
         } else if (tool == 1 && !bare) { // a wide straw hat
             px::ellipse(dl, P(0.0f, -1.12f), {s * 0.9f, s * 0.2f}, edge(C(232, 200, 110)));
@@ -762,7 +774,10 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
     const ImU32 wood = C(130, 92, 56), iron = C(190, 192, 202);
     const int vTool0 = dl->VtxBuffer.Size;
     if (flags & CF_SOLDIER) {
-        limb(hx, hy, hx + 0.1f, -1.55f, iron, 0.55f);
+        if (tier >= 4) { // an energy blade: a pale halo under a bright core
+            px::line(dl, P(hx, hy), P(hx + 0.1f, -1.75f), alphac(C(120, 230, 255), 90), lw * 2.4f);
+            limb(hx, hy, hx + 0.1f, -1.75f, C(214, 248, 255), 0.55f);
+        } else limb(hx, hy, hx + 0.1f, -1.55f, iron, 0.55f);
         px::line(dl, P(hx - 0.22f, hy - 0.05f), P(hx + 0.28f, hy - 0.05f), C(150, 110, 60), std::max(1.5f, lw * 1.2f));
     } else if (tool == 1) {
         limb(hx, hy + 0.2f, hx + 0.2f, -1.3f, wood, 0.5f);
