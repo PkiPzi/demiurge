@@ -20,6 +20,7 @@ enum {
     CF_TOOL_SHIFT = 8,   // bits 8-9: 0 none, 1 hoe, 2 axe, 3 pickaxe
     CF_TIER_SHIFT = 10,  // bits 10-11: the realm's age, which decides helmets and armour
     CF_CALL_SHIFT = 12,  // bits 12-14: a sorcerer's calling (CL_*), drawn as a pointed hat
+    CF_PARAGON = 128,    // a level-5 elite soldier: a golden halo and a bright aura
     CF_TIER4 = 1 << 15,  // the realm's fifth age: added to the two tier bits (3 + 1), so the star-age kit gets its own look
 };
 
@@ -791,6 +792,12 @@ inline void drawAccessories(ImDrawList* dl, ImVec2 p, float s, int kind, ImU32 t
     }
     if (act >= 0.f && (tool || (flags & CF_SOLDIER))) rotateVerts(dl, vTool0, dl->VtxBuffer.Size, P(hx, hy), swingAngle(act) * f); // the swing
     px::disc(dl, P(hx, hy), std::max(1.2f, s * 0.14f), C(236, 200, 168)); // the gripping hand
+    if ((flags & CF_PARAGON) && s >= 4.f) { // a paragon: a spinning halo over the head and a soft aura at the feet
+        const float pu = 0.8f + 0.2f * std::sin(time * 3.f);
+        px::ellipse(dl, P(0.0f, 0.75f), {s * 0.9f * pu, s * 0.22f}, IM_COL32(120, 230, 255, 70));
+        px::ellipse(dl, P(0.0f, -1.95f), {s * 0.5f, s * 0.14f}, edge(C(252, 208, 62)));
+        px::ellipse(dl, P(0.0f, -1.95f), {s * 0.44f, s * 0.09f}, C(255, 236, 140));
+    }
     if (flags & CF_KING) {
         const ImU32 gold = C(252, 208, 62);
         rect(P(-0.44f, -1.5f), P(0.44f, -1.22f), edge(gold)), rect(P(-0.4f, -1.46f), P(0.4f, -1.26f), gold);

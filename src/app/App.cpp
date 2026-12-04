@@ -1776,7 +1776,7 @@ void App::drawWorld() {
         uint8_t& crowd = shadows[size_t(std::clamp(int(c.y * 2), 0, w.H * 2 - 1)) * size_t(w.W) * 2 + size_t(std::clamp(int(c.x * 2), 0, w.W * 2 - 1))];
         const bool walking = std::hypot(c.tx - c.x, c.ty - c.y) > 0.1f && !c.frozen;
         const unsigned tool = folk && c.age >= k.adultAge && c.job == J_FOOD ? 1u : c.job == J_WOOD ? 2u : c.job == J_STONE ? 3u : 0u;
-        unsigned flags = (crowd++ >= 2 ? CF_NOSHADOW : 0) | (folk && c.kills >= 15 ? CF_HERO : 0) | (folk && c.job == J_SOLDIER ? CF_SOLDIER : 0) | (realm && realm->king == c.id ? CF_KING : 0) |
+        unsigned flags = (crowd++ >= 2 ? CF_NOSHADOW : 0) | (folk && c.kills >= 15 ? CF_HERO : 0) | (folk && c.job == J_SOLDIER ? CF_SOLDIER : 0) | (folk && w.paragon(c) ? CF_PARAGON : 0) | (realm && realm->king == c.id ? CF_KING : 0) |
                          (zoom >= 8 ? unsigned(c.carry) << CF_CARRY_SHIFT : 0) | (walking ? CF_MOVING : 0) | (folk && zoom >= 8 ? tool << CF_TOOL_SHIFT : 0) | (folk && realm ? (std::min(3u, unsigned(realm->age)) << CF_TIER_SHIFT) | (realm->age >= 4 ? unsigned(CF_TIER4) : 0u) : 0u) | (folk ? unsigned(c.calling & 7) << CF_CALL_SHIFT : 0u);
         const ImU32 trimRaw = realm ? IM_COL32(realm->r, realm->g, realm->b, 255) : c.kind == K_UNDEAD ? IM_COL32(70, 84, 70, 255) : IM_COL32(214, 214, 214, 255);
         ImU32 trim = nightMul(trimRaw);

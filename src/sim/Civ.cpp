@@ -1181,7 +1181,7 @@ void World::thinkFolk(Creature& c) {
             const float guard = (isFolk(foe->kind) ? guardOf(*foe) : 0.f) * (alien && itemTier(c.weapon) >= 3 ? (itemTier(c.weapon) == 4 ? 0.35f : 0.5f) : 1.f); // disintegrators eat through armour
             const bool crit = rng.chance(gearMod(c, GF_CRIT) + 0.01f * float(c.lvl)); // veterans land critical blows more often
             float dmg = (foe->st[ST_SHIELD] ? 0.35f : 1.f) * defMul(*foe) * dmgMul(c) * k.attack * atkMul(c) * (1.f + 0.1f * float(kingdoms[mine - 1].age)) *
-                              (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * condMul(c, SL_WEAPON) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (crit ? 2.f : 1.f) * econDmgMul(c);
+                              (kingdoms[mine - 1].creed == 1 ? 1.2f : 1.f) * (1.f + 0.02f * std::min<int>(c.kills, 30)) * weaponPower(c.weapon, c.wq) * condMul(c, SL_WEAPON) * (1.f + float(c.warfare) / 200.f) * (1.f - guard) * (crit ? 2.f : 1.f) * econDmgMul(c) * (paragon(c) ? 1.25f : 1.f);
             float dealt = dmg;
             if (defend(c, *foe, dealt, rangeT > 2.f)) dmg = 0; // dodged, blocked or deflected: nothing lands
             if (mounted(c)) { // horsemen hit harder, and the opening charge on an unhurt enemy hits harder still

@@ -201,3 +201,6 @@ Random segfaults after long runs (coredumpctl showed trackStep, questPass, adven
 
 ## Star-age soldiers (2026-12-04)
 Realm age 4 (fifth age) soldiers now look distinct: bit `CF_TIER4` (1<<15) extends the two tier bits, giving pale mithril armour, a winged gold crest, a glowing chest core, an energy blade and a streaming cape (Sprites.hpp `drawAccessories`). `develop N` now also sets realm age to N-1 so test worlds show it. Not committed.
+
+## Paragons (2026-12-04)
+`World::paragon(c)`: a soldier with 10+ kills in a realm whose tech, arcana or alien level is 5. +40% max HP (`maxHp`), +25% damage (Civ.cpp melee/shot formula), golden halo and floor aura (`CF_PARAGON`, Sprites.hpp). Derived, nothing saved. `skirmish` now makes every third soldier a 12-kill veteran. Selftest covers it. Not committed.

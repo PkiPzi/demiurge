@@ -158,7 +158,7 @@ void runScript(World& w, const std::string& script) {
                 for (int side = 0; side < 2 && a && b; ++side)
                     for (int i = 0; i < std::max(1, int(x)); ++i)
                         if (Creature* c = w.spawn(Kind(side ? w.villages[b->id - 1].kind : w.villages[a->id - 1].kind), float(y) + (side ? 6.f : -6.f) + float(i % 4) * 0.3f, float(r) + float(i / 4) * 0.5f - float(x) * 0.12f))
-                            c->village = (side ? b : a)->id, c->job = J_SOLDIER, c->age = 30.f, c->weapon = (i % 2) ? 5 : 1; // every other soldier carries a crossbow
+                            c->village = (side ? b : a)->id, c->job = J_SOLDIER, c->age = 30.f, c->weapon = (i % 2) ? 5 : 1, c->kills = i % 3 == 0 ? 12 : 0; // every other soldier carries a crossbow, every third is a veteran
             }
         } else if (verb == "muster") { // muster K N: N extra soldiers join realm K at its first village, making it strong (a test aid for the supreme realm and coalitions)
             const Village* a = nullptr;
@@ -1188,6 +1188,21 @@ static int selfTest() {
         for (int i = 0; i < 4 * YEAR; ++i) p.step();
         p.power(P_WANDERHERO, 50, 33, 3);
         CHECK(p.adv.heroes.size() == 1 && p.adv.heroes[0].rank == 2 && !p.relics.empty());
+        { // paragons: a veteran soldier of a level-5 realm is tougher; a recruit or a lower realm gets nothing
+            Creature* sd = nullptr;
+            for (auto& c : p.cr) if (!c.dead && c.village && !sd) sd = &c;
+            CHECK(sd && p.realmOf(*sd)); // the eight settlers have founded a realm by now
+            {
+                Kingdom& rk = p.kingdoms[p.realmOf(*sd) - 1];
+                sd->job = J_SOLDIER, sd->kills = 12, rk.tech = rk.arcana = rk.alien = 4;
+                const float base = p.maxHp(*sd);
+                CHECK(!p.paragon(*sd));
+                rk.tech = 5;
+                CHECK(p.paragon(*sd) && p.maxHp(*sd) > base * 1.39f);
+                sd->kills = 3;
+                CHECK(!p.paragon(*sd));
+            }
+        }
     }
     { // items, crafting and equipment slots: effects, loot, pickup, workshops, saves
         CHECK(gearMag(SL_BOOTS, 4, Q_COMMON, GF_SPEED) > 0.19f && gearMag(SL_BOOTS, 4, Q_LEGEND, GF_SPEED) > 1.9f * gearMag(SL_BOOTS, 4, Q_COMMON, GF_SPEED));

@@ -642,7 +642,12 @@ struct World {
     bool has(const Creature& c, CTraits t) const { return (c.traits & t) || (c.sub && (impliedTraits(genesOf(c)) & t)); } // a trait of its own, or one its strain's genes imply
     float mod(const Creature& c, float CrMods::*f) const { return (c.traits ? modProd(c.traits, f) : 1.f) * (c.sub && c.sub <= subspecies.size() ? strainProd(subspecies[c.sub - 1], f) : 1.f); } // product of every trait's and gene's multiplier
     float joyMod(const Creature& c) const { return (c.traits ? modSum(c.traits, &CrMods::joy) : 0.f) + (c.sub && c.sub <= subspecies.size() ? strainSum(subspecies[c.sub - 1], &CrMods::joy) : 0.f); }
-    float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * mod(c, &CrMods::hp) * (c.st[ST_BUDDING] ? 2.f : 1.f) * (1.f + 0.04f * float(c.lvl)); }
+    bool paragon(const Creature& c) const { // level 5's elite: a veteran soldier of a realm that has mastered technology, sorcery or alien science (derived, so nothing is saved)
+        if (c.job != J_SOLDIER || c.kills < 10 || !c.village || c.village > villages.size() || !villages[c.village - 1].kingdom) return false;
+        const Kingdom& k = kingdoms[villages[c.village - 1].kingdom - 1];
+        return std::max({k.tech, k.arcana, k.alien}) >= 5;
+    }
+    float maxHp(const Creature& c) const { return kinds[c.kind].maxHp * mod(c, &CrMods::hp) * (c.st[ST_BUDDING] ? 2.f : 1.f) * (1.f + 0.04f * float(c.lvl)) * (paragon(c) ? 1.4f : 1.f); }
     float atkMul(const Creature& c) const; // traits and genes that change the damage it deals (Strong, Berserker, ...)
     uint16_t realmOf(const Creature& c) const { return c.village && c.village <= villages.size() ? villages[c.village - 1].kingdom : 0; }
     bool knows(uint16_t realm, Method m) const { // has the realm reached the level that teaches this method?
