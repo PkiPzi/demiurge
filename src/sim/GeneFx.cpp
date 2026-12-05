@@ -163,6 +163,12 @@ void World::onHit(Creature& c, Creature& v, float damage) {
 }
 
 void World::onKill(Creature& c, Creature& victim) {
+    if (c.job == J_SOLDIER && isFolk(c.kind) && c.village && c.village < ex.vs.size()) { // the host keeps score, and the chronicle marks its round numbers
+        VStat& s = ex.vs[c.village];
+        static const uint16_t marks[] = {10, 25, 50, 100, 250, 500};
+        if (s.felled < 65535) ++s.felled;
+        if (s.rank < 6 && s.felled >= marks[s.rank]) addLog(hostName(c.village) + " has felled " + std::to_string(marks[s.rank]) + " foes", c.x, c.y), ++s.rank;
+    }
     gainXp(c, 12 + std::min(20, int(kinds[victim.kind].maxHp / 15.f)) + (isMonster(victim.kind) ? 10 : 0)); // a kill teaches (Levels.cpp)
     if (isFolk(c.kind) && isFolk(victim.kind) && victim.weapon && victim.wq > c.wq && !itemCursed(victim.wseed) && (c.st[ST_OUTLAW] || c.job == J_SOLDIER)) { // the victor takes a better blade from the fallen (wiki: Equipment, stealing)
         if (victim.wq >= Q_RARE) addLog(nameOf(c) + " took " + gearLabel(SL_WEAPON, victim.weapon, victim.wq, victim.wseed, 0) + " from " + nameOf(victim), c.x, c.y);

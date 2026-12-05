@@ -1202,6 +1202,27 @@ static int selfTest() {
             for (auto& c : g.cr) whisk += !c.dead && c.kind == K_WHISKERKIN, cats += !c.dead && c.kind == K_CAT;
             CHECK(whisk == 6 && cats == 2 && isFolk(K_WHISKERKIN) && std::string(peopleKey(K_PLUMEFOLK)) == "plumefolk");
         }
+        { // host records: a soldier's kills count for its village's host, which has a stable name
+            Creature* sd = nullptr;
+            for (auto& c : p.cr) if (!c.dead && isFolk(c.kind) && c.village && c.village < p.ex.vs.size() && !sd) sd = &c;
+            CHECK(sd);
+            const uint16_t v = sd->village;
+            p.ex.vs[v].felled = 9, p.ex.vs[v].rank = 0, sd->job = J_SOLDIER;
+            Creature* vic = p.spawn(K_WOLF, sd->x, sd->y);
+            CHECK(vic);
+            p.onKill(*sd, *vic);
+            CHECK(p.ex.vs[v].felled == 10 && p.ex.vs[v].rank == 1 && p.hostName(v) == p.hostName(v) && p.hostName(v).find(" of ") != std::string::npos);
+        }
+        { // ghost realms: when the last village of a realm falls, spectres return to where its capital stood
+            uint16_t kid = 0;
+            for (auto& k : p.kingdoms) if (k.alive && k.hx >= 0 && !kid) kid = k.id;
+            CHECK(kid);
+            for (auto& v : p.villages) if (v.alive && v.kingdom == kid) p.destroyVillage(v, "was razed");
+            for (int i = 0; i < 3 * YEAR; ++i) p.step();
+            int ghosts = 0;
+            for (auto& c : p.cr) ghosts += !c.dead && c.kind == K_SPECTRE;
+            CHECK(!p.kingdoms[kid - 1].alive && p.kingdoms[kid - 1].hauntUntil > p.tick && ghosts > 0);
+        }
         { // paragons: a veteran soldier of a level-5 realm is tougher; a recruit or a lower realm gets nothing
             Creature* sd = nullptr;
             for (auto& c : p.cr) if (!c.dead && c.village && !sd) sd = &c;

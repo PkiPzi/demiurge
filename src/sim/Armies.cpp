@@ -15,6 +15,14 @@ int World::armyQuota(const Village& v) const { // percent of adults who answer t
     return int(100.f * std::clamp(0.4f + (v.barracks ? 0.2f : 0.f) + v.fx[MOD_ARMY] + 0.2f * float(pol) + levy, 0.1f, 1.f));
 }
 
+std::string World::hostName(uint16_t village) const {
+    static const char* const adj[] = {"Iron", "Ashen", "Crimson", "Gilded", "Grey", "Hollow", "Thorn", "Storm", "Pale", "Ember", "Silent", "Wild"};
+    static const char* const noun[] = {"Host", "Banner", "Vanguard", "Wardens", "Spears", "Company", "Legion", "Shield"};
+    const uint32_t h = village * 2654435761u + 0x9E3779B9u;
+    const Village* v = village && village <= villages.size() ? &villages[village - 1] : nullptr;
+    return std::string("The ") + adj[(h >> 8) % 12] + " " + noun[(h >> 16) % 8] + (v ? " of " + v->name : std::string());
+}
+
 void World::armiesStep() { // every 32 ticks
     std::vector<Creature*> best(villages.size() + 1, nullptr);
     std::vector<int> soldiers(villages.size() + 1, 0);

@@ -63,6 +63,8 @@ struct VStat { // per-village extras, indexed by village id (slot 0 unused)
     uint16_t spyBy = 0;                          // the realm that holds that intel
     uint8_t barr = 0, tow = 0, walls = 0, pad5 = 0; // barracks, watch towers and wall tiles counted every 32 ticks (so per-creature code can read them after a load)
     int16_t cap = 0;                             // how many soldiers it may keep
+    uint16_t felled = 0, lost = 0;               // the host's record: foes its soldiers killed, soldiers it buried (save v69)
+    uint8_t fav = 0, rank = 0, pad6[2] = {};     // fav: starred by the god; rank: the last felled milestone chronicled
 };
 struct KSample { uint16_t kingdom, wars; int32_t year, pop, villages, soldiers; float wealth; };
 struct Couple { uint32_t a, b; int64_t since; uint16_t village, kids; };

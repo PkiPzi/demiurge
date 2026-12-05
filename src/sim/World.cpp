@@ -862,6 +862,7 @@ void World::step() {
         if (c.dead && isMenagerie(c.kind)) menagerieDeath(c);
         if (c.dead) econKill(c);
         if (c.dead && isFolk(c.kind)) {
+            if (c.job == J_SOLDIER && c.village && c.village < ex.vs.size() && ex.vs[c.village].lost < 65535) ++ex.vs[c.village].lost;
             graves.push_back({c.x, c.y, tick});
             mourn(c);
             if (biome[idx(std::clamp(int(c.x), 0, W - 1), std::clamp(int(c.y), 0, H - 1))] == 6 && ghosts.size() < 16 && rng.chance(0.5f)) ghosts.push_back({c.x, c.y}); // the corrupted land keeps its dead

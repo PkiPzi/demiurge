@@ -902,10 +902,19 @@ void World::diplomacy() {
     for (auto& v : villages)
         if (v.alive) kingdoms[v.kingdom - 1].pop += v.pop, ++kingdoms[v.kingdom - 1].villages;
     statecraftStep();
+    for (auto& k : kingdoms) { // remember where each realm's heart beats; once it has fallen its dead return there for a few years
+        if (k.alive && k.id < capitals.size() && capitals[k.id] && capitals[k.id] <= villages.size() && villages[capitals[k.id] - 1].alive) k.hx = int16_t(villages[capitals[k.id] - 1].x), k.hy = int16_t(villages[capitals[k.id] - 1].y);
+        if (!k.alive && k.hauntUntil > tick && rng.chance(0.5f)) {
+            int near = 0;
+            for (const Creature& c : cr) near += !c.dead && c.kind == K_SPECTRE && std::abs(c.x - float(k.hx)) < 10.f && std::abs(c.y - float(k.hy)) < 10.f;
+            if (near < 3 && spawn(K_SPECTRE, float(k.hx) + rng.range(-3.f, 3.f), float(k.hy) + rng.range(-3.f, 3.f))) addFx(FX_DUST, float(k.hx), float(k.hy), 1.2f);
+        }
+    }
     for (auto& k : kingdoms)
         if (k.alive && k.villages == 0) {
             k.alive = false;
             addLog(k.name + " has fallen", 0, 0);
+            if (k.hx >= 0) k.hauntUntil = tick + 6 * YEAR, addLog("The dead of " + k.name + " walk its ruined halls", float(k.hx), float(k.hy)); // a ghost realm
             while (!k.wars.empty()) setWar(k.id, k.wars.back(), false);
             while (!k.allies.empty()) setAlly(k.id, k.allies.back(), false);
         }

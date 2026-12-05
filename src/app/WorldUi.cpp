@@ -125,12 +125,15 @@ void armiesWindow(World& w, float scale) {
         ImGui::SetItemTooltip("Call to arms: how many adults answer. Volunteers: about two in five. A levy calls a fifth more, total war two fifths more. Fewer workers means less food.");
         if (open) {
             if (const int seen = w.soldiersSeen(k.id)) ImGui::TextColored(ImVec4(0.7f, 0.85f, 1.f, 1.f), "  Spy report: %d soldiers counted in its villages", seen);
-            for (const Village& v : w.villages) {
-                if (!v.alive || v.planned || v.kingdom != k.id) continue;
-                const VStat& s = w.ex.vs[v.id];
+            for (int pass = 0; pass < 2; ++pass) for (const Village& v : w.villages) { // starred hosts first
+                if (!v.alive || v.planned || v.kingdom != k.id || (w.ex.vs[v.id].fav != 0) != (pass == 0)) continue;
+                VStat& s = w.ex.vs[v.id];
                 char id[96];
+                if (ImGui::SmallButton(s.fav ? "*##f" : "-##f")) s.fav = !s.fav;
+                ImGui::SetItemTooltip("Star this host: starred hosts are listed first.");
+                ImGui::SameLine();
                 std::snprintf(id, sizeof id, "%s##v%u", v.name.c_str(), unsigned(v.id));
-                if (ImGui::Selectable(id, false, 0, {150 * scale, 0})) flyReq = true, flyX = float(v.x), flyY = float(v.y);
+                if (ImGui::Selectable(id, false, 0, {128 * scale, 0})) flyReq = true, flyX = float(v.x), flyY = float(v.y);
                 ImGui::SameLine(170 * scale);
                 ImGui::Text("%d", sold[v.id]);
                 ImGui::SameLine(210 * scale);
@@ -144,6 +147,7 @@ void armiesWindow(World& w, float scale) {
                     ImGui::SameLine(460 * scale);
                     ImGui::TextDisabled("Capt. %s (%d kills)", w.nameOf(*cap[v.id]).c_str(), int(cap[v.id]->kills));
                 }
+                ImGui::TextDisabled("      %s: %d felled, %d lost", w.hostName(v.id).c_str(), int(s.felled), int(s.lost));
             }
             ImGui::TreePop();
         }
@@ -571,6 +575,14 @@ void drawWorldFx(ImDrawList* dl, const World& w, const std::function<ImVec2(floa
                 dl->AddQuadFilled(a0, a1, b1, b0, s & 1 ? cloth : edge);
             }
             dl->AddCircleFilled({p.x, p.y - h - zoom * 0.05f}, std::max(2.f, zoom * 0.1f), IM_COL32(255, 214, 80, 255));
+            if (zoom >= 10 && x.vs[v].soldiers > 0) { // the host's name and tally, over its standard (a star marks the ones the god follows)
+                char lab[160];
+                std::snprintf(lab, sizeof lab, "%s%s  %d felled", x.vs[v].fav ? "* " : "", w.hostName(uint16_t(v)).c_str(), int(x.vs[v].felled));
+                const ImVec2 ts = ImGui::CalcTextSize(lab);
+                const ImVec2 tp{p.x - ts.x * 0.5f, p.y - h - zoom * 0.35f - ts.y};
+                dl->AddRectFilled({tp.x - 3, tp.y - 1}, {tp.x + ts.x + 3, tp.y + ts.y + 1}, IM_COL32(0, 0, 0, 150));
+                dl->AddText(tp, IM_COL32(240, 232, 205, 255), lab);
+            }
         }
     }
     if (zoom >= 8)

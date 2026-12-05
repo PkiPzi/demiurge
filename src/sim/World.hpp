@@ -387,6 +387,8 @@ struct Kingdom {
     int64_t crownAt = 0;          // an interregnum: the throne stays empty until this tick (1-4 months after a king dies)
     uint8_t tax = 1, tribute = 1; // 0 low, 1 normal, 2 high: what it takes from its villages and what its vassals owe; set yearly by the ruler's way
     uint32_t seenKing = 0, seenAt = 0; // the ruler noticed at the last check and the year he took the throne, so a change of ruler can be written down
+    int16_t hx = -1, hy = -1; // where its last capital stood; a fallen realm's dead walk there until hauntUntil (save v70)
+    int64_t hauntUntil = 0;
     std::string seenName, past;   // that ruler's title and name; past = earlier rulers, one per line ("Title Name, years 12-31"), the last twelve
     uint32_t heir = 0;            // creature id of the heir, worked out yearly
     Mods fx;                      // summed trait effects of the realm, its main culture and its faith; refreshed every step, never saved
@@ -635,6 +637,7 @@ struct World {
     int wallHpAt(int tile) const;
     void pickParents(Village& v, Creature& child, uint32_t& ia, uint32_t& ib, uint16_t& pa, uint16_t& pb, uint16_t& fa, const Creature*& p1, const Creature*& p2);
     bool followElder(Creature& c, Village& v);  // a small child trails the nearest grown-up of its village
+    std::string hostName(uint16_t village) const;  // "The Ashen Banner of Hearthmoor": the village's host, named from its id (not saved)
     int armyQuota(const Village& v) const;      // percent of adults who answer the call to arms
     bool armyBroken(const Village& v) const { return v.id < ex.vs.size() && ex.vs[v.id].routUntil > tick; }
     uint8_t* tempPicture();                     // temperature of every tile, 0..255, for the map overlay
